@@ -54,3 +54,13 @@ Video links (not downloaded; frames above come from YouTube storyboards / thumbn
 - https://www.youtube.com/watch?v=ddTV12hErTc - MKBHD "Rabbit R1: Barely Reviewable".
 
 Full write-up: REPORT.md in this folder. Short reusable design brief: STYLE-GUIDE.md.
+
+## Project state (2026-12-21)
+
+- This pack is reference only: no project code, artwork or sprite was changed.
+- OS3Thing (`projects\carthing-portrait\ui\`): the current inline SVG mascot was
+  drawn from the earlier research and has NOT been redrawn from these GIFs; a
+  redraw is a separate lane.
+- CategoryHopper: untouched.
+- RNGesus and other projects: untouched; point any art lane at the shared folder
+  `C:\Users\nonmi\OS3\reference\rabbit-tech-mascot\`.
