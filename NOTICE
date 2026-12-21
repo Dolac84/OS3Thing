@@ -1,0 +1,32 @@
+OS3Thing
+
+OS3Thing is an unofficial firmware image for the Spotify Car Thing, derived
+from Mira (https://github.com/mira-thing/mira-firmware and
+https://github.com/mira-thing/mira-ui), which is licensed under the Apache
+License, Version 2.0. The Apache-2.0 license text is in LICENSE-MIRA.
+
+The rootfs base is the stock Mira 1.3.0 release image.
+
+Mira attribution (carried from Mira's NOTICE):
+Copyright 2026 Mustakim Kazi & Mira-Thing Contributors
+This product includes software developed as part of Mira
+(https://github.com/mira-thing).
+
+Portions of Mira are derived from Nocturne
+(https://github.com/usenocturne/nocturne) by Brandon Saldan, shadow, Dominic
+Frye and bbaovanc, which was itself based on raspi-alpine/builder
+(https://gitlab.com/raspi-alpine/builder), Copyright 2021 Benjamin Böhmke and
+Duncan Bellamy.
+
+Mira's bundled kernel image is licensed under GPL-2.0, not Apache-2.0.
+
+Modifications in OS3Thing (relative to Mira 1.3.0):
+- Replaced Mira's UI with the OS3Thing dashboard page.
+- Added the OS3 voice helper and openWakeWord wake-word models.
+- Rebuilt go-librespot / mira-daemon with the patches in patches/.
+- Added a new OS3Thing boot splash.
+- Changed weston.ini orientation for portrait.
+- Removed the Noto fonts and Inter.
+
+OS3Thing is unofficial and is not affiliated with or endorsed by mira-thing,
+rabbit, or Spotify.

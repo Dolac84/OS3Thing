@@ -6,6 +6,21 @@ instead of Mira's Spotify UI, with an upright 480x800 OS3Thing boot splash.
 Built from Mira 1.3.0's open source and the official 1.3.0 release image;
 nothing was flashed, nothing on the running device was changed.
 
+## Licence and attribution
+
+OS3Thing is an unofficial firmware image for the Spotify Car Thing derived from
+Mira (https://github.com/mira-thing/mira-firmware and
+https://github.com/mira-thing/mira-ui, Apache-2.0; license text in
+`LICENSE-MIRA`) and built on the stock Mira 1.3.0 release image. This project
+is MIT-licensed (see `LICENSE`). Modifications: Mira's UI replaced by the
+OS3Thing page; OS3 voice helper and wake models added; `go-librespot` and
+mira-daemon rebuilt with the patches in `patches/`; new boot splash;
+`weston.ini` orientation set to portrait; Noto fonts and Inter removed. See
+`NOTICE` for third-party attribution.
+
+OS3Thing is unofficial and is not affiliated with or endorsed by rabbit,
+Spotify, or mira-thing.
+
 | Item | Value |
 | --- | --- |
 | Image zip | `output/OS3Thing-1.3.0-portrait.15.zip` (507,323,191 bytes) |
