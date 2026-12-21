@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=480, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Night Sky</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-card="home">
+
+<!-- Shared night sky backdrop -->
+<div id="sky" aria-hidden="true">
+  <svg class="stars" viewBox="0 0 480 800" preserveAspectRatio="none" focusable="false">
+    <circle class="star tw1" cx="22"  cy="54"  r="1.5" fill="#fff"/>
+    <circle class="star tw2" cx="66"  cy="128" r="1.1" fill="#fff"/>
+    <circle class="star tw3" cx="118" cy="40"  r="1.3" fill="#fff"/>
+    <circle class="star tw4" cx="172" cy="86"  r="1.0" fill="#fff"/>
+    <circle class="star tw2" cx="236" cy="36"  r="1.6" fill="#fff"/>
+    <circle class="star tw1" cx="312" cy="70"  r="1.2" fill="#fff"/>
+    <circle class="star tw3" cx="364" cy="30"  r="1.4" fill="#fff"/>
+    <circle class="star tw4" cx="440" cy="66"  r="1.7" fill="#fff"/>
+    <circle class="star tw1" cx="462" cy="128" r="1.1" fill="#fff"/>
+    <circle class="star tw2" cx="30"  cy="204" r="1.0" fill="#fff"/>
+    <circle class="star tw4" cx="92"  cy="252" r="1.5" fill="#fff"/>
+    <circle class="star tw3" cx="436" cy="232" r="1.2" fill="#fff"/>
+    <circle class="star tw1" cx="410" cy="320" r="1.0" fill="#fff"/>
+    <circle class="star tw2" cx="52"  cy="348" r="1.4" fill="#fff"/>
+    <circle class="star tw4" cx="452" cy="430" r="1.2" fill="#fff"/>
+    <circle class="star tw3" cx="24"  cy="470" r="1.1" fill="#fff"/>
+    <circle class="star tw1" cx="64"  cy="560" r="1.5" fill="#fff"/>
+    <circle class="star tw2" cx="424" cy="560" r="1.3" fill="#fff"/>
+    <circle class="star tw4" cx="456" cy="648" r="1.1" fill="#fff"/>
+    <circle class="star tw3" cx="30"  cy="662" r="1.4" fill="#fff"/>
+    <circle class="star tw1" cx="94"  cy="724" r="1.0" fill="#fff"/>
+    <circle class="star tw2" cx="398" cy="742" r="1.5" fill="#fff"/>
+    <circle class="star tw4" cx="238" cy="770" r="1.1" fill="#fff"/>
+  </svg>
+</div>
+
+<main id="stage">
+
+  <!-- ============================== HOME ============================== -->
+  <section class="card card-home" id="card-home">
+    <header class="home-top">
+      <div id="clock-date" class="date">Sunday, December 20</div>
+      <div class="loc-chip">
+        <svg class="loc-ic" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M8 1.2a4.6 4.6 0 0 0-4.6 4.6c0 3.3 4.6 9 4.6 9s4.6-5.7 4.6-9A4.6 4.6 0 0 0 8 1.2zm0 6.4a1.8 1.8 0 1 1 0-3.6 1.8 1.8 0 0 1 0 3.6z" fill="currentColor"/></svg>
+        <span id="clock-location">Maple Valley, WA</span>
+      </div>
+    </header>
+
+    <div class="clock-wrap">
+      <button id="clock-toggle" class="clock-btn" type="button" aria-label="Clock: 24-hour time. Tap to switch to 12-hour">
+        <span id="clock-time" class="clock-time">00:00</span>
+      </button>
+      <div class="clock-sub">
+        <span class="pulse-dot" aria-hidden="true"></span>
+        <span id="clock-seconds">and 00 seconds</span>
+      </div>
+    </div>
+
+    <div class="sky-strip">
+      <div class="strip-cell strip-weather">
+        <span id="weather-icon" class="w-icon" aria-hidden="true"></span>
+        <div class="w-text">
+          <button id="weather-unit" class="w-temp-btn" type="button" aria-label="Temperature: Fahrenheit. Tap to switch to Celsius">
+            <span id="weather-temp" class="w-temp">--</span>
+          </button>
+          <div id="weather-desc" class="w-desc">Connecting…</div>
+        </div>
+      </div>
+      <div class="strip-sep" aria-hidden="true"></div>
+      <div class="strip-cell strip-sun">
+        <svg class="sun-ic" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path d="M4 18h16" stroke="#ffcf8a" stroke-width="1.8" stroke-linecap="round"/>
+          <path d="M12 14V7m0 0-3 3m3-3 3 3" stroke="#ffcf8a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+          <path d="M7.5 15.4A5 5 0 0 1 12 11a5 5 0 0 1 4.5 4.4" stroke="#ffcf8a" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+        </svg>
+        <div class="strip-text">
+          <div class="strip-label">Sunrise</div>
+          <div id="sunrise-time" class="strip-val">--:--</div>
+        </div>
+      </div>
+      <div class="strip-sep" aria-hidden="true"></div>
+      <div class="strip-cell strip-sun">
+        <svg class="sun-ic" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path d="M4 18h16" stroke="#f2a6a0" stroke-width="1.8" stroke-linecap="round"/>
+          <path d="M12 7v7m0 0-3-3m3 3 3-3" stroke="#f2a6a0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+          <path d="M7.5 15.4A5 5 0 0 1 12 11a5 5 0 0 1 4.5 4.4" stroke="#f2a6a0" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+        </svg>
+        <div class="strip-text">
+          <div class="strip-label">Sunset</div>
+          <div id="sunset-time" class="strip-val">--:--</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- rabbit mascot scene (drawn to the rabbit.tech mascot: block head, two blades, X eye + arc eye) -->
+    <div class="bunny-stage" id="bunny">
+      <svg id="bunny-svg" viewBox="0 0 360 300" width="360" height="300" aria-hidden="true" focusable="false">
+        <defs>
+          <radialGradient id="moonGlow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#ffe7b8" stop-opacity="0.50"/>
+            <stop offset="55%" stop-color="#ffd79a" stop-opacity="0.14"/>
+            <stop offset="100%" stop-color="#ffd79a" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="hillGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#333872"/>
+            <stop offset="100%" stop-color="#141838"/>
+          </linearGradient>
+        </defs>
+
+        <!-- scene stars -->
+        <circle class="star tw2" cx="40"  cy="52"  r="1.8" fill="#fff"/>
+        <circle class="star tw4" cx="96"  cy="30"  r="1.3" fill="#fff"/>
+        <circle class="star tw1" cx="132" cy="74"  r="1.6" fill="#fff"/>
+        <circle class="star tw3" cx="226" cy="44"  r="1.4" fill="#fff"/>
+        <circle class="star tw2" cx="252" cy="104" r="1.2" fill="#fff"/>
+        <circle class="star tw4" cx="38"  cy="132" r="1.2" fill="#fff"/>
+        <circle class="star tw1" cx="332" cy="120" r="1.4" fill="#fff"/>
+
+        <!-- moon (clear of the mascot's right ear) -->
+        <g class="moon">
+          <circle cx="318" cy="42" r="52" fill="url(#moonGlow)"/>
+          <circle cx="318" cy="42" r="22" fill="#ffe9c4"/>
+          <circle cx="310" cy="35" r="5" fill="#f2d6a8" opacity="0.75"/>
+          <circle cx="326" cy="50" r="3.6" fill="#f2d6a8" opacity="0.7"/>
+          <circle cx="327" cy="31" r="2.4" fill="#f2d6a8" opacity="0.6"/>
+        </g>
+
+        <!-- little drifting zzz (rabbit brand orange) -->
+        <g class="zzz" fill="none" stroke="#ff4d06" stroke-linecap="round" stroke-linejoin="round">
+          <path class="z z1" d="M268 92 h9 l-9 10 h9" stroke-width="2.2"/>
+          <path class="z z2" d="M282 78 h7 l-7 8 h7" stroke-width="2"/>
+          <path class="z z3" d="M293 66 h5 l-5 6 h5" stroke-width="1.8"/>
+        </g>
+
+        <!-- hill -->
+        <ellipse cx="180" cy="300" rx="250" ry="62" fill="url(#hillGrad)"/>
+
+        <!-- listening pulse waves: painted behind the rabbit (before it in the SVG),
+             expanding from the mascot's centre; the rabbit covers their middle. -->
+        <g class="pulse-layer" id="bunny-pulses" aria-hidden="true">
+          <circle class="pulse p1" cx="180" cy="190" r="30"/>
+          <circle class="pulse p2" cx="180" cy="190" r="30"/>
+          <circle class="pulse p3" cx="180" cy="190" r="30"/>
+        </g>
+
+        <!-- rabbit mascot: authored in the 1080px mascot quad, scaled onto the stage.
+             .bunny-hop carries the stronger hop/sway. -->
+        <g class="bunny-hop">
+          <g class="bunny-body" transform="translate(-55.6 -82.2) scale(0.436)">
+            <!-- ears (animated separately) -->
+            <g class="ear ear-l">
+              <path class="m-ear" d="M302 240 Q300 218 322 214 L352 218 L556 436 Q550 458 522 464 L452 472 L392 448 Z"/>
+            </g>
+            <g class="ear ear-r">
+              <path class="m-ear" d="M622 258 Q620 232 650 240 L767 368 L767 586 Q768 604 784 613 L784 630 L640 512 L622 500 Z"/>
+            </g>
+            <!-- head -->
+            <path class="m-head" d="M318 628 Q318 604 342 598 L627 487 L784 612 L784 728 Q784 744 772 754 L596 858 Q556 880 512 862 L352 792 Q336 784 326 770 L318 756 Z"/>
+            <!-- face: slash at the left edge, X eye, arc eye (cut-outs, dark) -->
+            <path class="m-face" d="M317.8 641 Q338.6 660.2 348.2 697" fill="none" stroke-width="10.4" stroke-linecap="round"/>
+            <path class="m-face" d="M399.7 712.8 L421.3 783.2" fill="none" stroke-width="12" stroke-linecap="round"/>
+            <path class="m-face" d="M368.1 727.3 L432.9 769.7" fill="none" stroke-width="12" stroke-linecap="round"/>
+            <path class="m-face" d="M464.8 766.6 Q516 707.4 567.2 763.4" fill="none" stroke-width="18.4" stroke-linecap="round"/>
+          </g>
+        </g>
+      </svg>
+    </div>
+
+    <div class="np-strip" id="home-np-strip">
+      <span class="np-strip-ic" aria-hidden="true">
+        <svg class="note-ic" viewBox="0 0 24 24" width="16" height="16"><path d="M9 18.2a2.6 2.6 0 1 1-1.6-2.4V6.2l10-2.4v10.9a2.6 2.6 0 1 1-1.6-2.4V8.1L9 9.7z" fill="currentColor"/></svg>
+        <span class="eq"><i></i><i></i><i></i></span>
+      </span>
+      <span id="home-nowplaying" class="np-strip-text">Nothing playing</span>
+      <button id="home-heart" class="heart-btn heart-home" type="button" aria-label="Like this song" hidden>
+        <svg class="heart-ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path class="heart-path" d="M12 20.6 4.4 13a5 5 0 0 1 7.1-7l.5.5.5-.5a5 5 0 0 1 7.1 7z"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="home-hint" id="home-hint">Dial · swipe · 1–4 · Hold back = settings · Press dial to talk</div>
+  </section>
+
+  <!-- ============================== PLAYING ============================== -->
+  <!-- Vertically paged: page 0 = album art + controls, page 1 = live lyrics,
+       page 2 = playlists. Swipe up/down moves between pages; a horizontal
+       swipe still changes cards. The dial wheel scrolls the page's list. -->
+  <section class="card card-playing" id="card-playing" hidden>
+    <header class="card-head">
+      <div class="eyebrow"><span class="live-dot" aria-hidden="true"></span>Now Playing</div>
+      <div id="np-device" class="head-meta"></div>
+    </header>
+
+    <div id="np-pages" class="np-pages">
+      <div class="np-page np-page-controls" data-np-page="0">
+        <div class="np-full">
+          <div class="art-wrap">
+            <img id="np-art" class="art" alt="Album art" width="336" height="336">
+          </div>
+          <div class="np-meta">
+            <div id="np-title" class="np-title">—</div>
+            <div id="np-artist" class="np-artist">—</div>
+            <div id="np-album" class="np-album"></div>
+          </div>
+          <div class="progress-wrap">
+            <div class="progress-track"><div id="np-progress-fill" class="progress-fill"></div></div>
+            <div class="progress-times">
+              <span id="np-elapsed" class="time">0:00</span>
+              <span id="np-duration" class="time">0:00</span>
+            </div>
+          </div>
+          <div class="transport">
+            <button id="np-prev" class="tp tp-side" type="button" aria-label="Previous track">
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M7 5h2.2v14H7zM20 5v14L9.5 12z" fill="currentColor"/></svg>
+            </button>
+            <button id="np-play" class="tp tp-play" type="button" aria-label="Play">
+              <svg class="ic-play" viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M8.5 5.2v13.6L19.4 12z" fill="currentColor"/></svg>
+              <svg class="ic-pause" viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><rect x="6.2" y="5" width="4.4" height="14" rx="1.3" fill="currentColor"/><rect x="13.4" y="5" width="4.4" height="14" rx="1.3" fill="currentColor"/></svg>
+            </button>
+            <button id="np-next" class="tp tp-side" type="button" aria-label="Next track">
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M17 5h-2.2v14H17zM4 5v14l10.5-7z" fill="currentColor"/></svg>
+            </button>
+            <button id="np-heart" class="heart-btn heart-np" type="button" aria-label="Like this song">
+              <svg class="heart-ic" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+                <path class="heart-path" d="M12 20.6 4.4 13a5 5 0 0 1 7.1-7l.5.5.5-.5a5 5 0 0 1 7.1 7z"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="np-empty" class="np-empty">
+          <div class="empty-art" aria-hidden="true">
+            <svg viewBox="0 0 120 120" width="120" height="120">
+              <circle cx="60" cy="60" r="56" fill="rgba(255,255,255,0.05)" stroke="rgba(255,255,255,0.10)" stroke-width="1.5"/>
+              <path d="M49 78.5a7.5 7.5 0 1 1-4.6-6.9V35.5l27-6.5v29.3a7.5 7.5 0 1 1-4.6-6.9V40.2L49 44.6z" fill="#ffcf8a"/>
+            </svg>
+          </div>
+          <div id="np-empty-title" class="empty-title">Nothing playing</div>
+          <div id="np-empty-sub" class="empty-sub">Start Spotify on your phone</div>
+        </div>
+      </div>
+
+      <div class="np-page np-page-lyrics" data-np-page="1" hidden>
+        <div class="np-page-head">
+          <div class="np-page-title">Lyrics</div>
+          <div id="np-lyrics-track" class="np-page-meta"></div>
+        </div>
+        <div id="np-lyrics-scroll" class="np-scroll">
+          <div id="np-lyrics-lines" class="np-lyrics-lines" hidden></div>
+        </div>
+        <div id="np-lyrics-empty" class="np-lyrics-empty" hidden>
+          <div id="np-lyrics-empty-title" class="empty-title">No lyrics for this track</div>
+          <div id="np-lyrics-empty-sub" class="empty-sub">Words aren't available for this one.</div>
+        </div>
+      </div>
+
+      <div class="np-page np-page-playlists" data-np-page="2" hidden>
+        <div class="np-page-head">
+          <div class="np-page-title">Playlists</div>
+          <button id="np-playlists-refresh" class="mini-btn" type="button">Refresh</button>
+        </div>
+        <div id="np-playlists-scroll" class="np-scroll">
+          <div id="np-playlists-list" class="np-playlists-list"></div>
+        </div>
+        <div id="np-playlists-empty" class="np-playlists-empty" hidden>
+          <div id="np-playlists-empty-title" class="empty-title">Playlists unavailable</div>
+          <div id="np-playlists-empty-sub" class="empty-sub">(player exposes no playlist list)</div>
+        </div>
+        <div id="np-playlists-msg" class="np-page-msg"></div>
+      </div>
+    </div>
+
+    <div id="np-page-dots" class="np-page-dots" aria-hidden="true">
+      <span class="np-dot is-active" data-np-dot="0"></span>
+      <span class="np-dot" data-np-dot="1"></span>
+      <span class="np-dot" data-np-dot="2"></span>
+    </div>
+  </section>
+
+  <!-- ============================== STATUS ============================== -->
+  <section class="card card-status" id="card-status" hidden>
+    <header class="card-head">
+      <div class="eyebrow">Status</div>
+      <div id="status-updated" class="head-meta"></div>
+    </header>
+
+    <div class="status-scroll">
+      <div class="section-label">Connection</div>
+      <div class="panel">
+        <div class="row">
+          <span class="row-label">Network</span>
+          <span id="status-network" class="row-val dot" data-state="unknown">Unknown</span>
+        </div>
+        <div class="row">
+          <span class="row-label">Bluetooth tether</span>
+          <span id="status-btnet" class="row-val dot" data-state="unknown">Unknown</span>
+        </div>
+        <div class="row">
+          <span class="row-label">Daemon</span>
+          <span id="status-daemon" class="row-val dot" data-state="unknown">Connecting…</span>
+        </div>
+        <div class="row">
+          <span class="row-label">Spotify</span>
+          <span id="status-auth" class="row-val dot" data-state="unknown">Unknown</span>
+        </div>
+      </div>
+
+      <div class="section-label">Bluetooth devices</div>
+      <div id="status-btdevices" class="panel bt-list">
+        <div class="bt-empty">No paired devices</div>
+      </div>
+
+      <div class="section-label">Sky</div>
+      <div class="panel">
+        <div class="row">
+          <span class="row-label">Location</span>
+          <span id="status-location" class="row-val">Maple Valley, WA</span>
+        </div>
+        <div class="row">
+          <span class="row-label">Sunrise</span>
+          <span id="status-sunrise" class="row-val">--:--</span>
+        </div>
+        <div class="row">
+          <span class="row-label">Sunset</span>
+          <span id="status-sunset" class="row-val">--:--</span>
+        </div>
+        <div class="row">
+          <span class="row-label">Day length</span>
+          <span id="status-daylength" class="row-val">--</span>
+        </div>
+        <div class="row">
+          <span class="row-label">Weather</span>
+          <span id="status-weather" class="row-val">Connecting…</span>
+        </div>
+        <div class="row">
+          <span class="row-label">Clock offset</span>
+          <span id="status-offset" class="row-val">UTC-08:00 (-480 min)</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== OS3 ============================== -->
+  <section class="card card-os3" id="card-os3" hidden>
+    <header class="card-head">
+      <div class="eyebrow"><span id="os3-dot" class="live-dot" aria-hidden="true"></span>OS3</div>
+      <div id="os3-status" class="head-meta">Not configured</div>
+    </header>
+
+    <div class="os3-body">
+      <div id="os3-note" class="os3-note"></div>
+      <div id="os3-log" class="os3-log"></div>
+      <div id="os3-prompts" class="os3-prompts">
+        <button class="os3-chip" type="button" data-prompt="What's on my plate today?">What's on my plate?</button>
+        <button class="os3-chip" type="button" data-prompt="Anything I should know right now?">Anything new?</button>
+        <button class="os3-chip" type="button" data-prompt="Give me a one-line status of what you're working on.">Running tasks</button>
+      </div>
+      <div class="os3-voice">
+        <button id="os3-mic" class="os3-mic" type="button" aria-label="Talk to OS3">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5.2a6.8 6.8 0 0 0 5.9 6.7V20h1.8v-2.3a6.8 6.8 0 0 0 5.9-6.7z" fill="currentColor"/></svg>
+          <span id="os3-mic-label">Talk</span>
+        </button>
+        <span id="os3-voice-hint" class="os3-voice-hint">Say “hey Mira” or tap Talk</span>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- Shared nav dots: left-aligned and above the dial's dead band (see style.css) -->
+<nav id="nav" aria-label="Cards">
+  <button class="nav-dot is-active" type="button" data-card="home" aria-label="Home"></button>
+  <button class="nav-dot" type="button" data-card="playing" aria-label="Now playing"></button>
+  <button class="nav-dot" type="button" data-card="status" aria-label="Status"></button>
+  <button class="nav-dot" type="button" data-card="os3" aria-label="OS3"></button>
+</nav>
+
+<!-- Bluetooth pairing / manage sheet (drives the Mira daemon's bluetooth API) -->
+<div id="bt-overlay" class="sheet" hidden>
+  <div class="sheet-head">
+    <div class="eyebrow">Bluetooth</div>
+    <button id="bt-close" class="sheet-close" type="button">Close</button>
+  </div>
+  <div class="sheet-body">
+    <div id="bt-pairing" class="bt-pair" hidden>
+      <div class="bt-pair-title">Pair this device?</div>
+      <div id="bt-passkey" class="bt-passkey">000000</div>
+      <div class="bt-pair-sub">Check the code matches the one on your phone, then tap <b>Pair</b> on the phone.</div>
+    </div>
+    <div class="row bt-disc-row">
+      <span class="row-label">Discoverable</span>
+      <span id="bt-disc" class="row-val dot" data-state="unknown">Off</span>
+    </div>
+    <button id="bt-pair-btn" class="wide-btn" type="button">Pair new device</button>
+    <div class="bt-help">On your phone: turn <b>Bluetooth tethering</b> ON first, then tap <b>Mira</b>. If Mira was paired before, remove it from the phone's Bluetooth list and pair again.</div>
+    <div class="section-label">Paired devices</div>
+    <div id="bt-known" class="panel bt-list">
+      <div class="bt-empty">No paired devices</div>
+    </div>
+    <div id="bt-msg" class="bt-msg"></div>
+  </div>
+</div>
+
+<!-- Wake-word picker sheet (reads /etc/os3voice/wake/manifest.json via the helper CGI) -->
+<div id="hw-overlay" class="sheet" hidden>
+  <div class="sheet-head">
+    <div class="eyebrow">Wake word</div>
+    <button id="hw-close" class="sheet-close" type="button">Close</button>
+  </div>
+  <div class="sheet-body">
+    <div class="hw-sub">Pick the word that wakes the Car Thing. The listener loads one model at a time (two would fight over the microphone), so the new word is used after a reboot.</div>
+    <div id="hw-list" class="panel hw-list">
+      <div class="bt-empty">Loading…</div>
+    </div>
+    <div id="hw-msg" class="bt-msg"></div>
+  </div>
+</div>
+
+<!-- Reboot prompt after selecting a hotword (the page never reboots the device) -->
+<div id="hw-reboot" class="sheet sheet-dialog" hidden>
+  <div class="sheet-head">
+    <div class="eyebrow">Reboot to apply</div>
+    <button id="hw-reboot-close" class="sheet-close" type="button">Close</button>
+  </div>
+  <div class="sheet-body hw-reboot-body">
+    <div class="hw-reboot-ic" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="26" height="26"><path d="M12 3v8" stroke="#ff7a3c" stroke-width="2.2" stroke-linecap="round"/><path d="M7.2 6.4a7.5 7.5 0 1 0 9.6 0" fill="none" stroke="#ff7a3c" stroke-width="2.2" stroke-linecap="round"/></svg>
+    </div>
+    <div class="hw-reboot-title">Wake word saved</div>
+    <div id="hw-reboot-text" class="hw-reboot-text">It will be used the next time the Car Thing starts.</div>
+    <div class="hw-reboot-note">The Car Thing does not reboot itself. Reboot it when you are ready &mdash; unplug its power, then plug it back in. Until then the previous wake word keeps listening.</div>
+    <button id="hw-reboot-ok" class="wide-btn" type="button">Got it</button>
+  </div>
+</div>
+
+<!-- Settings sheet: the only entry is a long press of Back (left of the dial);
+     it is not a card, so swipe and the dial never land on it. -->
+<div id="settings-overlay" class="sheet" hidden>
+  <div class="sheet-head">
+    <div class="eyebrow">Settings</div>
+    <button id="settings-close" class="sheet-close" type="button">Close</button>
+  </div>
+  <div class="sheet-body">
+    <div class="panel settings-list">
+      <button id="settings-bt" class="settings-row" type="button">
+        <span class="settings-row-main">
+          <span class="settings-row-name">Bluetooth</span>
+          <span class="settings-row-sub">Pair / manage devices</span>
+        </span>
+        <svg class="settings-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button id="settings-hw" class="settings-row" type="button">
+        <span class="settings-row-main">
+          <span class="settings-row-name">Wake word</span>
+          <span class="settings-row-sub"><span id="hw-current">Hey Mira</span></span>
+        </span>
+        <svg class="settings-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button id="settings-os3" class="settings-row" type="button">
+        <span class="settings-row-main">
+          <span class="settings-row-name">Connect OS3</span>
+          <span id="os3-conn-state" class="settings-row-sub">No token</span>
+        </span>
+        <svg class="settings-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+    <div class="bt-help">Hold the Back button (left of the dial) for about a second to open Settings. A short press closes an open sheet or returns Home.</div>
+  </div>
+</div>
+
+<!-- Connect OS3 sheet: one-line token handover from the USB-tethered computer -->
+<div id="os3c-overlay" class="sheet" hidden>
+  <div class="sheet-head">
+    <div class="eyebrow">Connect OS3</div>
+    <button id="os3c-close" class="sheet-close" type="button">Close</button>
+  </div>
+  <div class="sheet-body">
+    <div id="os3c-state" class="os3c-state">Waiting for the token.</div>
+    <div class="os3c-sub">The OS3 desktop app must be installed and signed in on the computer. Plug the Car Thing into that computer with the USB cable, then run this in PowerShell:</div>
+    <div id="os3c-cmd" class="os3c-cmd">powershell -c "irm http://172.16.42.2:8980/os3.ps1|iex"</div>
+    <div class="os3c-sub">The command downloads the handover script from the device; you can read it first at <span class="os3c-url">http://172.16.42.2:8980/os3.ps1</span>. It reads the OS3 app's own session cookie (read-only) and hands a 7-day token to the device. Run it again when the token expires. Bluetooth tether gives the device internet only &mdash; this handover needs the USB cable.</div>
+    <div id="os3c-msg" class="bt-msg"></div>
+  </div>
+</div>
+
+<!-- Overlays -->
+<div id="veil" hidden></div>
+<div id="screensaver" hidden>
+  <div id="screensaver-time">00:00</div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

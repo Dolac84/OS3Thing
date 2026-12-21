@@ -1,0 +1,113 @@
+--- a/daemon/bluetooth/agent.go
++++ b/daemon/bluetooth/agent.go
+@@ -85,27 +85,38 @@
+ 		return nil, err
+ 	}
+ 
++	if err := a.register(); err != nil {
++		return nil, err
++	}
++
++	return a, nil
++}
++
++// register tells BlueZ about this agent and makes it the default for pairing
++// prompts. BlueZ keeps the registration in bluetoothd, so call it again after
++// bluetoothd restarts: without that, every incoming confirmation is rejected
++// with "No agent available".
++func (a *agent) register() error {
+ 	ctx, cancel := context.WithTimeout(context.Background(), dbusCallTimeout)
+ 	defer cancel()
+ 
+-	obj := conn.Object(bluezBusName, dbus.ObjectPath(bluezObjectPath))
+-	log.Debugf("bluetooth: registering agent at %s", a.path)
++	obj := a.conn.Object(bluezBusName, dbus.ObjectPath(bluezObjectPath))
++	a.log.Debugf("bluetooth: registering agent at %s", a.path)
+ 
+ 	// we have to show the passkey or connection will fail
+ 	if err := obj.CallWithContext(ctx, bluezAgentManager+".RegisterAgent", 0,
+ 		a.path, "DisplayYesNo").Err; err != nil {
+-		return nil, fmt.Errorf("register agent: %w", err)
++		return fmt.Errorf("register agent: %w", err)
+ 	}
+ 
+ 	// claim default so prompts route to us
+ 	if err := obj.CallWithContext(ctx, bluezAgentManager+".RequestDefaultAgent", 0,
+ 		a.path).Err; err != nil {
+-		log.WithError(err).Warn("bluetooth: failed to request default agent, pairing prompts may go to another agent")
+-	}
+-
+-	log.Info("bluetooth: agent registered (DisplayYesNo, default)")
+-
+-	return a, nil
++		a.log.WithError(err).Warn("bluetooth: failed to request default agent, pairing prompts may go to another agent")
++	}
++
++	a.log.Info("bluetooth: agent registered (DisplayYesNo, default)")
++	return nil
+ }
+ 
+ func (a *agent) addressFromPath(devicePath string) string {
+--- a/daemon/bluetooth/manager.go
++++ b/daemon/bluetooth/manager.go
+@@ -158,6 +158,7 @@
+ 	m.iap2 = newIap2Volume(log)
+ 
+ 	m.monitorDisconnects()
++	m.watchBlueZAgent()
+ 
+ 	var connectedPaired []string
+ 	for attempt := 1; ; attempt++ {
+@@ -283,6 +284,52 @@
+ 				} else {
+ 					m.handleDeviceDisconnected(devicePath, address)
+ 				}
++			}
++		}
++	}()
++}
++
++// watchBlueZAgent re-registers the pairing agent when bluetoothd comes back.
++// The agent lives in bluetoothd's process memory, so a bluetoothd restart
++// loses it; without this every SSP confirmation is rejected immediately with
++// "No agent available", which the phone shows as "Error connecting to Mira".
++func (m *Manager) watchBlueZAgent() {
++	if err := m.conn.AddMatchSignal(
++		dbus.WithMatchSender("org.freedesktop.DBus"),
++		dbus.WithMatchInterface("org.freedesktop.DBus"),
++		dbus.WithMatchMember("NameOwnerChanged"),
++		dbus.WithMatchArg(0, bluezBusName),
++	); err != nil {
++		m.log.WithError(err).Error("bluetooth: failed to watch BlueZ restarts")
++		return
++	}
++
++	signals := make(chan *dbus.Signal, 4)
++	m.conn.Signal(signals)
++
++	go func() {
++		for signal := range signals {
++			if signal.Name != "org.freedesktop.DBus.NameOwnerChanged" || len(signal.Body) < 3 {
++				continue
++			}
++			name, _ := signal.Body[0].(string)
++			newOwner, _ := signal.Body[2].(string)
++			if name != bluezBusName || newOwner == "" {
++				continue
++			}
++
++			m.log.Info("bluetooth: BlueZ restarted, re-registering pairing agent")
++			m.agent.clearCurrent()
++
++			var err error
++			for attempt := 1; attempt <= 10; attempt++ {
++				if err = m.agent.register(); err == nil {
++					break
++				}
++				time.Sleep(500 * time.Millisecond)
++			}
++			if err != nil {
++				m.log.WithError(err).Warn("bluetooth: failed to re-register pairing agent after BlueZ restart")
+ 			}
+ 		}
+ 	}()

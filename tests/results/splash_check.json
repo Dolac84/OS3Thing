@@ -1,0 +1,120 @@
+{
+  "checks": [
+    {
+      "name": "splash PNG is 480x800 (portrait 3:5)",
+      "ok": true,
+      "detail": "(480, 800)"
+    },
+    {
+      "name": "splash PNG is opaque RGB, dark background #121212",
+      "ok": true,
+      "detail": "corner (18, 18, 18)"
+    },
+    {
+      "name": "bootup_spotify.bmp is the stock 480x800 RGB565 BMP size",
+      "ok": true,
+      "detail": "w=480 h=800 bpp=16 masks=['0xf800', '0x7e0', '0x1f']"
+    },
+    {
+      "name": "decoded BMP is 480x800",
+      "ok": true,
+      "detail": "(480, 800)"
+    },
+    {
+      "name": "BMP pixels match the PNG render after RGB565 quantisation (mean<=2.5, max<=8)",
+      "ok": true,
+      "detail": "mean 1.785, max 5"
+    },
+    {
+      "name": "splash is not blank",
+      "ok": true,
+      "detail": "14835 sampled non-bg px"
+    },
+    {
+      "name": "mascot aspect ratio matches the vector mark (no horizontal squish)",
+      "ok": true,
+      "detail": "pixel 226x307 = 0.736 vs vector 0.727"
+    },
+    {
+      "name": "mascot is horizontally centred",
+      "ok": true,
+      "detail": "centre x=239.5"
+    },
+    {
+      "name": "wordmark has >= 30 px side margins and is centred",
+      "ok": true,
+      "detail": "x 53..424 (centre 238.5)"
+    },
+    {
+      "name": "wordmark reads white 'OS3' then green 'Thing' left to right",
+      "ok": true,
+      "detail": "white ends x=205, green starts x=214"
+    },
+    {
+      "name": "'Thing' green is Spotify green #1DB954",
+      "ok": true,
+      "detail": "avg (29, 185, 84)"
+    },
+    {
+      "name": "logo.dump has the 2 stock items (bootup_spotify, burn_mode)",
+      "ok": true,
+      "detail": "['bootup_spotify', 'burn_mode']"
+    },
+    {
+      "name": "both logo.dump items carry a valid CRC-32 and stock magic",
+      "ok": true,
+      "detail": "bootup_spotify 3a9f02d4, burn_mode 9925c7c9"
+    },
+    {
+      "name": "bootup_spotify payload == splash/bootup_spotify.bmp",
+      "ok": true,
+      "detail": "f69465a391e3538b"
+    },
+    {
+      "name": "burn_mode picture byte-identical to stock 1.3.0",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "logo.dump page header identical to stock; item table differs only in bootup_spotify CRC",
+      "ok": true,
+      "detail": "header=True entries=True/True"
+    },
+    {
+      "name": "logo.dump same length as stock",
+      "ok": true,
+      "detail": "1536468"
+    },
+    {
+      "name": "bootup_spotify picture really changed vs stock",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "passed": 18,
+  "failed": 0,
+  "metrics": {
+    "mascot_bbox": [
+      226,
+      307
+    ],
+    "mascot_ratio": 0.7362,
+    "vector_ratio": 0.7267,
+    "mean_px_diff": 1.785,
+    "max_px_diff": 5,
+    "wordmark_x": [
+      53,
+      424
+    ],
+    "green_avg": [
+      29,
+      185,
+      84
+    ],
+    "hashes": {
+      "splash_png": "43f86cb2e2a4d10602d7c9af1bce47cb1b52f529d2b9ad81400944db8c04f4ab",
+      "bootup_bmp": "f69465a391e3538ba82bb16e879833bef4fc7885ec6df955cc65077ce0ec7e71",
+      "logo_dump": "2d0060cb210df8a5978ca704b58ddbe7aa7a69c7d853402dcbbe222622b8e9aa"
+    }
+  }
+}

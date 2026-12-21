@@ -1,0 +1,158 @@
+#!/bin/sh
+# /cgi-bin/os3key - OS3 session token handover for the OS3 card (busybox httpd CGI).
+#
+# Served two ways on the device:
+#   * 127.0.0.1:8979 (the helper httpd, same tree as state/ptt/hotword) - the
+#     card's page reads the token and status from here (loopback only).
+#   * 0.0.0.0:8980    (the key-intake httpd, this keywww tree) - the
+#     USB-tethered computer posts the access token here.
+#
+#   GET  /cgi-bin/os3key           -> {"ok":true,"present":bool,"exp":unix,"left":sec,"ws":"..."}
+#   GET  /cgi-bin/os3key?token=1   -> loopback only; adds "token" (the card reads it)
+#   GET  /cgi-bin/os3key?route=1   -> loopback only; re-runs the OS3 route lookup
+#   POST /cgi-bin/os3key           -> body = OS3 access token (tether host only)
+#
+# Storage: $ROOT/os3session (mode 0600, /var/local = /dev/data, survives a flash):
+# line 1 = access token, line 2 = wss URL from POST /session-directory/route.
+# The token is NEVER echoed to the tether host and never written to any log.
+ROOT="${OS3VOICE_ROOT:-/var/local/os3voice}"
+SESSION="$ROOT/os3session"
+OS3_BASE="${OS3KEY_BASE:-https://os3.rabbit.tech}"
+
+json_esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+
+headers() {
+  printf 'Content-Type: application/json\r\n'
+  printf 'Cache-Control: no-store\r\n'
+  printf 'Access-Control-Allow-Origin: *\r\n\r\n'
+}
+
+fail() { # status-line text
+  printf 'Status: %s\r\n' "$1"
+  headers
+  printf '{"ok":false,"error":"%s"}\n' "$(json_esc "$2")"
+  exit 0
+}
+
+is_loopback() {
+  case "${REMOTE_ADDR:-}" in ""|127.*|::1) return 0 ;; esac
+  return 1
+}
+
+is_tether_host() {
+  case "${REMOTE_ADDR:-}" in ""|127.*|::1|172.16.42.1) return 0 ;; esac
+  return 1
+}
+
+jwt_exp() {
+  p=$(printf '%s' "$1" | cut -d. -f2 | tr '_-' '/+')
+  case $(( ${#p} % 4 )) in
+    2) p="$p==" ;;
+    3) p="$p=" ;;
+  esac
+  printf '%s' "$p" | base64 -d 2>/dev/null |
+    sed -n 's/.*"exp"[ ]*:[ ]*\([0-9][0-9]*\).*/\1/p' | head -n 1
+}
+
+valid_token() {
+  case "$1" in
+    eyJ*.*.*) ;;
+    *) return 1 ;;
+  esac
+  case "$1" in
+    *[!A-Za-z0-9_.-]*) return 1 ;;
+  esac
+  [ "$(printf '%s' "$1" | tr -cd '.' | wc -c)" -eq 2 ]
+}
+
+# POST /session-directory/route with the token; prints the wss URL or nothing.
+# The token goes to curl on stdin config (-K -), not in argv.
+lookup_ws() {
+  r=$(printf 'header = "Authorization: Bearer %s"\n' "$1" |
+      curl -s -m 10 -K - -X POST "$OS3_BASE/session-directory/route" 2>/dev/null)
+  id=$(printf '%s' "$r" | sed -n 's/.*"instanceId"[ ]*:[ ]*"\([A-Za-z0-9_-]*\)".*/\1/p' | head -n 1)
+  case "$id" in
+    ""|*[!A-Za-z0-9_-]*) printf '' ;;
+    *) printf 'wss://os3-%s.rabbit.tech/ws' "$id" ;;
+  esac
+}
+
+save_session() { # token ws
+  mkdir -p "$ROOT" 2>/dev/null
+  ( umask 077; printf '%s\n%s\n' "$1" "$2" > "$SESSION.tmp" ) 2>/dev/null &&
+    mv -f "$SESSION.tmp" "$SESSION" 2>/dev/null &&
+    chmod 600 "$SESSION" 2>/dev/null
+}
+
+TOK=""
+WS=""
+read_session() {
+  TOK=""
+  WS=""
+  [ -f "$SESSION" ] || return 1
+  TOK=$(sed -n 1p "$SESSION" 2>/dev/null | tr -d ' \t\r\n')
+  WS=$(sed -n 2p "$SESSION" 2>/dev/null | tr -d ' \t\r\n')
+  [ -n "$TOK" ]
+}
+
+print_status() { # $1 = extra JSON members, e.g. ,"token":"..." (already formatted) or ""
+  if read_session && valid_token "$TOK"; then
+    exp=$(jwt_exp "$TOK")
+    case "$exp" in ""|*[!0-9]*) exp=0 ;; esac
+    now=$(date +%s)
+    left=$((exp - now))
+    printf '{"ok":true,"present":true,"exp":%s,"left":%s,"ws":"%s"%s}\n' \
+      "$exp" "$left" "$(json_esc "$WS")" "$1"
+  else
+    printf '{"ok":true,"present":false,"exp":0,"left":0,"ws":""%s}\n' "$1"
+  fi
+}
+
+case "${REQUEST_METHOD:-GET}" in
+  POST)
+    is_tether_host || fail "403 Forbidden" "only the USB-tether host may send a token"
+    len="${CONTENT_LENGTH:-0}"
+    case "$len" in ""|*[!0-9]*) len=0 ;; esac
+    [ "$len" -gt 8192 ] && fail "413 Payload Too Large" "token too long"
+    if [ "$len" -gt 0 ]; then
+      tok=$(dd bs=1 count="$len" 2>/dev/null | tr -d ' \t\r\n')
+    else
+      tok=""
+    fi
+    valid_token "$tok" || fail "400 Bad Request" "body must be an OS3 access token"
+    ws=$(lookup_ws "$tok")
+    save_session "$tok" "$ws" || fail "500 Internal Server Error" "could not save the token"
+    headers
+    print_status ""
+    ;;
+  GET)
+    case "?$QUERY_STRING?" in
+      *token=1*)
+        is_loopback || fail "403 Forbidden" "token is only readable on the device"
+        if read_session && valid_token "$TOK"; then
+          headers
+          print_status "$(printf ',"token":"%s"' "$(json_esc "$TOK")")"
+        else
+          headers
+          print_status ""
+        fi
+        ;;
+      *route=1*)
+        is_loopback || fail "403 Forbidden" "route lookup is loopback only"
+        if read_session && valid_token "$TOK"; then
+          ws=$(lookup_ws "$TOK")
+          [ -n "$ws" ] && save_session "$TOK" "$ws"
+        fi
+        headers
+        print_status ""
+        ;;
+      *)
+        headers
+        print_status ""
+        ;;
+    esac
+    ;;
+  *)
+    fail "405 Method Not Allowed" "GET or POST only"
+    ;;
+esac

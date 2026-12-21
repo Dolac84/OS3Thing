@@ -1,0 +1,220 @@
+--- a/daemon/bluetooth/agent.go
++++ b/daemon/bluetooth/agent.go
+@@ -85,27 +85,38 @@
+ 		return nil, err
+ 	}
+ 
++	if err := a.register(); err != nil {
++		return nil, err
++	}
++
++	return a, nil
++}
++
++// register tells BlueZ about this agent and makes it the default for pairing
++// prompts. BlueZ keeps the registration in bluetoothd, so call it again after
++// bluetoothd restarts: without that, every incoming confirmation is rejected
++// with "No agent available".
++func (a *agent) register() error {
+ 	ctx, cancel := context.WithTimeout(context.Background(), dbusCallTimeout)
+ 	defer cancel()
+ 
+-	obj := conn.Object(bluezBusName, dbus.ObjectPath(bluezObjectPath))
+-	log.Debugf("bluetooth: registering agent at %s", a.path)
++	obj := a.conn.Object(bluezBusName, dbus.ObjectPath(bluezObjectPath))
++	a.log.Debugf("bluetooth: registering agent at %s", a.path)
+ 
+ 	// we have to show the passkey or connection will fail
+ 	if err := obj.CallWithContext(ctx, bluezAgentManager+".RegisterAgent", 0,
+ 		a.path, "DisplayYesNo").Err; err != nil {
+-		return nil, fmt.Errorf("register agent: %w", err)
++		return fmt.Errorf("register agent: %w", err)
+ 	}
+ 
+ 	// claim default so prompts route to us
+ 	if err := obj.CallWithContext(ctx, bluezAgentManager+".RequestDefaultAgent", 0,
+ 		a.path).Err; err != nil {
+-		log.WithError(err).Warn("bluetooth: failed to request default agent, pairing prompts may go to another agent")
+-	}
+-
+-	log.Info("bluetooth: agent registered (DisplayYesNo, default)")
+-
+-	return a, nil
++		a.log.WithError(err).Warn("bluetooth: failed to request default agent, pairing prompts may go to another agent")
++	}
++
++	a.log.Info("bluetooth: agent registered (DisplayYesNo, default)")
++	return nil
+ }
+ 
+ func (a *agent) addressFromPath(devicePath string) string {
+--- a/daemon/bluetooth/manager.go
++++ b/daemon/bluetooth/manager.go
+@@ -158,6 +158,7 @@
+ 	m.iap2 = newIap2Volume(log)
+ 
+ 	m.monitorDisconnects()
++	m.watchBlueZAgent()
+ 
+ 	var connectedPaired []string
+ 	for attempt := 1; ; attempt++ {
+@@ -183,6 +184,7 @@
+ 			if d.Paired {
+ 				connectedPaired = append(connectedPaired, addr)
+ 				go m.ensureIap2Session(addr)
++				m.maybeAutoPan(addr)
+ 			}
+ 		}
+ 		break
+@@ -288,6 +290,52 @@
+ 	}()
+ }
+ 
++// watchBlueZAgent re-registers the pairing agent when bluetoothd comes back.
++// The agent lives in bluetoothd's process memory, so a bluetoothd restart
++// loses it; without this every SSP confirmation is rejected immediately with
++// "No agent available", which the phone shows as "Error connecting to Mira".
++func (m *Manager) watchBlueZAgent() {
++	if err := m.conn.AddMatchSignal(
++		dbus.WithMatchSender("org.freedesktop.DBus"),
++		dbus.WithMatchInterface("org.freedesktop.DBus"),
++		dbus.WithMatchMember("NameOwnerChanged"),
++		dbus.WithMatchArg(0, bluezBusName),
++	); err != nil {
++		m.log.WithError(err).Error("bluetooth: failed to watch BlueZ restarts")
++		return
++	}
++
++	signals := make(chan *dbus.Signal, 4)
++	m.conn.Signal(signals)
++
++	go func() {
++		for signal := range signals {
++			if signal.Name != "org.freedesktop.DBus.NameOwnerChanged" || len(signal.Body) < 3 {
++				continue
++			}
++			name, _ := signal.Body[0].(string)
++			newOwner, _ := signal.Body[2].(string)
++			if name != bluezBusName || newOwner == "" {
++				continue
++			}
++
++			m.log.Info("bluetooth: BlueZ restarted, re-registering pairing agent")
++			m.agent.clearCurrent()
++
++			var err error
++			for attempt := 1; attempt <= 10; attempt++ {
++				if err = m.agent.register(); err == nil {
++					break
++				}
++				time.Sleep(500 * time.Millisecond)
++			}
++			if err != nil {
++				m.log.WithError(err).Warn("bluetooth: failed to re-register pairing agent after BlueZ restart")
++			}
++		}
++	}()
++}
++
+ // emits EventPaired once per pair
+ func (m *Manager) handleDevicePaired(devicePath, address string) {
+ 	m.log.Infof("bluetooth: device paired: %s", devicePath)
+@@ -329,6 +377,11 @@
+ 	if m.emit != nil {
+ 		m.emit(EventPaired, DevicePairedPayload{Device: info})
+ 	}
++
++	// BlueZ can create the device object already Connected (the pairing ACL is
++	// up before Paired flips), so no Connected=true signal arrives for a first
++	// pairing. Pairing itself has to start the tether.
++	m.maybeAutoPan(address)
+ }
+ 
+ // fires on Connected:true
+@@ -366,19 +419,23 @@
+ 	// ios controls volume over iap2
+ 	go m.ensureIap2Session(address)
+ 
+-	// if we are already online, a newly connected device must not take over
++	m.maybeAutoPan(address)
++}
++
++// maybeAutoPan brings the Bluetooth tether up for a paired device that is (or
++// just became) connected. Called from both the Connected and the Paired paths
++// and at startup while connected: BlueZ can create the device object already
++// Connected, and then no Connected=true property change ever fires, so pairing
++// alone must be enough to start the tether. An existing working USB connection
++// does not block it; the route arbiter picks between bnep0 and the other path.
++func (m *Manager) maybeAutoPan(address string) {
++	// another device already carries PAN
+ 	m.panMu.Lock()
+ 	activePan := m.lastPanAddress
+ 	m.panMu.Unlock()
+-	if activePan != address {
+-		if m.IsOnline() {
+-			m.log.Infof("bluetooth: %s connected while already online, leaving the network untouched", address)
+-			return
+-		}
+-		if activePan != "" && m.NetworkUp() {
+-			m.log.Infof("bluetooth: %s connected but PAN already active via %s, skipping auto-PAN", address, activePan)
+-			return
+-		}
++	if panTakeoverBlocked(address, activePan, m.NetworkUp()) {
++		m.log.Infof("bluetooth: %s connected but PAN already active via %s, skipping auto-PAN", address, activePan)
++		return
+ 	}
+ 
+ 	// gate auto-PAN on the peer actually advertising NAP
+@@ -408,6 +465,12 @@
+ 		}
+ 		m.log.Debugf("bluetooth: auto-PAN succeeded for %s", address)
+ 	}()
++}
++
++// panTakeoverBlocked reports whether a device should skip auto-PAN because a
++// different device already carries a working PAN link.
++func panTakeoverBlocked(address, activePan string, panUp bool) bool {
++	return activePan != "" && activePan != address && panUp
+ }
+ 
+ // polls Device1.UUIDs for the NAP UUID
+--- a/daemon/bluetooth/manager_autopan_test.go
++++ b/daemon/bluetooth/manager_autopan_test.go
+@@ -0,0 +1,37 @@
++package bluetooth
++
++import "testing"
++
++// panTakeoverBlocked: only a different device with a live PAN link blocks auto-PAN
++
++func TestPanTakeoverBlocked_OtherDeviceWithPanUp(t *testing.T) {
++	t.Parallel()
++
++	if !panTakeoverBlocked("AA:BB", "CC:DD", true) {
++		t.Error("another device carrying a live PAN link must block takeover")
++	}
++}
++
++func TestPanTakeoverBlocked_SameDeviceReconnectNotBlocked(t *testing.T) {
++	t.Parallel()
++
++	if panTakeoverBlocked("AA:BB", "AA:BB", true) {
++		t.Error("the same device reconnecting must be allowed to bring PAN back up")
++	}
++}
++
++func TestPanTakeoverBlocked_NoActiveDeviceNotBlocked(t *testing.T) {
++	t.Parallel()
++
++	if panTakeoverBlocked("AA:BB", "", true) {
++		t.Error("no active PAN device must not block auto-PAN")
++	}
++}
++
++func TestPanTakeoverBlocked_StaleAddressWithPanDownNotBlocked(t *testing.T) {
++	t.Parallel()
++
++	if panTakeoverBlocked("AA:BB", "CC:DD", false) {
++		t.Error("a stale last-PAN address with bnep0 down must not block auto-PAN")
++	}
++}

@@ -1,0 +1,53 @@
+{
+  "tool": "run_page_tests.mjs",
+  "startedAt": "2026-12-21T08:57:46.923Z",
+  "finishedAt": "2026-12-21T08:57:54.937Z",
+  "durationMs": 8014,
+  "uiDir": "C:\\Users\\nonmi\\OS3\\projects\\carthing-portrait\\ui",
+  "chrome": {
+    "path": "C:\\Users\\nonmi\\.os3\\sandbox\\agent_1e310c25c33e49169eda2baf64ba81b6\\chromium69\\chrome-win32\\chrome.exe",
+    "product": "HeadlessChrome/69.0.3497.0"
+  },
+  "pageUrl": "http://127.0.0.1:64941/?api=http%3A%2F%2F127.0.0.1%3A64942&now=2026-12-20T13%3A37%3A00Z&offline=1",
+  "viewport": {
+    "width": 480,
+    "height": 800
+  },
+  "total": 0,
+  "passed": 0,
+  "failed": 0,
+  "fatal": [
+    "Error: waitFor timeout after 6000 ms: page app initialised (window.__dash, document complete) (last=false)\n    at waitFor (file:///C:/Users/nonmi/OS3/projects/carthing-portrait/tests/run_page_tests.mjs:81:13)\n    at async main (file:///C:/Users/nonmi/OS3/projects/carthing-portrait/tests/run_page_tests.mjs:4228:5)"
+  ],
+  "tests": [],
+  "screenshots": [],
+  "console": {
+    "uncaughtExceptions": [
+      {
+        "text": "ReferenceError: renderLyrics is not defined\n    at renderAll (http://127.0.0.1:64941/app.js:2681:5)\n    at setCard (http://127.0.0.1:64941/app.js:2747:5)\n    at init (http://127.0.0.1:64941/app.js:3297:5)\n    at http://127.0.0.1:64941/app.js:3356:3\n    at http://127.0.0.1:64941/app.js:3357:3",
+        "url": "http://127.0.0.1:64941/app.js",
+        "line": 2680,
+        "at": 1797843467253
+      }
+    ],
+    "consoleErrors": [],
+    "consoleWarnings": [],
+    "pageWindowErrors": null,
+    "logEntries": [],
+    "loadingFailed": [],
+    "httpRequestCount": 4
+  },
+  "mock": {
+    "requestCount": 0,
+    "observerPolls": 0,
+    "sampleObserverHeaders": null,
+    "lyricsRequests": [],
+    "playerPosts": []
+  },
+  "cleanup": {
+    "treeKillPid": 69300,
+    "profileKills": [],
+    "leftoverPids": [],
+    "profileRemoved": true
+  }
+}

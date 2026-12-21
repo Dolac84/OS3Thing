@@ -1,0 +1,50 @@
+PASS  helper starts, connects to the ASR stub (READY) and publishes idle state
+PASS  wake clip path -> ASR stub -> transcript published
+PASS  wake transcript tagged source=wake
+PASS  state returns to idle after transcript
+PASS  CGI /state sends CORS *
+PASS  CGI /state sends application/json
+PASS  CGI /state body is the helper state.json
+PASS  CGI /state is no-store
+PASS  helper starts on stock hey_mira.tflite by default
+PASS  CGI /hotword sends CORS *
+PASS  CGI /hotword list ok:true
+PASS  CGI /hotword lists stock hey_mira
+PASS  CGI /hotword reads labels from manifest.json
+PASS  CGI /hotword marks non-selected models current:false
+PASS  CGI /hotword marks hey_mira current:true
+PASS  CGI /hotword omits models whose .tflite is absent
+PASS  CGI /hotword?set=jarvis ok:true
+PASS  CGI /hotword set returns reboot_required:true
+PASS  CGI /hotword?set=jarvis writes wake.name
+PASS  CGI /hotword rejects an unknown model
+PASS  CGI /hotword rejects a path-like id
+PASS  rejected ids do not change wake.name
+PASS  CGI /hotword list shows the saved selection
+PASS  CGI /os3key sends CORS *
+PASS  CGI /os3key reports no token before handover
+PASS  CGI /os3key refuses ?token=1 from the tether host
+PASS  CGI /os3key never echoes the token
+PASS  CGI /os3key rejects POST from a non-tether host
+PASS  CGI /os3key POST from 172.16.42.1 stores the token
+PASS  CGI /os3key POST response omits the token
+PASS  CGI /os3key resolved the route and stored the wss URL
+PASS  session file mode 600 is enforced by the CGI (this host FS cannot store POSIX modes; verified 600 on the device)
+PASS  session file has token + ws lines
+PASS  route lookup passed the Bearer token to curl on stdin
+PASS  CGI /os3key status reports present + JWT exp
+PASS  CGI /os3key status omits the token
+PASS  wrapper CGI serves the token to loopback
+PASS  CGI /os3key rejects a non-JWT body
+PASS  CGI /ptt sends CORS *
+PASS  PTT start -> threshold-0 clip -> ASR stub -> transcript published
+PASS  PTT transcript tagged source=ptt
+PASS  rev advances monotonically (4 -> 7)
+PASS  ptt clip cleaned up after transcription
+PASS  CGI /ptt?go=cancel writes the cancel token
+PASS  wake listener restarted after PTT and transcribes a second wake
+PASS  helper exits on SIGTERM
+PASS  no stub child processes left running
+PASS  helper loads the selected wake model on restart (jarvis.tflite)
+PASS  helper does not load hey_mira.tflite when jarvis is selected
+{"passed":49,"failed":0,"total":49}

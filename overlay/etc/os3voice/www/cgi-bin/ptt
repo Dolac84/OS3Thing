@@ -1,0 +1,12 @@
+#!/bin/sh
+# /cgi-bin/ptt?go=start|cancel - ask the voice helper to record one command
+# (busybox httpd CGI; no request body, so the page needs no CORS preflight).
+ROOT="${OS3VOICE_ROOT:-/var/local/os3voice}"
+printf 'Content-Type: application/json\r\n'
+printf 'Cache-Control: no-store\r\n'
+printf 'Access-Control-Allow-Origin: *\r\n\r\n'
+case "?$QUERY_STRING?" in
+  *go=start*)  : > "$ROOT/ptt_req" ;;
+  *go=cancel*) : > "$ROOT/ptt_cancel" ;;
+esac
+printf '{"ok":true}\n'

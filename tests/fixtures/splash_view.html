@@ -1,0 +1,14 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>weston background preview - 480x800, background-type=scale</title>
+<style>
+  html, body { margin: 0; padding: 0; width: 480px; height: 800px; background: #121212; overflow: hidden; }
+  /* weston background-type=scale stretches the background image to fill the
+     480x800 output; the portrait.4 background.png is exactly 480x800 so 1:1 */
+  #bg { width: 480px; height: 800px; background: #121212 url("../../overlay/etc/weston/background.png") 0 0 / 100% 100% no-repeat; }
+</style>
+</head>
+<body><div id="bg"></div></body>
+</html>

@@ -1,0 +1,72 @@
+#!/bin/sh
+export HOME=/root
+exec 2>&1
+sv check usb-gadget > /dev/null || exit 1
+
+# Wait for the clock floor service so the system clock is past 2025 before we attempt anything TLS
+# Without this gate the daemon races clock_floor
+sv check clock_floor > /dev/null 2>&1
+
+# Wait for the BT chip init service to be up so /dev/ttyS1 is attached and
+# bluetoothd can register on D-Bus
+sv check bluetooth_adapter > /dev/null 2>&1
+
+# The kernel default advertising interval is 1.28s and BlueZ cannot
+# change it on 4.9. with debugfs we can change it to 100-150ms giving a phone roughly 
+# 10x more chances to see the HID bond
+BT_DEBUGFS=/sys/kernel/debug/bluetooth/hci0
+grep -q " /sys/kernel/debug " /proc/mounts 2>/dev/null || mount -t debugfs none /sys/kernel/debug 2>/dev/null
+i=0
+while [ ! -w "$BT_DEBUGFS/adv_min_interval" ] && [ "$i" -lt 10 ]; do
+  sleep 1
+  i=$((i + 1))
+done
+if [ -w "$BT_DEBUGFS/adv_min_interval" ]; then
+  # units are 0.625ms: 160 = 100ms, 240 = 150ms. min must be written first,
+  # since the kernel rejects a max below the current min
+  if echo 160 > "$BT_DEBUGFS/adv_min_interval" && echo 240 > "$BT_DEBUGFS/adv_max_interval"; then
+    echo "bt: le advertising interval set to 100-150ms"
+  else
+    echo "bt: le advertising interval write rejected, staying at the kernel default"
+  fi
+else
+  echo "bt: $BT_DEBUGFS/adv_min_interval unavailable, le advertising stays at the 1.28s default"
+fi
+
+# NTP gate moved inside the daemon
+CONFIG_DIR="/var/local/etc/go-librespot"
+mkdir -p "$CONFIG_DIR"
+if [ ! -f "$CONFIG_DIR/config.yml" ]; then
+  cp /etc/go-librespot/config.yml "$CONFIG_DIR/config.yml.new"
+  sync
+  mv "$CONFIG_DIR/config.yml.new" "$CONFIG_DIR/config.yml"
+  sync
+fi
+rm -f "$CONFIG_DIR/lockfile"
+
+# primary lyrics provider config
+if [ -s /etc/go-librespot/lp.env ]; then
+  set -a
+  . /etc/go-librespot/lp.env
+  set +a
+fi
+
+# portrait.3: the OS3 voice helper (os3voice) owns the microphone hw:0,0.
+# Turn the daemon's Spotify-only voice service off in the live config on every
+# boot: if left on, oww_wake holds hw:0,0 exclusively and the 256 MB ASR
+# sidecar runs alongside our helper. The wake-word and Zipformer assets are
+# reused by os3voice instead. (The live config is on /dev/data and survives a
+# flash, so the seed config alone is not enough.)
+if [ -f "$CONFIG_DIR/config.yml" ]; then
+  awk '
+    /^voice:[[:space:]]*$/ { in_voice = 1; print; next }
+    /^[^[:space:]#]/ { if (in_voice) in_voice = 0 }
+    in_voice && /^  enabled:/ { print "  enabled: false"; next }
+    in_voice && /^  wake:/ { print "  wake: false"; next }
+    in_voice && /^  sherpa_enabled:/ { print "  sherpa_enabled: false"; next }
+    { print }
+  ' "$CONFIG_DIR/config.yml" > "$CONFIG_DIR/config.yml.tmp" \
+    && mv "$CONFIG_DIR/config.yml.tmp" "$CONFIG_DIR/config.yml"
+fi
+
+exec /usr/sbin/go-librespot --config_dir "$CONFIG_DIR"

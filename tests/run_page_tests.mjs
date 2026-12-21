@@ -1,0 +1,4307 @@
+#!/usr/bin/env node
+/*
+ * Car Thing portrait dashboard - real-browser verification harness.
+ *
+ * Runs the real page from ui/ in real Chromium 69 (headless, 480x800) via raw
+ * CDP, against in-process static + mock Mira daemon servers, dispatching real
+ * wheel / key / mouse input through the DevTools Input domain and checking the
+ * DOM contract from docs/SPEC-dashboard.md.
+ *
+ * Dependency-free: Node 24 built-ins only (global fetch + WebSocket).
+ *
+ * Usage:
+ *   node tests/run_page_tests.mjs [--ui <dir>] [--chrome <exe>] [--filter <substr>]
+ *
+ * Outputs:
+ *   tests/screenshots/*.png   (or tests/.out-<fixture>/screenshots for --ui overrides)
+ *   tests/results/results.json, tests/results/summary.md
+ * Exit: 0 only when every test passed.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import http from 'node:http';
+import net from 'node:net';
+import os from 'node:os';
+import crypto from 'node:crypto';
+import zlib from 'node:zlib';
+import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const TESTS_DIR = __dirname;
+const DEFAULT_CHROME = 'C:\\Users\\nonmi\\.os3\\sandbox\\agent_1e310c25c33e49169eda2baf64ba81b6\\chromium69\\chrome-win32\\chrome.exe';
+
+const argv = process.argv.slice(2);
+function argValue(flag, def) {
+  const i = argv.indexOf(flag);
+  return i >= 0 && argv[i + 1] ? argv[i + 1] : def;
+}
+
+const DEFAULT_UI = path.resolve(TESTS_DIR, '..', 'ui');
+const UI_DIR = path.resolve(argValue('--ui', DEFAULT_UI));
+const IS_DEFAULT_UI = UI_DIR === DEFAULT_UI;
+const CHROME = argValue('--chrome', process.env.CHROME69 || DEFAULT_CHROME);
+const FILTER = argValue('--filter', '');
+const OUT_ROOT = IS_DEFAULT_UI ? TESTS_DIR : path.join(TESTS_DIR, '.out-' + path.basename(UI_DIR));
+const SHOTS_DIR = path.join(OUT_ROOT, 'screenshots');
+const RESULTS_DIR = path.join(OUT_ROOT, 'results');
+
+const VIEW_W = 480;
+const VIEW_H = 800;
+const NOW_ISO = '2026-12-20T13:37:00Z';
+
+// ---------------------------------------------------------------------------
+// Small utilities
+// ---------------------------------------------------------------------------
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function getFreePort() {
+  return new Promise((resolve, reject) => {
+    const s = net.createServer();
+    s.on('error', reject);
+    s.listen(0, '127.0.0.1', () => {
+      const port = s.address().port;
+      s.close(() => resolve(port));
+    });
+  });
+}
+
+async function waitFor(desc, fn, timeoutMs = 5000, intervalMs = 60) {
+  const t0 = Date.now();
+  let last;
+  for (;;) {
+    try {
+      last = await fn();
+      if (last) return last;
+    } catch (e) {
+      last = 'error: ' + (e && e.message ? e.message : e);
+    }
+    if (Date.now() - t0 > timeoutMs) {
+      throw new Error(`waitFor timeout after ${timeoutMs} ms: ${desc} (last=${JSON.stringify(last)})`);
+    }
+    await sleep(intervalMs);
+  }
+}
+
+// --- minimal PNG encoder (album art for the mock daemon + dimension checks) ---
+
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+
+function crc32(buf) {
+  let crc = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) crc = CRC_TABLE[(crc ^ buf[i]) & 0xff] ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type, data) {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length, 0);
+  const t = Buffer.from(type, 'ascii');
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(Buffer.concat([t, data])), 0);
+  return Buffer.concat([len, t, data, crc]);
+}
+
+function makePng(w, h, pixelFn) {
+  const stride = w * 3 + 1;
+  const raw = Buffer.alloc(stride * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const p = pixelFn(x, y, w, h);
+      const o = y * stride + 1 + x * 3;
+      raw[o] = p[0]; raw[o + 1] = p[1]; raw[o + 2] = p[2];
+    }
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 8; ihdr[9] = 2; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', zlib.deflateSync(raw)),
+    pngChunk('IEND', Buffer.alloc(0))
+  ]);
+}
+
+function pngDimensions(buf) {
+  if (!buf || buf.length < 24) return { width: 0, height: 0, png: false };
+  const sig = buf.slice(0, 8).toString('hex');
+  return {
+    png: sig === '89504e470d0a1a0a',
+    width: buf.readUInt32BE(16),
+    height: buf.readUInt32BE(20)
+  };
+}
+
+// Decode an 8-bit RGB/RGBA non-interlaced PNG (what Chromium's captureScreenshot
+// produces) into raw pixels.
+function decodePngPixels(buf) {
+  if (!buf || buf.length < 33 || buf.toString('hex', 0, 8) !== '89504e470d0a1a0a') return null;
+  let pos = 8;
+  let width = 0, height = 0, bitDepth = 0, colorType = 0, interlace = 0;
+  const idat = [];
+  while (pos + 8 <= buf.length) {
+    const len = buf.readUInt32BE(pos);
+    const type = buf.toString('ascii', pos + 4, pos + 8);
+    const data = buf.slice(pos + 8, pos + 8 + len);
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      bitDepth = data[8];
+      colorType = data[9];
+      interlace = data[12];
+    } else if (type === 'IDAT') {
+      idat.push(data);
+    } else if (type === 'IEND') {
+      break;
+    }
+    pos += 12 + len;
+  }
+  if (bitDepth !== 8 || interlace !== 0 || (colorType !== 6 && colorType !== 2)) {
+    return { width, height, unsupported: true };
+  }
+  const bpp = colorType === 6 ? 4 : 3;
+  const raw = zlib.inflateSync(Buffer.concat(idat));
+  const stride = width * bpp;
+  const out = Buffer.alloc(stride * height);
+  let prev = Buffer.alloc(stride);
+  for (let y = 0; y < height; y++) {
+    const ft = raw[y * (stride + 1)];
+    const lineOff = y * (stride + 1) + 1;
+    const cur = out.slice(y * stride, (y + 1) * stride);
+    for (let x = 0; x < stride; x++) {
+      const a = x >= bpp ? cur[x - bpp] : 0;
+      const b = prev[x];
+      const c = x >= bpp ? prev[x - bpp] : 0;
+      let v = raw[lineOff + x];
+      if (ft === 1) v += a;
+      else if (ft === 2) v += b;
+      else if (ft === 3) v += (a + b) >> 1;
+      else if (ft === 4) {
+        const pa = Math.abs(b - c), pb = Math.abs(a - c), pc = Math.abs(a + b - 2 * c);
+        v += (pa <= pb && pa <= pc) ? a : (pb <= pc ? b : c);
+      }
+      cur[x] = v & 0xff;
+    }
+    prev = cur;
+  }
+  return { width, height, bpp, pixels: out };
+}
+
+// Decode an 8-bit RGB/RGBA non-interlaced PNG and return simple luma/colour
+// statistics used to tell a real rendered screen from a blank one.
+function analyzePng(buf) {
+  const d = decodePngPixels(buf);
+  if (!d) return null;
+  if (d.unsupported) return d;
+  const width = d.width, height = d.height, bpp = d.bpp, out = d.pixels;
+  const stride = width * bpp;
+  let sum = 0, minL = 255, maxL = 0, bright = 0, dark = 0, samples = 0;
+  const uniq = new Set();
+  for (let y = 0; y < height; y++) {
+    const row = y * stride;
+    for (let x = 0; x < width; x++) {
+      const o = row + x * bpp;
+      const r = out[o], g = out[o + 1], bl = out[o + 2];
+      const l = 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+      sum += l; samples++;
+      if (l < minL) minL = l;
+      if (l > maxL) maxL = l;
+      if (l > 120) bright++;
+      if (l < 8) dark++;
+      if ((y % 3 === 0) && (x % 3 === 0)) uniq.add(((r >> 3) << 10) | ((g >> 3) << 5) | (bl >> 3));
+    }
+  }
+  return {
+    width, height,
+    meanLuma: sum / samples,
+    minLuma: minL,
+    maxLuma: maxL,
+    brightFrac: bright / samples,
+    darkFrac: dark / samples,
+    uniqueColors: uniq.size
+  };
+}
+
+// Count warm accent pixels (the #ffcf8a pulse rings, including their faded
+// alpha over the night background) inside a rectangle of a decoded screenshot.
+// Used to prove the listening rings are actually rendered, not just in the DOM.
+function countAccentPixels(buf, rect) {
+  const d = decodePngPixels(buf);
+  if (!d || d.unsupported) return 0;
+  const x0 = Math.max(0, Math.floor(rect.x)), y0 = Math.max(0, Math.floor(rect.y));
+  const x1 = Math.min(d.width, Math.ceil(rect.x + rect.w)), y1 = Math.min(d.height, Math.ceil(rect.y + rect.h));
+  let n = 0;
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const o = (y * d.width + x) * d.bpp;
+      const r = d.pixels[o], g = d.pixels[o + 1], b = d.pixels[o + 2];
+      const rg = r - g, gb = g - b;
+      if (r >= 85 && rg >= 6 && rg <= 80 && gb >= 2 && gb <= 80 && r - b >= 18) n++;
+    }
+  }
+  return n;
+}
+
+// Fraction of sampled pixels whose luma differs by more than 8 between two
+// 480x800 screenshots (used to show a mid-transition frame is not the settled card).
+function diffPngFrac(bufA, bufB) {
+  const a = decodePngPixels(bufA), b = decodePngPixels(bufB);
+  if (!a || !b || a.unsupported || b.unsupported || a.width !== b.width || a.height !== b.height) return 0;
+  let diff = 0, n = 0;
+  for (let y = 0; y < a.height; y += 2) {
+    for (let x = 0; x < a.width; x += 2) {
+      const oa = (y * a.width + x) * a.bpp, ob = (y * b.width + x) * b.bpp;
+      const la = 0.2126 * a.pixels[oa] + 0.7152 * a.pixels[oa + 1] + 0.0722 * a.pixels[oa + 2];
+      const lb = 0.2126 * b.pixels[ob] + 0.7152 * b.pixels[ob + 1] + 0.0722 * b.pixels[ob + 2];
+      if (Math.abs(la - lb) > 8) diff++;
+      n++;
+    }
+  }
+  return n ? diff / n : 0;
+}
+
+// ---------------------------------------------------------------------------
+// Static file server for ui/
+// ---------------------------------------------------------------------------
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.htm': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
+  '.ico': 'image/x-icon'
+};
+
+function startStaticServer(rootDir) {
+  const server = http.createServer((req, res) => {
+    let pathname;
+    try {
+      pathname = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
+    } catch (e) {
+      res.writeHead(400); res.end('bad url'); return;
+    }
+    if (pathname === '/' || pathname === '') pathname = '/index.html';
+    if (pathname === '/favicon.ico') { res.writeHead(204); res.end(); return; }
+    const filePath = path.normalize(path.join(rootDir, pathname));
+    if (filePath !== rootDir && !filePath.startsWith(rootDir + path.sep)) {
+      res.writeHead(403); res.end('forbidden'); return;
+    }
+    fs.readFile(filePath, (err, data) => {
+      if (err) {
+        res.writeHead(404, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
+        res.end('not found');
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream',
+        'Content-Length': data.length,
+        'Cache-Control': 'no-store'
+      });
+      res.end(data);
+    });
+  });
+  return new Promise((resolve, reject) => {
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const port = server.address().port;
+      resolve({
+        server, port, base: `http://127.0.0.1:${port}`,
+        close: () => new Promise((r) => { try { server.close(() => r()); } catch (e) { r(); } setTimeout(r, 300); })
+      });
+    });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Mock Mira daemon (mirrors the endpoints and payloads in docs/SPEC-dashboard.md)
+// ---------------------------------------------------------------------------
+
+const TRACK_A = {
+  id: 'trk-midnight',
+  name: 'Midnight City',
+  artist: 'M83',
+  album: "Hurry Up, We're Dreaming",
+  duration: 243000,
+  is_playing: true,
+  device_name: 'Pixel 11 Pro',
+  context_name: "Hurry Up, We're Dreaming"
+};
+
+const TRACK_B = {
+  id: 'trk-quiet',
+  name: 'Quiet Static',
+  artist: 'The Test Tones',
+  album: 'Noise Floor',
+  duration: 180000,
+  is_playing: false,
+  device_name: 'Pixel 11 Pro',
+  context_name: ''
+};
+
+const LYRICS_A = {
+  syncType: 'LINE_SYNCED',
+  lines: [
+    { startTimeMs: '0', words: 'Waiting in a car' },
+    { startTimeMs: '15000', words: 'Waiting for a ride in the dark' },
+    { startTimeMs: '30000', words: 'The night city grows' },
+    { startTimeMs: '60000', words: 'Look and see her eyes, they glow' },
+    { startTimeMs: '90000', words: 'Waiting in a car' },
+    { startTimeMs: '120000', words: 'Driving through the night' }
+  ]
+};
+
+function corsHeaders(extra) {
+  return Object.assign({
+    'Access-Control-Allow-Origin': '*',
+    'Cache-Control': 'no-store'
+  }, extra || {});
+}
+
+function albumArtPng() {
+  return makePng(336, 336, (x, y, w, h) => {
+    const fx = x / w, fy = y / h;
+    let r = Math.round(20 + 80 * fx + 30 * fy);
+    let g = Math.round(24 + 30 * fy + 20 * (1 - fx));
+    let b = Math.round(70 + 110 * (1 - fy) + 40 * fx);
+    const dx = x - w * 0.68, dy = y - h * 0.3;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    if (d < 52) { r = 255; g = 222; b = 178; }
+    else if (d < 130) { const k = 1 - d / 130; r = Math.round(r + 90 * k); g = Math.round(g + 55 * k); b = Math.round(b + 10 * k); }
+    return [Math.min(255, r), Math.min(255, g), Math.min(255, b)];
+  });
+}
+
+function activePayload(st) {
+  const t = st.track || {};
+  let pos = st.trackPosBase;
+  if (t.is_playing) pos += Date.now() - st.trackPosAt;
+  pos = Math.max(0, Math.min(t.duration || 0, Math.round(pos)));
+  return {
+    active: true,
+    track_id: t.id,
+    track_uri: 'spotify:track:' + t.id,
+    track_name: t.name,
+    track_artist: t.artist,
+    track_album: t.album || '',
+    track_image: t.image || '',
+    duration: t.duration || 0,
+    position: pos,
+    is_playing: !!t.is_playing,
+    is_paused: !t.is_playing,
+    volume: 80,
+    volume_max: 100,
+    device_name: t.device_name || 'Pixel 11 Pro',
+    context_name: t.context_name || '',
+    lyrics_url: '',
+    utc_offset_min: st.utcOffsetMin
+  };
+}
+
+// Tiny WebSocket server for the mock OS3 gateway (/ws): accepts the page's
+// socket, answers `init` with `init_ack`, echoes each `chat.message` as an
+// agent reply, and records every frame the page sent.
+function wsEncodeText(str) {
+  const data = Buffer.from(str, 'utf8');
+  let head;
+  if (data.length < 126) head = Buffer.from([0x81, data.length]);
+  else if (data.length < 65536) { head = Buffer.alloc(4); head[0] = 0x81; head[1] = 126; head.writeUInt16BE(data.length, 2); }
+  else { head = Buffer.alloc(10); head[0] = 0x81; head[1] = 127; head.writeBigUInt64BE(BigInt(data.length), 2); }
+  return Buffer.concat([head, data]);
+}
+
+function attachMockWs(server, st) {
+  server.on('upgrade', (req, socket) => {
+    if (!req.url || req.url.indexOf('/ws') !== 0) { try { socket.destroy(); } catch (e) {} return; }
+    st.os3WsPath = req.url;
+    // A stale route host answers the upgrade with HTTP 503 (istio-envoy).
+    if (req.url.indexOf('/ws-stale') === 0) {
+      st.os3WsRefused += 1;
+      try { socket.write('HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'); socket.end(); } catch (e) {}
+      return;
+    }
+    const key = req.headers['sec-websocket-key'] || '';
+    const accept = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+    socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + accept + '\r\n\r\n');
+    st.os3WsOpen += 1;
+    st.os3Socket = socket;
+    socket.on('close', () => { st.os3WsClosed += 1; });
+    let buf = Buffer.alloc(0);
+    const sendFrame = (obj) => { try { socket.write(wsEncodeText(JSON.stringify(obj))); } catch (e) {} };
+    st.os3Push = sendFrame;
+    socket.on('data', (d) => {
+      buf = Buffer.concat([buf, d]);
+      for (;;) {
+        if (buf.length < 2) break;
+        const b1 = buf[0], b2 = buf[1];
+        const op = b1 & 0x0f;
+        let len = b2 & 0x7f, off = 2;
+        if (len === 126) { if (buf.length < 4) break; len = buf.readUInt16BE(2); off = 4; }
+        else if (len === 127) { if (buf.length < 10) break; len = Number(buf.readBigUInt64BE(2)); off = 10; }
+        const masked = (b2 & 0x80) !== 0;
+        const maskAt = off;
+        if (masked) off += 4;
+        if (buf.length < off + len) break;
+        let payload = buf.slice(off, off + len);
+        if (masked) { const mk = buf.slice(maskAt, maskAt + 4); payload = Buffer.from(payload.map((b, i) => b ^ mk[i % 4])); }
+        buf = buf.slice(off + len);
+        if (op === 8) { try { socket.end(); } catch (e) {} return; }
+        if (op !== 1) continue;
+        let msg;
+        try { msg = JSON.parse(payload.toString('utf8')); } catch (e) { continue; }
+        st.os3Frames.push(msg);
+        if (msg.type === 'init') {
+          sendFrame({ type: 'init_ack', version: 1, timestamp: Date.now(), sessionId: 'session_test', protocolVersion: 1 });
+        } else if (msg.type === 'chat.message') {
+          if (st.os3AutoReply !== false) {
+            const body = String(msg.text || '');
+            sendFrame({
+              type: 'chat.message', version: 1, timestamp: Date.now(),
+              messageId: 'msg_test_' + st.os3Frames.length, role: 'agent',
+              text: 'OS3 got: ' + body, replyTo: msg.clientMessageId || '', rabbit: 'default'
+            });
+          }
+        }
+      }
+    });
+    socket.on('error', () => {});
+  });
+}
+
+function startMock() {
+  const st = {
+    mode: 'active',            // active | inactive | none (204)
+    utcOffsetMin: -480,
+    message: '',
+    devices: [],
+    track: null,
+    trackPosBase: 0,
+    trackPosAt: Date.now(),
+    lyrics: {},                // trackId -> payload; absent = 404
+    btNet: { up: true },
+    btDevices: [],
+    btKnown: [],               // /bluetooth/known: [{address,name,starred,connected,network}]
+    btPairing: { pending: false },
+    btDiscoverable: false,
+    weather: {                  // /wx: open-meteo-shaped payload
+      latitude: 47.39, longitude: -122.04, timezone: 'America/Los_Angeles', utc_offset_seconds: -28800,
+      current_weather: { temperature: 6.2, windspeed: 11.8, winddirection: 62, is_day: 1, weathercode: 63, time: '2026-12-20T14:30' },
+      daily: { time: ['2026-12-20'], sunrise: ['2026-12-20T07:52'], sunset: ['2026-12-20T16:19'] }
+    },
+    weatherDown: false,
+    os3Frames: [],             // frames the page sent on the OS3 socket
+    os3AutoReply: true,        // false = tests push processing/draft/final frames themselves
+    os3WsPath: null,
+    os3WsOpen: 0,
+    os3WsClosed: 0,
+    os3WsRefused: 0,
+    os3Route: null,
+    os3Socket: null,
+    os3Push: null,
+    // voice helper mock (same origin as the mock daemon, pointed at by ?voicectl=)
+    voiceState: { rev: 0, state: 'idle', text: '', source: '' },
+    voicePtt: [],              // 'start' | 'cancel' posted by the page
+    voiceDown: false,          // 503 on /cgi-bin/state (helper not running)
+    hotwordSet: [],            // ids posted to /cgi-bin/hotword?set=
+    hotwordDown: false,        // 503 on /cgi-bin/hotword (helper not running)
+    // OS3 session handover helper mock (/cgi-bin/os3key)
+    os3Session: { present: false, token: '', exp: 0, ws: '', routeOk: false },
+    os3KeyDown: false,         // 503 on /cgi-bin/os3key
+    os3KeyFailures: [],        // queue per helper request: 'error' | 'empty' | 'truncated'
+    hotwords: {
+      ok: true, current: 'hey_mira',
+      models: [
+        { id: 'hey_mira', label: 'Hey Mira', file: 'hey_mira.tflite', stock: true, current: true },
+        { id: 'computer', label: 'Computer / Hey Computer (v2)', file: 'computer.tflite', current: false },
+        { id: 'jarvis', label: 'Jarvis / Hey Jarvis (v2)', file: 'jarvis.tflite', current: false },
+        { id: 'ok_computer', label: 'OK Computer', file: 'ok_computer.tflite', current: false },
+        { id: 'ok_jarvis', label: 'OK Jarvis', file: 'ok_jarvis.tflite', current: false },
+        { id: 'yo_homie', label: 'Yo Homie', file: 'yo_homie.tflite', current: false },
+        { id: 'yo_bitch', label: 'Yo Bitch', file: 'yo_bitch.tflite', current: false },
+        { id: 'oi_fuckwhit', label: 'Oi Fuckwhit (v2)', file: 'oi_fuckwhit.tflite', current: false }
+      ]
+    },
+    auth: { loading: false, required: false },
+    saved: {},                 // track URI -> in Liked Songs (mock /player/saved)
+    savedDown: false,          // 503 on /player/saved (like route unavailable)
+    playlists: {               // GET /library/playlists (Mira daemon shape)
+      items: [
+        { uri: 'spotify:playlist:pl-one', name: 'Night Drive', owner: 'Dolac84', image_url: '', track_count: 12 },
+        { uri: 'spotify:playlist:pl-two', name: 'Release Radar', owner: 'Spotify', image_url: '', track_count: null },
+        { uri: 'spotify:collection:tracks', name: 'Liked Songs', owner: '', image_url: '', track_count: 3947 }
+      ],
+      total: 3,
+      next_offset: null
+    },
+    playlistsDown: false,      // 503 on /library/playlists (no playlist list exposed)
+    backlightCalls: [],        // state=off|on posted to /cgi-bin/backlight
+    requests: [],
+    seq: 0,
+    artPng: albumArtPng(),
+    closed: false,
+    closedAt: 0
+  };
+  const sockets = new Set();
+
+  const server = http.createServer((req, res) => {
+    let u;
+    try { u = new URL(req.url, 'http://127.0.0.1'); } catch (e) { res.writeHead(400); res.end(); return; }
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const body = Buffer.concat(chunks).toString('utf8');
+      st.requests.push({
+        seq: ++st.seq,
+        method: req.method,
+        path: u.pathname,
+        search: u.search,
+        url: req.url,
+        body,
+        contentType: req.headers['content-type'] || '',
+        cacheControl: req.headers['cache-control'] || '',
+        pragma: req.headers['pragma'] || '',
+        headers: Object.assign({}, req.headers),
+        at: Date.now()
+      });
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204, corsHeaders({
+          'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
+          'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+          'Access-Control-Max-Age': '600'
+        }));
+        res.end();
+        return;
+      }
+      const send = (status, obj, extra) => {
+        if (obj === undefined) {
+          res.writeHead(status, corsHeaders(extra));
+          res.end();
+          return;
+        }
+        const isBuf = Buffer.isBuffer(obj);
+        const buf = isBuf ? obj : Buffer.from(JSON.stringify(obj));
+        res.writeHead(status, corsHeaders(Object.assign(
+          { 'Content-Type': isBuf ? 'image/png' : 'application/json', 'Content-Length': buf.length },
+          extra || {}
+        )));
+        res.end(buf);
+      };
+      const p = u.pathname;
+      if (req.method === 'POST' && p === '/player/play') {
+        let b = null;
+        try { b = JSON.parse(body || '{}'); } catch (e) {}
+        if (!b || !b.uri) { send(400, { error: 'uri required' }); return; }
+        send(200, {});
+        return;
+      }
+      if (req.method === 'GET' && p === '/observer/status') {
+        // Deliberately cacheable for an hour: the page must still get fresh state on
+        // every 1.5 s poll, which only happens if its fetch really uses cache:'no-store'.
+        const cacheable = { 'Cache-Control': 'public, max-age=3600' };
+        if (st.mode === 'none') { send(204); return; }
+        if (st.mode === 'inactive') {
+          send(200, {
+            active: false,
+            message: st.message,
+            devices: st.devices,
+            device_name: st.devices[0] ? st.devices[0].name : '',
+            utc_offset_min: st.utcOffsetMin
+          }, cacheable);
+          return;
+        }
+        send(200, activePayload(st), cacheable);
+        return;
+      }
+      if (req.method === 'GET' && p.startsWith('/lyrics/')) {
+        const id = decodeURIComponent(p.slice('/lyrics/'.length));
+        if (!st.lyrics[id]) { send(404, { error: 'no lyrics' }); return; }
+        send(200, st.lyrics[id]);
+        return;
+      }
+      if (req.method === 'GET' && p === '/library/playlists') {
+        if (st.playlistsDown) { send(503, { error: 'playlists unavailable' }); return; }
+        send(200, st.playlists);
+        return;
+      }
+      if (req.method === 'POST' && p === '/cgi-bin/backlight') {
+        st.backlightCalls.push(u.searchParams.get('state') || '');
+        res.writeHead(204, corsHeaders());
+        res.end();
+        return;
+      }
+      if (req.method === 'GET' && p === '/bluetooth/network') { send(200, st.btNet); return; }
+      if (req.method === 'GET' && p === '/bluetooth/devices') { send(200, st.btDevices); return; }
+      if (req.method === 'GET' && p === '/bluetooth/known') { send(200, st.btKnown); return; }
+      if (req.method === 'GET' && p === '/bluetooth/pairing') { send(200, st.btPairing); return; }
+      if (req.method === 'POST' && p === '/bluetooth/discover/on') { st.btDiscoverable = true; send(204); return; }
+      if (req.method === 'POST' && p === '/bluetooth/discover/off') { st.btDiscoverable = false; send(204); return; }
+      if (req.method === 'POST' && p.indexOf('/bluetooth/known/') === 0) {
+        const m = p.slice('/bluetooth/known/'.length).match(/^([^/]+)\/(connect|forget|star|unstar)$/);
+        if (m) {
+          const addr = decodeURIComponent(m[1]);
+          if (m[2] === 'forget') st.btKnown = st.btKnown.filter((d) => d.address !== addr);
+          if (m[2] === 'connect') { for (const d of st.btKnown) if (d.address === addr) d.connected = true; }
+          if (m[2] === 'star') { for (const d of st.btKnown) if (d.address === addr) d.starred = true; }
+          if (m[2] === 'unstar') { for (const d of st.btKnown) if (d.address === addr) d.starred = false; }
+          send(204); return;
+        }
+      }
+      if (req.method === 'POST' && p === '/bluetooth/pairing/accept') { send(204); return; }
+      if (req.method === 'POST' && p === '/bluetooth/pairing/deny') { send(204); return; }
+      if (req.method === 'GET' && p === '/wx') {
+        if (st.weatherDown) { send(503, { error: 'weather down' }); return; }
+        send(200, st.weather); return;
+      }
+      if (req.method === 'POST' && p === '/session-directory/route') {
+        send(200, st.os3Route || { kind: 'any' }); return;
+      }
+      if (req.method === 'GET' && p === '/cgi-bin/state') {
+        if (st.voiceDown) { send(503, { error: 'voice helper down' }); return; }
+        send(200, st.voiceState, { 'Cache-Control': 'no-store' });
+        return;
+      }
+      if (req.method === 'POST' && p === '/cgi-bin/ptt') {
+        const go = u.searchParams.get('go') || '';
+        st.voicePtt.push(go);
+        if (go === 'start') {
+          st.voiceState = { rev: st.voiceState.rev, state: 'listening', text: '', source: 'ptt' };
+        } else if (go === 'cancel') {
+          st.voiceState = { rev: st.voiceState.rev, state: 'idle', text: '', source: 'ptt' };
+        }
+        send(200, { ok: true });
+        return;
+      }
+      if (req.method === 'GET' && p === '/cgi-bin/hotword') {
+        if (st.hotwordDown) { send(503, { error: 'voice helper down' }); return; }
+        send(200, st.hotwords, { 'Cache-Control': 'no-store' });
+        return;
+      }
+      if (req.method === 'POST' && p === '/cgi-bin/hotword') {
+        if (st.hotwordDown) { send(503, { error: 'voice helper down' }); return; }
+        const id = u.searchParams.get('set') || '';
+        st.hotwordSet.push(id);
+        if (!st.hotwords.models.some((m) => m.id === id)) {
+          send(400, { ok: false, error: 'unknown hotword' });
+          return;
+        }
+        for (const m of st.hotwords.models) m.current = (m.id === id);
+        st.hotwords.current = id;
+        send(200, { ok: true, current: id, reboot_required: true });
+        return;
+      }
+      if (req.method === 'GET' && p === '/cgi-bin/os3key') {
+        if (st.os3KeyDown) { send(503, { error: 'voice helper down' }); return; }
+        // Optional injected transient failure: a busy helper (503), an empty
+        // body or a truncated JSON reply.
+        const failNext = st.os3KeyFailures && st.os3KeyFailures.length ? st.os3KeyFailures.shift() : '';
+        if (failNext === 'error') { send(503, { error: 'helper busy' }); return; }
+        if (failNext === 'empty') { res.writeHead(200, corsHeaders({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })); res.end(); return; }
+        if (failNext === 'truncated') { res.writeHead(200, corsHeaders({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })); res.end('{"ok":true,"present":tr'); return; }
+        const sess = st.os3Session || (st.os3Session = { present: false, token: '', exp: 0, ws: '', routeOk: false });
+        const nowSec = Math.floor(Date.now() / 1000);
+        // route=1 re-runs the OS3 lookup and overwrites a stale stored ws URL.
+        if (u.searchParams.get('route') === '1' && sess.present && sess.routeOk) {
+          sess.ws = st.base.replace(/^http/, 'ws') + '/ws';
+        }
+        if (!sess.present) {
+          send(200, { ok: true, present: false, exp: 0, left: 0, ws: '' }, { 'Cache-Control': 'no-store' });
+          return;
+        }
+        const body = { ok: true, present: true, exp: sess.exp || 0, left: (sess.exp || 0) - nowSec, ws: sess.ws || '' };
+        if (u.searchParams.get('token') === '1') body.token = sess.token;
+        send(200, body, { 'Cache-Control': 'no-store' });
+        return;
+      }
+      if (req.method === 'GET' && p === '/auth/status') { send(200, st.auth); return; }
+      if (req.method === 'GET' && p === '/art/cover.png') { send(200, st.artPng); return; }
+      // Liked Songs membership (Mira daemon: GET ?uri= -> {"saved":bool};
+      // POST {"uri","saved"} -> {"saved":bool}).
+      if (req.method === 'GET' && p === '/player/saved') {
+        if (st.savedDown) { send(503, { error: 'saved unavailable' }); return; }
+        const uri = u.searchParams.get('uri') || '';
+        if (!uri) { send(400); return; }
+        send(200, { saved: !!st.saved[uri] });
+        return;
+      }
+      if (req.method === 'POST' && p === '/player/saved') {
+        if (st.savedDown) { send(503, { error: 'saved unavailable' }); return; }
+        let b = null;
+        try { b = JSON.parse(body || '{}'); } catch (e) {}
+        if (!b || !b.uri) { send(400); return; }
+        st.saved[b.uri] = !!b.saved;
+        send(200, { saved: !!st.saved[b.uri] });
+        return;
+      }
+      if (req.method === 'POST' && (p === '/player/playpause' || p === '/player/next' || p === '/player/prev'
+        || p === '/player/pause' || p === '/player/resume' || p === '/player/resume_last'
+        || p === '/player/play' || p === '/player/add_to_queue' || p === '/player/volume')) {
+        send(200, {});
+        return;
+      }
+      if (req.method === 'POST' && p === '/player/search') {
+        let q = '';
+        try { q = JSON.parse(body || '{}').query || ''; } catch (e) {}
+        if (!q) { send(400, { error: 'bad query' }); return; }
+        send(200, {
+          uri: 'spotify:track:mock-' + q.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+          name: 'Mock ' + q, artist: 'Mock Artist'
+        });
+        return;
+      }
+      send(404, { error: 'not found', path: p });
+    });
+  });
+  server.on('connection', (s) => {
+    sockets.add(s);
+    s.on('close', () => sockets.delete(s));
+  });
+  attachMockWs(server, st);
+
+  return new Promise((resolve, reject) => {
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      st.port = server.address().port;
+      st.base = `http://127.0.0.1:${st.port}`;
+      st.server = server;
+      st.close = () => new Promise((r) => {
+        if (st.closed) { r(); return; }
+        st.closed = true;
+        st.closedAt = Date.now();
+        for (const s of sockets) { try { s.destroy(); } catch (e) {} }
+        try { server.close(() => r()); } catch (e) { r(); }
+        setTimeout(r, 400);
+      });
+      resolve(st);
+    });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Minimal CDP client over Node's global WebSocket
+// ---------------------------------------------------------------------------
+
+class CDP {
+  constructor(ws) {
+    this.ws = ws;
+    this.nextId = 1;
+    this.pending = new Map();
+    this.handlers = new Map();
+    this.closed = false;
+    ws.addEventListener('message', (ev) => this._onMessage(ev));
+    ws.addEventListener('close', () => {
+      this.closed = true;
+      for (const p of this.pending.values()) p.reject(new Error('CDP socket closed'));
+      this.pending.clear();
+    });
+    ws.addEventListener('error', () => {});
+  }
+
+  static async connect(url, timeoutMs = 10000) {
+    const ws = new WebSocket(url);
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('CDP websocket open timeout')), timeoutMs);
+      ws.addEventListener('open', () => { clearTimeout(timer); resolve(); }, { once: true });
+      ws.addEventListener('error', () => { clearTimeout(timer); reject(new Error('CDP websocket connect failed')); }, { once: true });
+    });
+    return new CDP(ws);
+  }
+
+  on(method, fn) {
+    if (!this.handlers.has(method)) this.handlers.set(method, []);
+    this.handlers.get(method).push(fn);
+  }
+
+  _onMessage(ev) {
+    let msg;
+    try {
+      const raw = typeof ev.data === 'string' ? ev.data : Buffer.from(ev.data).toString('utf8');
+      msg = JSON.parse(raw);
+    } catch (e) { return; }
+    if (msg.id !== undefined) {
+      const p = this.pending.get(msg.id);
+      if (!p) return;
+      this.pending.delete(msg.id);
+      if (msg.error) p.reject(new Error(`${msg.error.message || 'CDP error'} (code ${msg.error.code})`));
+      else p.resolve(msg.result || {});
+      return;
+    }
+    const hs = this.handlers.get(msg.method);
+    if (hs) { for (const h of hs) { try { h(msg.params || {}); } catch (e) {} } }
+  }
+
+  send(method, params = {}, timeoutMs = 15000) {
+    if (this.closed) return Promise.reject(new Error('CDP socket closed'));
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`CDP timeout after ${timeoutMs} ms: ${method}`));
+      }, timeoutMs);
+      this.pending.set(id, {
+        resolve: (v) => { clearTimeout(timer); resolve(v); },
+        reject: (e) => { clearTimeout(timer); reject(e); }
+      });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  close() {
+    try { this.ws.close(); } catch (e) {}
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Chrome process management (every process we start is killed by PID)
+// ---------------------------------------------------------------------------
+
+let chromeChild = null;
+let chromeProfileDir = null;
+let chromeStderrText = '';
+let cleanupDone = false;
+
+function killTree(pid) {
+  if (!pid) return;
+  try {
+    spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: 15000 });
+  } catch (e) {}
+}
+
+function psProfileQuery(mode, profileDir) {
+  const pat = profileDir.replace(/'/g, "''");
+  const action = mode === 'kill'
+    ? "Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; $_.ProcessId"
+    : '$_.ProcessId';
+  const script = `Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -like '*${pat}*' } | ForEach-Object { ${action} }`;
+  const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+    encoding: 'utf8', windowsHide: true, timeout: 25000
+  });
+  return (r.stdout || '').split(/\s+/).map((s) => s.trim()).filter(Boolean);
+}
+
+async function cleanupChrome() {
+  const info = { treeKillPid: null, profileKills: [], leftoverPids: [], profileRemoved: false };
+  if (cleanupDone) return info;
+  cleanupDone = true;
+  if (chromeChild && chromeChild.pid) {
+    info.treeKillPid = chromeChild.pid;
+    killTree(chromeChild.pid);
+    await sleep(350);
+  }
+  if (chromeProfileDir) {
+    for (let i = 0; i < 4; i++) {
+      const listed = psProfileQuery('list', chromeProfileDir);
+      if (!listed.length) break;
+      const killed = psProfileQuery('kill', chromeProfileDir);
+      for (const p of killed) info.profileKills.push(Number(p));
+      await sleep(450);
+    }
+    info.leftoverPids = psProfileQuery('list', chromeProfileDir).map(Number).filter((n) => !isNaN(n));
+    await sleep(250);
+    try {
+      fs.rmSync(chromeProfileDir, { recursive: true, force: true, maxRetries: 6, retryDelay: 250 });
+      info.profileRemoved = !fs.existsSync(chromeProfileDir);
+    } catch (e) {
+      info.profileRemoved = false;
+    }
+  }
+  return info;
+}
+
+process.on('exit', () => {
+  // Last-resort synchronous kill in case the event loop exits without cleanup.
+  if (!cleanupDone && chromeChild && chromeChild.pid) killTree(chromeChild.pid);
+});
+
+async function launchChrome({ chromePath, port, profileDir }) {
+  const args = [
+    '--headless',
+    '--disable-gpu',
+    '--no-sandbox',
+    // No --hide-scrollbars: the device kiosk does not hide them, and the OS3
+    // dialog's themed scrollbar has to be visible in the screenshots/proofs.
+    '--mute-audio',
+    `--window-size=${VIEW_W},${VIEW_H}`,
+    `--remote-debugging-port=${port}`,
+    `--user-data-dir=${profileDir}`,
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--disable-extensions',
+    '--disable-background-networking',
+    '--disable-sync',
+    '--disable-translate',
+    '--disable-default-apps',
+    '--disable-component-update',
+    '--disable-domain-reliability',
+    '--disable-client-side-phishing-detection',
+    '--disable-background-timer-throttling',
+    '--disable-renderer-backgrounding',
+    '--disable-backgrounding-occluded-windows',
+    '--metrics-recording-only',
+    'about:blank'
+  ];
+  const child = spawn(chromePath, args, { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+  child.stderr.on('data', (d) => {
+    if (chromeStderrText.length < 8000) chromeStderrText += d.toString('utf8');
+  });
+  child.on('error', (e) => { chromeStderrText += '\nspawn error: ' + e.message; });
+  return child;
+}
+
+async function waitForDevToolsTarget(port, timeoutMs = 20000) {
+  const t0 = Date.now();
+  let lastErr = '';
+  while (Date.now() - t0 < timeoutMs) {
+    if (chromeChild && chromeChild.exitCode !== null && chromeChild.exitCode !== undefined) {
+      throw new Error(`chrome exited early with code ${chromeChild.exitCode}: ${chromeStderrText.slice(-500)}`);
+    }
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/json`, { cache: 'no-store' });
+      const list = await res.json();
+      if (Array.isArray(list)) {
+        const page = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
+        if (page) return page;
+      }
+    } catch (e) { lastErr = e && e.message ? e.message : String(e); }
+    await sleep(150);
+  }
+  throw new Error(`DevTools endpoint on port ${port} not ready after ${timeoutMs} ms (${lastErr}); chrome stderr: ${chromeStderrText.slice(-400)}`);
+}
+
+// ---------------------------------------------------------------------------
+// Test registry
+// ---------------------------------------------------------------------------
+
+const results = [];
+const shots = [];
+const tests = [];
+
+function test(name, fn) { tests.push({ name, fn }); }
+
+async function runOneTest(entry) {
+  const t0 = Date.now();
+  const assertions = [];
+  const A = {
+    eq(actual, expected, label) {
+      const ok = actual === expected;
+      assertions.push({ label, ok, expected, actual });
+      return ok;
+    },
+    ok(cond, label, actual, expected) {
+      const ok = !!cond;
+      assertions.push({ label, ok, expected: expected === undefined ? true : expected, actual: actual === undefined ? cond : actual });
+      return ok;
+    },
+    neq(actual, unexpected, label) {
+      const ok = actual !== unexpected;
+      assertions.push({ label, ok, expected: 'not ' + JSON.stringify(unexpected), actual });
+      return ok;
+    },
+    includes(hay, needle, label) {
+      const h = String(hay == null ? '' : hay);
+      const ok = h.indexOf(needle) !== -1;
+      assertions.push({ label, ok, expected: 'contains ' + JSON.stringify(needle), actual: h });
+      return ok;
+    },
+    notIncludes(hay, needle, label) {
+      const h = String(hay == null ? '' : hay);
+      const ok = h.indexOf(needle) === -1;
+      assertions.push({ label, ok, expected: 'does not contain ' + JSON.stringify(needle), actual: h });
+      return ok;
+    },
+    match(actual, re, label) {
+      const ok = re.test(String(actual == null ? '' : actual));
+      assertions.push({ label, ok, expected: String(re), actual });
+      return ok;
+    }
+  };
+  let error = null;
+  try {
+    await entry.fn(A);
+  } catch (e) {
+    error = e && e.stack ? String(e.stack).split('\n').slice(0, 4).join(' | ') : String(e);
+  }
+  const failed = assertions.filter((a) => !a.ok);
+  const status = !error && failed.length === 0 ? 'pass' : 'fail';
+  const rec = { name: entry.name, status, durationMs: Date.now() - t0, assertionCount: assertions.length, assertions, error };
+  results.push(rec);
+  console.log(`[${status === 'pass' ? 'PASS' : 'FAIL'}] ${entry.name} (${rec.durationMs} ms, ${assertions.length} checks)`);
+  if (status === 'fail') {
+    if (error) console.log('       error: ' + error);
+    for (const f of failed) {
+      console.log(`       - ${f.label}\n           expected: ${JSON.stringify(f.expected)}\n           actual:   ${JSON.stringify(f.actual)}`);
+    }
+  }
+  return rec;
+}
+
+// ---------------------------------------------------------------------------
+// Live session state + CDP event collection
+// ---------------------------------------------------------------------------
+
+let cdp = null;
+let staticSrv = null;
+let mock = null;
+let pageUrl = '';
+let browserProduct = '';
+let collectedPageErrors = null;
+let runStartedAt = 0;
+
+const consoleEvents = {
+  exceptions: [],
+  consoleErrors: [],
+  consoleWarnings: [],
+  logEntries: [],
+  loadingFailed: [],
+  requestUrls: new Map(),
+  requests: [],
+  observerCacheHeaders: [],
+  requestsAfterMockClose: 0
+};
+
+const PAGE_ERROR_HOOK = `(function(){
+  window.__testErrors = [];
+  window.__statusLog = [];
+  document.addEventListener('DOMContentLoaded', function () {
+    var n = document.getElementById('os3-status');
+    if (!n) return;
+    var rec = function () {
+      var t = String(n.textContent || '');
+      if (window.__statusLog[window.__statusLog.length - 1] !== t) window.__statusLog.push(t);
+    };
+    try { new MutationObserver(rec).observe(n, { childList: true, characterData: true, subtree: true }); } catch (e) {}
+    rec();
+  });
+  window.addEventListener('error', function (e) {
+    window.__testErrors.push({ kind: 'error', message: String((e && e.message) || ''), source: (e && e.filename) || '', line: (e && e.lineno) || 0 });
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    var r = e && e.reason;
+    window.__testErrors.push({ kind: 'unhandledrejection', message: String(r && r.stack ? r.stack : r) });
+  });
+})();`;
+
+function toEpochMs(ts) {
+  if (typeof ts !== 'number' || !isFinite(ts)) return 0;
+  return ts < 1e12 ? Math.round(ts * 1000) : Math.round(ts);
+}
+
+function wireCdpEvents(session) {
+  session.on('Runtime.exceptionThrown', (p) => {
+    const d = p.exceptionDetails || {};
+    const desc = (d.exception && (d.exception.description || d.exception.value)) || d.text || 'exception';
+    consoleEvents.exceptions.push({ text: String(desc), url: d.url || '', line: d.lineNumber, at: Date.now() });
+  });
+  session.on('Runtime.consoleAPICalled', (p) => {
+    const text = (p.args || []).map((a) => (a.value !== undefined ? String(a.value) : (a.description || a.type))).join(' ');
+    if (p.type === 'error' || p.type === 'assert') consoleEvents.consoleErrors.push({ type: p.type, text });
+    else if (p.type === 'warning') consoleEvents.consoleWarnings.push({ type: p.type, text });
+  });
+  session.on('Log.entryAdded', (p) => {
+    const e = p.entry || {};
+    consoleEvents.logEntries.push({
+      source: e.source || '',
+      level: e.level || '',
+      text: e.text || '',
+      url: e.url || '',
+      at: toEpochMs(e.timestamp),
+      line: e.lineNumber
+    });
+  });
+  session.on('Network.requestWillBeSent', (p) => {
+    const req = p.request || {};
+    const url = req.url || '';
+    consoleEvents.requestUrls.set(p.requestId, url);
+    consoleEvents.requests.push({ url, method: req.method || '' });
+    if (url.indexOf('/observer/status') !== -1) {
+      const h = req.headers || {};
+      const picked = {};
+      for (const k of Object.keys(h)) {
+        if (/^(cache-control|pragma)$/i.test(k)) picked[k.toLowerCase()] = h[k];
+      }
+      consoleEvents.observerCacheHeaders.push(picked);
+    }
+    if (mock && mock.closed && url.indexOf(':' + mock.port + '/') !== -1) consoleEvents.requestsAfterMockClose++;
+  });
+  session.on('Network.loadingFailed', (p) => {
+    const url = consoleEvents.requestUrls.get(p.requestId) || '';
+    consoleEvents.loadingFailed.push({
+      url,
+      errorText: p.errorText || '',
+      canceled: !!p.canceled,
+      blockedReason: p.blockedReason || '',
+      type: p.type || ''
+    });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Page evaluation + DOM helpers
+// ---------------------------------------------------------------------------
+
+async function evalJs(expression, timeoutMs = 10000) {
+  const r = await cdp.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, timeoutMs);
+  if (r.exceptionDetails) {
+    const d = r.exceptionDetails;
+    const desc = (d.exception && (d.exception.description || d.exception.value)) || d.text || 'page exception';
+    throw new Error('page eval threw: ' + desc);
+  }
+  return r.result ? r.result.value : undefined;
+}
+
+const textExpr = (sel) => `(function(){var n=document.querySelector(${JSON.stringify(sel)});return n?(n.textContent||'').trim():null;})()`;
+const textOf = (sel) => evalJs(textExpr(sel));
+const visibleExpr = (sel) => `(function(){var n=document.querySelector(${JSON.stringify(sel)});if(!n)return false;var c=getComputedStyle(n);var r=n.getBoundingClientRect();return c.display!=='none'&&c.visibility!=='hidden'&&r.width>0&&r.height>0;})()`;
+const rectExpr = (sel) => `(function(){var n=document.querySelector(${JSON.stringify(sel)});if(!n)return null;var r=n.getBoundingClientRect();return {x:r.left,y:r.top,w:r.width,h:r.height};})()`;
+
+async function cardInfo() {
+  return evalJs(`(function(){
+    var ids=['home','playing','status','os3'];
+    var vis={};
+    for (var i=0;i<ids.length;i++){
+      var n=document.getElementById('card-'+ids[i]);
+      if(!n){vis[ids[i]]='missing';continue;}
+      var cs=getComputedStyle(n); var r=n.getBoundingClientRect();
+      vis[ids[i]]=(cs.display!=='none'&&cs.visibility!=='hidden'&&r.width>0&&r.height>0);
+    }
+    var dots=document.querySelectorAll('.nav-dot'); var active=[];
+    for (var j=0;j<dots.length;j++){ if(dots[j].classList.contains('is-active')) active.push(dots[j].getAttribute('data-card')); }
+    return {
+      bodyCard: document.body.getAttribute('data-card'),
+      visible: vis,
+      activeDots: active,
+      veil: !document.getElementById('veil').hidden,
+      screensaver: !document.getElementById('screensaver').hidden
+    };
+  })()`);
+}
+
+async function expectCard(A, expected) {
+  const info = await cardInfo();
+  A.eq(info.bodyCard, expected, 'body[data-card]');
+  for (const c of ['home', 'playing', 'status', 'os3']) {
+    A.eq(info.visible[c], c === expected, `#card-${c} visible only on its own card`);
+  }
+  A.eq(JSON.stringify(info.activeDots), JSON.stringify([expected]), '.nav-dot.is-active matches card');
+}
+
+async function waitForText(sel, expected, timeoutMs = 5000) {
+  await waitFor(`${sel} text === ${JSON.stringify(expected)}`, async () => (await textOf(sel)) === expected, timeoutMs, 60);
+}
+
+// ---------------------------------------------------------------------------
+// Real input helpers (all go through the CDP Input domain)
+// ---------------------------------------------------------------------------
+
+const KEY_DEFS = {
+  Digit1: { key: '1', code: 'Digit1', vk: 49, text: '1' },
+  Digit2: { key: '2', code: 'Digit2', vk: 50, text: '2' },
+  Digit3: { key: '3', code: 'Digit3', vk: 51, text: '3' },
+  Digit4: { key: '4', code: 'Digit4', vk: 52, text: '4' },
+  Escape: { key: 'Escape', code: 'Escape', vk: 27 },
+  Enter: { key: 'Enter', code: 'Enter', vk: 13, text: '\r' },
+  KeyM: { key: 'm', code: 'KeyM', vk: 77, text: 'm' }
+};
+
+async function keyDown(name, extra = {}) {
+  const d = KEY_DEFS[name];
+  const p = { type: 'keyDown', key: d.key, code: d.code, windowsVirtualKeyCode: d.vk, nativeVirtualKeyCode: d.vk };
+  if (d.text && !extra.autoRepeat) p.text = d.text;
+  Object.assign(p, extra);
+  await cdp.send('Input.dispatchKeyEvent', p);
+}
+
+async function keyUp(name) {
+  const d = KEY_DEFS[name];
+  await cdp.send('Input.dispatchKeyEvent', {
+    type: 'keyUp', key: d.key, code: d.code, windowsVirtualKeyCode: d.vk, nativeVirtualKeyCode: d.vk
+  });
+}
+
+async function tap(name, holdMs = 40) {
+  await keyDown(name);
+  await sleep(holdMs);
+  await keyUp(name);
+}
+
+// Long press of the Back button (Escape): hold past the 600 ms settings threshold.
+async function longPressEscape(holdMs = 720) {
+  await keyDown('Escape');
+  await sleep(holdMs);
+  await keyUp('Escape');
+  await sleep(90);
+}
+
+async function wheel(deltaX, deltaY = 0) {
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 240, y: 400, deltaX, deltaY });
+}
+
+async function mouseClickAt(x, y) {
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+  await sleep(25);
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+}
+
+async function clickSelector(sel) {
+  const r = await evalJs(rectExpr(sel));
+  if (!r || !(r.w > 0 && r.h > 0)) throw new Error('clickSelector: element not visible: ' + sel);
+  const cx = Math.round(r.x + r.w / 2);
+  const cy = Math.round(r.y + r.h / 2);
+  const hit = await evalJs(`(function(){var n=document.elementFromPoint(${cx},${cy});var t=document.querySelector(${JSON.stringify(sel)});return !!(n&&t&&(n===t||t.contains(n)||n.contains(t)));})()`);
+  if (!hit) throw new Error('clickSelector: target not hit-testable at its centre: ' + sel);
+  await mouseClickAt(cx, cy);
+}
+
+// Mouse drag: the path the device's touches actually take (Chromium 69 on the
+// Car Thing reports no touchscreen, so taps/drags arrive as pointer/mouse events).
+async function mouseDrag(x0, y0, x1, y1, steps = 6, stepDelay = 12) {
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x0, y: y0 });
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: x0, y: y0, button: 'left', clickCount: 1 });
+  for (let i = 1; i <= steps; i++) {
+    await sleep(stepDelay);
+    await cdp.send('Input.dispatchMouseEvent', {
+      type: 'mouseMoved', button: 'left',
+      x: Math.round(x0 + (x1 - x0) * i / steps), y: Math.round(y0 + (y1 - y0) * i / steps)
+    });
+  }
+  await sleep(stepDelay);
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x1, y: y1, button: 'left', clickCount: 1 });
+}
+
+// Real touch events through CDP Input.dispatchTouchEvent (touch emulation on).
+async function touchSwipe(x0, y0, x1, y1, steps = 6) {
+  const pt = (x, y) => [{ x, y, radiusX: 2, radiusY: 2, force: 1, id: 1 }];
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(x0, y0) });
+  for (let i = 1; i <= steps; i++) {
+    await sleep(12);
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: pt(Math.round(x0 + (x1 - x0) * i / steps), Math.round(y0 + (y1 - y0) * i / steps))
+    });
+  }
+  await sleep(12);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+}
+
+// A real single-finger tap through CDP touch events (touch emulation on).
+async function touchTap(x, y) {
+  const pt = [{ x, y, radiusX: 2, radiusY: 2, force: 1, id: 1 }];
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt });
+  await sleep(40);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+}
+
+async function isVisible(sel) { return (await evalJs(visibleExpr(sel))) === true; }
+
+// Test 15 closed the mock daemon; later tests that need it start a fresh one.
+async function ensureMock() {
+  if (mock && !mock.closed) return;
+  mock = await startMock();
+  mockSetActive(trackA(), 45000);
+  mock.utcOffsetMin = -480;
+  mock.btNet = { up: true };
+  mock.auth = { loading: false, required: false };
+  mock.btKnown = [];
+  mock.playlistsDown = false;
+  mock.backlightCalls = [];
+  // the page's apiBase is fixed at load, so point a fresh page at the fresh mock
+  pageUrl = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}&offline=1`;
+  await reloadPage(pageUrl);
+}
+
+async function reloadPage(url) {
+  await cdp.send('Page.navigate', { url });
+  await waitFor('page reloaded', () => evalJs('!!(window.__dash && window.__dash.state && document.readyState === "complete" && document.body && document.body.getAttribute("data-card") === "home")'), 15000, 100);
+  await sleep(150);
+}
+
+// Capture a 480x800 PNG and check it really shows a rendered page.
+// kind: 'screen' (rich content) | 'veil' (full-screen dark) | 'screensaver' (dark + bright clock).
+// opts.settle === false skips waiting for a card slide/fade to finish (used for
+// the paused mid-transition frame).
+async function shot(A, name, kind = 'screen', opts = {}) {
+  if (opts.settle !== false) {
+    for (let i = 0; i < 40; i++) {
+      const busy = await evalJs("!!document.querySelector('.card.is-enter-next, .card.is-enter-prev')");
+      if (!busy) break;
+      await sleep(25);
+    }
+  }
+  const r = await cdp.send('Page.captureScreenshot', { format: 'png' }, 20000);
+  const buf = Buffer.from(r.data, 'base64');
+  const dims = pngDimensions(buf);
+  const stats = analyzePng(buf);
+  const file = path.join(SHOTS_DIR, name + '.png');
+  fs.writeFileSync(file, buf);
+  const r2 = (n, d) => Math.round(n * Math.pow(10, d)) / Math.pow(10, d);
+  shots.push({
+    name: name + '.png',
+    path: path.relative(TESTS_DIR, file).replace(/\\/g, '/'),
+    width: dims.width, height: dims.height, bytes: buf.length,
+    meanLuma: stats ? r2(stats.meanLuma, 1) : null,
+    maxLuma: stats ? r2(stats.maxLuma, 1) : null,
+    darkFrac: stats ? r2(stats.darkFrac, 4) : null,
+    brightFrac: stats ? r2(stats.brightFrac, 4) : null,
+    uniqueColors: stats ? stats.uniqueColors : null
+  });
+  if (A) {
+    A.ok(dims.png, `screenshot ${name}.png is a PNG`);
+    A.eq(dims.width, VIEW_W, `screenshot ${name}.png width`);
+    A.eq(dims.height, VIEW_H, `screenshot ${name}.png height`);
+    if (!stats || stats.unsupported) {
+      A.ok(false, `screenshot ${name}.png could be decoded for pixel checks`, stats);
+    } else if (kind === 'veil') {
+      A.ok(stats.darkFrac > 0.98, `${name}.png is a full-screen dark veil (dark pixels > 98%)`, r2(stats.darkFrac, 4), '> 0.98');
+      A.ok(stats.maxLuma < 48, `${name}.png has no bright content while veiled`, r2(stats.maxLuma, 1), '< 48');
+    } else if (kind === 'screensaver') {
+      A.ok(stats.meanLuma < 35, `${name}.png is a dark screen (mean luma < 35)`, r2(stats.meanLuma, 1), '< 35');
+      A.ok(stats.darkFrac > 0.5, `${name}.png is mostly dark background`, r2(stats.darkFrac, 4), '> 0.5');
+      A.ok(stats.maxLuma > 180, `${name}.png has the bright clock glyphs`, r2(stats.maxLuma, 1), '> 180');
+      A.ok(stats.brightFrac > 0.005 && stats.brightFrac < 0.35, `${name}.png shows only the clock (bright pixel share)`, r2(stats.brightFrac, 4), '0.005..0.35');
+      A.ok(stats.uniqueColors >= 15, `${name}.png clock glyphs rendered (unique colours >= 15)`, stats.uniqueColors, '>= 15');
+    } else {
+      A.ok(stats.uniqueColors >= 80, `${name}.png has rich rendered content (unique colours >= 80)`, stats.uniqueColors, '>= 80');
+      A.ok(stats.brightFrac > 0.002, `${name}.png has bright pixels (text/art present)`, r2(stats.brightFrac, 4), '> 0.002');
+      A.ok(stats.meanLuma > 12, `${name}.png is not a near-black frame (mean luma > 12)`, r2(stats.meanLuma, 1), '> 12');
+    }
+  }
+  return buf;
+}
+
+// ---------------------------------------------------------------------------
+// Mock control helpers
+// ---------------------------------------------------------------------------
+
+function trackA() { return Object.assign({}, TRACK_A, { image: mock.base + '/art/cover.png' }); }
+function trackB() { return Object.assign({}, TRACK_B, { image: mock.base + '/art/missing.png' }); }
+
+function mockSetActive(track, posBase) {
+  mock.mode = 'active';
+  mock.track = Object.assign({}, track);
+  mock.trackPosBase = posBase || 0;
+  mock.trackPosAt = Date.now();
+}
+function mockSetPosition(ms) {
+  mock.trackPosBase = ms;
+  mock.trackPosAt = Date.now();
+}
+function mockSetInactive(message, devices) {
+  mock.mode = 'inactive';
+  mock.message = message || '';
+  mock.devices = devices || [];
+}
+function mockSetNone() { mock.mode = 'none'; }
+
+function reqList(method, pathname) {
+  return mock.requests.filter((r) => r.method === method && r.path === pathname);
+}
+function reqCount(method, pathname) {
+  return reqList(method, pathname).length;
+}
+
+// Wait for the next GET /observer/status after the mock was changed, then give the page a beat to apply it.
+async function syncObserver() {
+  const s = mock.seq;
+  await waitFor('GET /observer/status after seq ' + s,
+    () => mock.requests.some((r) => r.method === 'GET' && r.path === '/observer/status' && r.seq > s), 4500, 40);
+  await sleep(100);
+}
+
+// ===========================================================================
+// TESTS
+// ===========================================================================
+
+// --- 01: load + DOM contract ------------------------------------------------
+
+test('load: page renders at 480x800 with the full DOM contract ids', async (A) => {
+  const info = await evalJs(`(function(){
+    var ids = ['card-home','card-playing','card-status','card-os3',
+      'clock-time','clock-date','clock-location','weather-temp','weather-desc','sunrise-time','sunset-time',
+      'home-nowplaying','bunny',
+      'np-pages','np-page-dots','np-art','np-title','np-artist','np-album','np-progress-fill','np-elapsed','np-duration',
+      'np-lyrics-track','np-lyrics-lines','np-lyrics-empty','np-lyrics-empty-title','np-lyrics-empty-sub',
+      'np-playlists-list','np-playlists-empty','np-playlists-empty-title','np-playlists-empty-sub',
+      'np-playlists-refresh','np-playlists-msg',
+      'np-play','np-prev','np-next','np-empty',
+      'status-network','status-btnet','status-daemon','status-auth','status-btdevices',
+      'status-location','status-sunrise','status-sunset','status-daylength','status-weather','status-offset',
+      'veil','screensaver','screensaver-time',
+      'bt-overlay','bt-close','bt-pairing','bt-passkey','bt-disc','bt-pair-btn','bt-known','bt-msg',
+      'os3-status','os3-dot','os3-note','os3-log','os3-prompts',
+      'os3-conn-state',
+      'os3c-overlay','os3c-close','os3c-state','os3c-cmd','os3c-msg',
+      'settings-overlay','settings-close','settings-bt','settings-hw','settings-os3'];
+    var missing = [];
+    for (var i = 0; i < ids.length; i++) if (!document.getElementById(ids[i])) missing.push(ids[i]);
+    var dots = document.querySelectorAll('.nav-dot[data-card]');
+    var dotCards = [];
+    for (var j = 0; j < dots.length; j++) dotCards.push(dots[j].getAttribute('data-card'));
+    var npArt = document.getElementById('np-art');
+    var b = document.body, de = document.documentElement;
+    var br = b.getBoundingClientRect();
+    return {
+      missing: missing, dotCards: dotCards,
+      innerW: window.innerWidth, innerH: window.innerHeight,
+      scrollW: de.scrollWidth, scrollH: de.scrollHeight,
+      bodyScrollW: b.scrollWidth, bodyScrollH: b.scrollHeight,
+      bodyW: br.width, bodyH: br.height,
+      bodyOverflow: getComputedStyle(b).overflow,
+      npArtTag: npArt ? npArt.tagName : null,
+      hasDash: !!(window.__dash && typeof window.__dash.setCard === 'function' && window.__dash.state && window.__dash.card),
+      noTypedInput: !!document.querySelector('#card-os3 input, #card-os3 textarea, #card-os3 [contenteditable], #os3-input, #os3-send, .os3-compose'),
+      devicePixelRatio: window.devicePixelRatio,
+      uiFont: getComputedStyle(b).fontFamily
+    };
+  })()`);
+  A.eq(info.innerW, 480, 'window.innerWidth');
+  A.eq(info.innerH, 800, 'window.innerHeight');
+  A.eq(info.scrollW, 480, 'documentElement.scrollWidth (no horizontal scroll)');
+  A.eq(info.scrollH, 800, 'documentElement.scrollHeight (no vertical scroll)');
+  A.eq(info.bodyW, 480, 'body width');
+  A.eq(info.bodyH, 800, 'body height');
+  A.eq(info.bodyOverflow, 'hidden', 'body overflow');
+  A.eq(info.missing.join(','), '', 'all DOM contract ids present' + (info.missing.length ? ' (missing: ' + info.missing.join(',') + ')' : ''));
+  A.eq(info.dotCards.join(','), 'home,playing,status,os3', '.nav-dot[data-card] set and order');
+  A.eq(info.npArtTag, 'IMG', '#np-art is an <img>');
+  A.eq(info.hasDash, true, 'window.__dash = { card, setCard, state } seam');
+  A.eq(info.noTypedInput, false, 'OS3 card has no text input, Send button or compose row (voice only)');
+
+  // Local Power Grotesk face must load from the static server (no external fonts).
+  const fonts = await evalJs(`(async function(){
+    var out = [];
+    try { await document.fonts.ready; } catch (e) {}
+    try {
+      if (document.fonts && document.fonts.forEach) {
+        document.fonts.forEach(function (f) { out.push({ family: String(f.family).replace(/["']/g, ''), weight: f.weight, status: f.status }); });
+      }
+    } catch (e2) {}
+    var okCheck = false;
+    try { okCheck = !!(document.fonts && document.fonts.check && document.fonts.check('600 48px "Power Grotesk"', '05:37')); } catch (e3) {}
+    function fam(sel) {
+      var n = document.querySelector(sel);
+      return n ? getComputedStyle(n).fontFamily : '';
+    }
+    return {
+      faces: out, checkPG: okCheck,
+      bodyFam: fam('body'), clockFam: fam('#clock-time'), titleFam: fam('.eyebrow'),
+      buttonFam: fam('#os3-mic'), chipFam: fam('.os3-chip'), sheetFam: fam('.sheet-close')
+    };
+  })()`);
+  const pgFaces = (fonts && fonts.faces ? fonts.faces : []).filter((f) => f.family === 'Power Grotesk');
+  A.ok(pgFaces.length >= 1, 'local Power Grotesk @font-face registered', fonts && fonts.faces);
+  A.eq(pgFaces.filter((f) => f.status !== 'loaded').join(','), '', 'Power Grotesk face loaded locally', pgFaces);
+  A.eq(fonts && fonts.checkPG, true, 'document.fonts.check("600 48px Power Grotesk") is true');
+  for (const k of ['bodyFam', 'clockFam', 'titleFam', 'buttonFam', 'chipFam', 'sheetFam']) {
+    A.ok(/^["']?Power Grotesk/.test(String(fonts && fonts[k] || '')), k + ' computes to Power Grotesk first', fonts && fonts[k]);
+  }
+  A.eq((fonts && fonts.faces ? fonts.faces : []).filter((f) => f.family === 'Inter').length, 0, 'no Inter @font-face remains');
+
+  await expectCard(A, 'home');
+  const ci = await cardInfo();
+  A.eq(ci.veil, false, '#veil hidden on load');
+  A.eq(ci.screensaver, false, '#screensaver hidden on load');
+  A.ok(await evalJs(visibleExpr('#bunny')), '#bunny visible on home');
+});
+
+// --- 02: clock / date / offset ---------------------------------------------
+
+test('clock: ?now= instant + daemon utc_offset_min drive clock, date and seconds', async (A) => {
+  await waitForText('#clock-time', '05:37', 4000);
+  A.eq(await textOf('#clock-time'), '05:37', 'clock-time from ?now=2026-12-20T13:37:00Z at UTC-8');
+  A.eq(await textOf('#clock-date'), 'Sunday, December 20', 'clock-date');
+  A.eq(await textOf('#clock-location'), 'Maple Valley, WA', 'clock-location (PLACE.name)');
+
+  // The clock uses the real bundled power Grotesk Regular (400), not the synthetic
+  // bold it had; neighbouring numerals keep their own weights.
+  const weights = await evalJs(`(function(){
+    function w(sel){ var n=document.querySelector(sel); return n ? getComputedStyle(n).fontWeight : null; }
+    return { clock: w('#clock-time'), date: w('#clock-date'), seconds: w('#clock-seconds'), sunrise: w('#sunrise-time') };
+  })()`);
+  A.eq(weights.clock, '400', '#clock-time font-weight is 400 (no synthetic bold)');
+  A.eq(weights.date, '600', '#clock-date weight unchanged (600)');
+  A.eq(weights.seconds, '500', '#clock-seconds weight unchanged (500)');
+  A.eq(weights.sunrise, '600', '#sunrise-time weight unchanged (600)');
+
+  const s1 = await textOf('#clock-seconds');
+  await sleep(1300);
+  const s2 = await textOf('#clock-seconds');
+  A.match(s1, /^and \d{2} seconds$/, 'seconds detail format');
+  const n1 = parseInt(s1.replace(/\D+/g, ''), 10);
+  const n2 = parseInt(s2.replace(/\D+/g, ''), 10);
+  const diff = ((n2 - n1) % 60 + 60) % 60;
+  A.ok(diff >= 1 && diff <= 2, 'clock ticks forward one second per second from the frozen instant', { s1, s2, diff });
+
+  // The daemon-reported offset must drive the display: +660 => 00:37 next day.
+  mock.utcOffsetMin = 660;
+  await syncObserver();
+  await waitForText('#clock-time', '00:37', 4500);
+  A.eq(await textOf('#clock-time'), '00:37', 'clock-time follows daemon utc_offset_min (+660)');
+  A.eq(await textOf('#clock-date'), 'Monday, December 21', 'date follows daemon utc_offset_min (+660 rolls to next day)');
+  A.eq(await textOf('#status-offset'), 'UTC+11:00 (660 min)', 'status-offset for +660');
+
+  mock.utcOffsetMin = -480;
+  await syncObserver();
+  await waitForText('#clock-time', '05:37', 4500);
+  A.eq(await textOf('#clock-time'), '05:37', 'clock-time restored at UTC-8');
+  A.eq(await textOf('#clock-date'), 'Sunday, December 20', 'date restored at UTC-8');
+  A.eq(await textOf('#status-offset'), 'UTC-08:00 (-480 min)', 'status-offset for -480');
+});
+
+// --- 02b: home clock 12/24-hour toggle --------------------------------------
+
+test('home clock: default 24-hour, tap flips to 12-hour and back, survives reload', async (A) => {
+  await reloadPage(pageUrl);
+  await evalJs("(function(){ try { localStorage.removeItem('carthing.clock24.v1'); } catch (e) {} return true; })()");
+  await reloadPage(pageUrl);
+  await waitForText('#clock-time', '05:37', 4000);
+  await tap('Digit1'); await sleep(80);
+
+  A.eq(await textOf('#clock-time'), '05:37', 'default is a 24-hour HH:MM clock');
+  A.eq(await evalJs('window.__dash.state.clock24'), true, 'state.clock24 defaults to true');
+  const hit = await evalJs(`(function(){ var r=document.getElementById('clock-toggle').getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), x: Math.round(r.left), y: Math.round(r.top) }; })()`);
+  A.ok(hit.h >= 44, 'clock tap target is at least 44 px tall at 480x800', hit);
+  A.ok(hit.w >= 140, 'clock tap target covers the clock numerals (>= 140 px wide)', hit);
+  A.ok(hit.w < 470, 'clock tap target is shrink-wrapped (does not cover the whole card width)', hit);
+
+  // Tap -> 12-hour ("5:37 AM", AM/PM in a smaller suffix span).
+  await clickSelector('#clock-toggle'); await sleep(150);
+  A.eq(await textOf('#clock-time'), '5:37 AM', 'tap flips the clock to 12-hour');
+  A.eq(await textOf('#clock-date'), 'Sunday, December 20', 'date line unchanged');
+  A.eq(await evalJs("localStorage.getItem('carthing.clock24.v1')"), '0', '12-hour choice persisted in localStorage carthing.clock24.v1');
+  A.includes(await evalJs("document.getElementById('clock-toggle').getAttribute('aria-label')"), '12-hour', 'aria-label names the current format');
+  A.eq(await evalJs('window.__dash.card'), 'home', 'tapping the clock stays on home');
+  const fit = await evalJs(`(function(){ var n=document.getElementById('clock-time'); var rg=document.createRange(); rg.selectNodeContents(n); var r=rg.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right) }; })()`);
+  A.ok(fit.left >= 0 && fit.right <= 480, '12-hour clock with AM/PM fits inside 480 px', fit);
+
+  // Survives a reload.
+  await reloadPage(pageUrl);
+  await waitForText('#clock-time', '5:37 AM', 4000);
+  A.eq(await textOf('#clock-time'), '5:37 AM', '12-hour survives a page reload');
+
+  // Real CDP touch tap flips it back to 24-hour.
+  const tHit = await evalJs(`(function(){ var r=document.getElementById('clock-toggle').getBoundingClientRect(); return { x: Math.round(r.left+r.width/2), y: Math.round(r.top+r.height/2) }; })()`);
+  await touchTap(tHit.x, tHit.y);
+  await sleep(250);
+  A.eq(await textOf('#clock-time'), '05:37', 'touch tap flips back to 24-hour');
+  A.eq(await evalJs("localStorage.getItem('carthing.clock24.v1')"), '1', '24-hour flip back persisted');
+
+  // Clean default for the rest of the run.
+  await evalJs("(function(){ try { localStorage.removeItem('carthing.clock24.v1'); } catch (e) {} window.__dash.state.clock24 = true; return true; })()");
+  await tap('Digit1'); await sleep(60);
+});
+
+// --- 02c: home clock 12-hour layout (reported 12:39 AM wrap) ----------------
+
+test('home clock: AM/PM stays inline at 12:39 and nothing below the clock moves', async (A) => {
+  // 08:39 UTC at UTC-8 = 00:39 local -> 24-hour "00:39" / 12-hour "12:39 AM".
+  // This is the reported case: five numerals + AM used to wrap the suffix to a
+  // second line, pushing the seconds line, status card and rabbit down.
+  const url1239 = pageUrl.replace(encodeURIComponent(NOW_ISO), encodeURIComponent('2026-12-20T08:39:00Z'));
+  await evalJs("(function(){ try { localStorage.removeItem('carthing.clock24.v1'); } catch (e) {} return true; })()");
+  await reloadPage(url1239);
+  await waitForText('#clock-time', '00:39', 4000);
+
+  const boxExpr = `(function(){
+    var out = {};
+    var sels = ['#clock-toggle', '#clock-time', '#clock-seconds', '.clock-sub', '.sky-strip', '#bunny', '#home-np-strip', '#home-hint'];
+    for (var i = 0; i < sels.length; i++) {
+      var e = document.querySelector(sels[i]);
+      if (!e) { out[sels[i]] = null; continue; }
+      var r = e.getBoundingClientRect();
+      out[sels[i]] = { t: r.top, b: r.bottom, l: r.left, r: r.right, h: r.height };
+    }
+    return out;
+  })()`;
+
+  A.eq(await textOf('#clock-time'), '00:39', '24-hour reference shows 00:39');
+  const geo24 = await evalJs(boxExpr);
+  await shot(A, 'home_clock_24h');
+
+  await clickSelector('#clock-toggle'); await sleep(150);
+  A.eq(await textOf('#clock-time'), '12:39 AM', '12-hour shows 12:39 AM (reported wrap case)');
+  const geo12 = await evalJs(boxExpr);
+  const amp = await evalJs(`(function(){
+    var a = document.querySelector('#clock-time .clock-ampm');
+    var t = document.getElementById('clock-time');
+    var b = document.getElementById('clock-toggle');
+    if (!a) return null;
+    var ar = a.getBoundingClientRect(), tr = t.getBoundingClientRect(), br = b.getBoundingClientRect();
+    return {
+      text: a.textContent, top: ar.top, bottom: ar.bottom, left: ar.left, right: ar.right,
+      tTop: tr.top, tBottom: tr.bottom, tLeft: tr.left, tRight: tr.right, tH: tr.height,
+      bTop: br.top, bBottom: br.bottom, bH: br.height,
+      lineRects: t.getClientRects().length
+    };
+  })()`);
+  A.ok(!!amp, '12-hour clock has a .clock-ampm element');
+  A.eq(amp.text, 'AM', 'AM/PM text is AM');
+  A.ok(amp.top >= amp.tTop - 0.5 && amp.bottom <= amp.tBottom + 0.5, 'AM/PM box sits inside the clock line vertically (does not extend below the clock box)', amp);
+  A.ok(amp.left >= amp.tLeft && amp.right <= 480, 'AM/PM sits to the right of the time inside 480 px', amp);
+  A.eq(amp.lineRects, 1, '#clock-time stays a single line box in 12-hour mode');
+  A.ok(Math.abs(amp.tH - geo24['#clock-time'].h) <= 1, 'clock line height same as 24-hour mode', { h24: geo24['#clock-time'].h, h12: amp.tH });
+  A.ok(Math.abs(amp.bH - geo24['#clock-toggle'].h) <= 1, 'clock button height same as 24-hour mode', { h24: geo24['#clock-toggle'].h, h12: amp.bH });
+
+  for (const sel of Object.keys(geo24)) {
+    A.ok(!!geo12[sel], `${sel} present in 12-hour mode`);
+    if (!geo12[sel]) continue;
+    A.ok(Math.abs(geo12[sel].t - geo24[sel].t) <= 1, `${sel} top matches 24-hour mode (within 1 px)`, { h24: geo24[sel].t, h12: geo12[sel].t });
+    A.ok(Math.abs(geo12[sel].b - geo24[sel].b) <= 1, `${sel} bottom matches 24-hour mode (within 1 px)`, { h24: geo24[sel].b, h12: geo12[sel].b });
+  }
+  await shot(A, 'home_clock_12h');
+
+  // Screensaver 12-hour clock: same format and markup; the suffix must stay on
+  // the clock line and the line height must stay 132 px (one line, centred).
+  await sleep(400);
+  await tap('KeyM', 40);
+  await waitFor('veil shown before screensaver', async () => (await cardInfo()).veil === true, 900, 20);
+  await sleep(90);
+  await tap('KeyM', 40);
+  await waitFor('screensaver shown in 12-hour mode', async () => (await cardInfo()).screensaver === true, 1000, 20);
+  const ss = await evalJs(`(function(){
+    var s = document.getElementById('screensaver-time');
+    var a = s.querySelector('.clock-ampm');
+    var r = s.getBoundingClientRect();
+    var ar = a ? a.getBoundingClientRect() : null;
+    return {
+      text: s.textContent.trim(),
+      t: r.top, b: r.bottom, l: r.left, r: r.right, h: r.height,
+      a: ar ? { t: ar.top, b: ar.bottom, l: ar.left, r: ar.right } : null
+    };
+  })()`);
+  A.eq(ss.text, '12:39 AM', '#screensaver-time follows the 12-hour format');
+  A.ok(!!ss.a, '#screensaver-time has the AM/PM suffix');
+  if (ss.a) {
+    A.ok(ss.a.t >= ss.t - 0.5 && ss.a.b <= ss.b + 0.5, 'screensaver AM/PM box stays on the clock line (not below it)', ss);
+    A.ok(ss.a.l >= ss.l && ss.a.r <= 480, 'screensaver AM/PM fits inside 480 px', ss);
+  }
+  A.ok(Math.abs(ss.h - 132) <= 1, 'screensaver clock stays one 132 px line in 12-hour mode', ss);
+  A.ok(Math.abs(ss.t - 334) <= 1 && Math.abs(ss.b - 466) <= 1, 'screensaver clock stays vertically centred (334..466)', ss);
+  await shot(A, 'screensaver_12h', 'screensaver');
+
+  await tap('Enter');
+  await sleep(110);
+  A.eq((await cardInfo()).screensaver, false, 'screensaver wakes after the 12-hour check');
+
+  // Restore the shared 24-hour page for later tests.
+  await evalJs("(function(){ try { localStorage.removeItem('carthing.clock24.v1'); } catch (e) {} return true; })()");
+  await reloadPage(pageUrl);
+  await waitForText('#clock-time', '05:37', 4000);
+});
+
+// --- 03: offline sun + weather ---------------------------------------------
+
+test('home: sunrise/sunset computed offline and weather shows Offline', async (A) => {
+  A.eq(await textOf('#weather-temp'), '--', 'weather-temp offline placeholder');
+  A.eq(await textOf('#weather-desc'), 'Offline', 'weather-desc offline text');
+  A.eq(await textOf('#status-weather'), 'Offline', 'status-weather offline text');
+
+  const sr = await textOf('#sunrise-time');
+  const ss = await textOf('#sunset-time');
+  A.match(sr, /^\d{2}:\d{2}$/, 'sunrise-time HH:MM');
+  A.match(ss, /^\d{2}:\d{2}$/, 'sunset-time HH:MM');
+  const toMin = (t) => parseInt(t.slice(0, 2), 10) * 60 + parseInt(t.slice(3, 5), 10);
+  const srM = toMin(sr), ssM = toMin(ss);
+  // Reference for Maple Valley, WA (47.3923, -122.0432) on 2026-12-20, PST: ~07:53 / ~16:21.
+  A.ok(Math.abs(srM - (7 * 60 + 53)) <= 4, 'sunrise matches NOAA reference for Maple Valley 2026-12-20 (07:53 +/- 4 min)', sr);
+  A.ok(Math.abs(ssM - (16 * 60 + 21)) <= 4, 'sunset matches NOAA reference for Maple Valley 2026-12-20 (16:21 +/- 4 min)', ss);
+  const dl = await textOf('#status-daylength');
+  A.match(dl, /^\d+h \d{2}m$/, 'status-daylength format');
+  const dm = /^(\d+)h (\d{2})m$/.exec(dl || '');
+  const dlMins = dm ? parseInt(dm[1], 10) * 60 + parseInt(dm[2], 10) : NaN;
+  A.eq(dlMins, (((ssM - srM) % 1440) + 1440) % 1440, 'day length equals sunset minus sunrise');
+  A.eq(await textOf('#status-sunrise'), sr, 'status-sunrise matches home sunrise');
+  A.eq(await textOf('#status-sunset'), ss, 'status-sunset matches home sunset');
+  A.eq(await textOf('#status-location'), 'Maple Valley, WA', 'status-location');
+});
+
+// --- 04: preset keys -------------------------------------------------------
+
+test('input: presets Digit1-4 switch cards, auto-repeat ignored', async (A) => {
+  await tap('Digit1'); await sleep(60);
+  await expectCard(A, 'home');
+  for (const [key, card] of [['Digit2', 'playing'], ['Digit3', 'status'], ['Digit4', 'os3']]) {
+    await tap(key); await sleep(70);
+    await expectCard(A, card);
+  }
+  await tap('Digit1'); await sleep(70);
+  await expectCard(A, 'home');
+
+  // Auto-repeat keydown (e.repeat) must be ignored.
+  await keyDown('Digit4', { autoRepeat: true });
+  await sleep(40);
+  await keyUp('Digit4');
+  await sleep(70);
+  A.eq((await cardInfo()).bodyCard, 'home', 'Digit4 auto-repeat keydown ignored');
+
+  await tap('Digit4'); await sleep(70);
+  await expectCard(A, 'status');
+  await tap('Escape'); await sleep(70);
+  await expectCard(A, 'home');
+});
+
+// --- 05: dial wheel --------------------------------------------------------
+
+test('input: dial wheel deltaX next/prev/wrap, debounce, reversal, deltaY-only', async (A) => {
+  await tap('Escape'); await sleep(200);
+  await evalJs(`(function(){
+    window.__wheelLog = [];
+    window.addEventListener('wheel', function (e) {
+      window.__wheelLog.push({ dx: e.deltaX, dy: e.deltaY, prevented: e.defaultPrevented });
+    });
+    return true;
+  })()`);
+  const lastWheel = () => evalJs('window.__wheelLog[window.__wheelLog.length - 1] || null');
+
+  // deltaY-only is ignored and not preventDefault-ed.
+  await wheel(0, -120);
+  await sleep(110);
+  A.eq((await cardInfo()).bodyCard, 'home', 'deltaY-only wheel ignored');
+  let wl = await lastWheel();
+  A.eq(wl && wl.dx, 0, 'deltaY-only wheel reached the page with deltaX 0');
+  A.eq(wl && wl.prevented, false, 'deltaY-only wheel not preventDefault-ed');
+
+  // Clockwise (deltaX < 0) = next, wrapping home -> playing -> status -> os3 -> home.
+  await wheel(-100);
+  await waitFor('card playing after clockwise wheel', async () => (await cardInfo()).bodyCard === 'playing', 800, 25);
+  wl = await lastWheel();
+  A.eq(wl && wl.prevented, true, 'handled wheel event is preventDefault-ed');
+  // On the playing card the dial belongs to the page's list, so it stays put.
+  await sleep(90); await wheel(-100);
+  await sleep(120);
+  A.eq((await cardInfo()).bodyCard, 'playing', 'dial wheel on the playing card stays on playing (scrolls the page list)');
+  await tap('Digit3'); await sleep(90);   // playing -> status via preset
+  await sleep(90); await wheel(-100);
+  await waitFor('card os3 after clockwise wheel from status', async () => (await cardInfo()).bodyCard === 'os3', 800, 25);
+  // On the OS3 card the dial scrolls the dialog and must not leave the card.
+  await sleep(90); await wheel(-100);
+  await sleep(120);
+  A.eq((await cardInfo()).bodyCard, 'os3', 'dial wheel on the OS3 card stays on os3 (scrolls the dialog)');
+  await tap('Escape'); await sleep(90);
+  await expectCard(A, 'home');
+
+  // Debounce: two steps closer than 55 ms => one card only.
+  await sleep(260);
+  await wheel(-100);
+  await sleep(12);
+  await wheel(-100);
+  await sleep(160);
+  A.eq((await cardInfo()).bodyCard, 'playing', 'second wheel step within 55 ms dropped (single step home->playing)');
+
+  // Direction reversal within 140 ms of the last accepted step is ignored.
+  // Start from home: counter-clockwise wraps to the last card (os3).
+  await tap('Digit1'); await sleep(120);
+  await expectCard(A, 'home');
+  await sleep(260);
+  await wheel(100);
+  await waitFor('card os3 after counter-clockwise wheel (wrap)', async () => (await cardInfo()).bodyCard === 'os3', 800, 25);
+  await sleep(55);
+  await wheel(-100);
+  await sleep(120);
+  A.eq((await cardInfo()).bodyCard, 'os3', 'direction reversal within 140 ms ignored');
+  await sleep(180);
+  await wheel(-100);
+  await waitFor('card home after clockwise wheel (reversal after 140 ms accepted)', async () => (await cardInfo()).bodyCard === 'home', 800, 25);
+
+  await tap('Escape'); await sleep(80);
+  await expectCard(A, 'home');
+});
+
+// --- 06: Escape + Enter ----------------------------------------------------
+
+test('input: Escape returns home; Enter acts per card (home=voice, playing/status)', async (A) => {
+  await tap('Digit4'); await sleep(70);
+  await expectCard(A, 'status');
+  await tap('Escape'); await sleep(70);
+  await expectCard(A, 'home');
+
+  // Enter on home is the voice action now (no helper on this page, so it is a
+  // no-op): it must not navigate to playing or POST anything.
+  let pp = reqCount('POST', '/player/playpause');
+  await tap('Enter'); await sleep(90);
+  await expectCard(A, 'home');
+  A.eq(reqCount('POST', '/player/playpause'), pp, 'Enter on home does not POST /player/playpause');
+
+  // Enter on playing -> POST /player/playpause.
+  await tap('Digit2'); await sleep(70);
+  await expectCard(A, 'playing');
+  await tap('Enter');
+  await waitFor('POST /player/playpause after Enter on playing', () => reqCount('POST', '/player/playpause') === pp + 1, 900, 25);
+  A.eq(reqList('POST', '/player/playpause').slice(-1)[0].body, '', 'playpause posted with no body');
+
+  // Enter on status -> refresh all data now (observer + aux), not waiting for the 1.5 s/5 s timers.
+  await tap('Digit3'); await sleep(90);
+  await expectCard(A, 'status');
+  const obsBase = reqCount('GET', '/observer/status');
+  await waitFor('a scheduled observer poll (aligning with the 1.5 s timer)', () => reqCount('GET', '/observer/status') > obsBase, 3000, 25);
+  const obsNow = reqCount('GET', '/observer/status');
+  const auxNow = reqCount('GET', '/bluetooth/network');
+  await tap('Enter');
+  await waitFor('Enter on status triggers an immediate GET /observer/status', () => reqCount('GET', '/observer/status') > obsNow, 800, 25);
+  await waitFor('Enter on status triggers an immediate GET /bluetooth/network', () => reqCount('GET', '/bluetooth/network') > auxNow, 800, 25);
+
+  await tap('Escape'); await sleep(70);
+  await expectCard(A, 'home');
+});
+
+// --- 07: mouse clicks: nav dots + transport --------------------------------
+
+test('click: nav dots switch cards; transport buttons POST playpause/next/prev', async (A) => {
+  await clickSelector('.nav-dot[data-card="playing"]');
+  await sleep(90);
+  await expectCard(A, 'playing');
+
+  // Layout sanity: transport buttons and dots fully inside the 480x800 viewport.
+  for (const sel of ['#np-prev', '#np-play', '#np-next', '.nav-dot[data-card="home"]']) {
+    const r = await evalJs(rectExpr(sel));
+    A.ok(r && r.w > 0 && r.h > 0 && r.x >= 0 && r.y >= 0 && r.x + r.w <= 480 && r.y + r.h <= 800, `${sel} is fully inside 480x800`, r);
+  }
+
+  const p0 = reqCount('POST', '/player/prev');
+  const x0 = reqCount('POST', '/player/playpause');
+  const n0 = reqCount('POST', '/player/next');
+  await clickSelector('#np-prev');
+  await waitFor('POST /player/prev from #np-prev click', () => reqCount('POST', '/player/prev') === p0 + 1, 900, 25);
+  await clickSelector('#np-play');
+  await waitFor('POST /player/playpause from #np-play click', () => reqCount('POST', '/player/playpause') === x0 + 1, 900, 25);
+  await clickSelector('#np-next');
+  await waitFor('POST /player/next from #np-next click', () => reqCount('POST', '/player/next') === n0 + 1, 900, 25);
+
+  const prevReq = reqList('POST', '/player/prev').slice(-1)[0];
+  const ppReq = reqList('POST', '/player/playpause').slice(-1)[0];
+  const nextReq = reqList('POST', '/player/next').slice(-1)[0];
+  A.eq(prevReq.body, '', '/player/prev sent with no body');
+  A.eq(ppReq.body, '', '/player/playpause sent with no body');
+  A.eq(nextReq.body, '{}', '/player/next sent with body {}');
+  A.match(nextReq.contentType, /application\/json/i, '/player/next Content-Type application/json');
+
+  await clickSelector('.nav-dot[data-card="status"]');
+  await sleep(90);
+  await expectCard(A, 'status');
+  await clickSelector('.nav-dot[data-card="home"]');
+  await sleep(90);
+  await expectCard(A, 'home');
+});
+
+// --- 08: active track on playing card --------------------------------------
+
+test('playing: active track, art, metadata, progress advancing, home strip', async (A) => {
+  mockSetActive(trackA(), 45000);
+  await syncObserver();
+  await tap('Digit2'); await sleep(80);
+  await expectCard(A, 'playing');
+  await waitForText('#np-title', 'Midnight City', 4000);
+  A.eq(await textOf('#np-artist'), 'M83', '#np-artist');
+  A.eq(await textOf('#np-album'), "Hurry Up, We're Dreaming", '#np-album');
+  A.eq(await textOf('#np-duration'), '4:03', '#np-duration formats 243000 ms as 4:03');
+
+  const art = await evalJs(`(function(){var i=document.getElementById('np-art');return {src:i.getAttribute('src'), abs:i.src, complete:i.complete, nw:i.naturalWidth, nh:i.naturalHeight};})()`);
+  A.eq(art.abs, mock.base + '/art/cover.png', '#np-art uses the daemon track_image URL');
+  await waitFor('album art loaded from mock', () => evalJs(`(function(){var i=document.getElementById('np-art');return i.complete && i.naturalWidth > 0;})()`), 4000, 60);
+  const artDims = await evalJs(`(function(){var i=document.getElementById('np-art');return {nw:i.naturalWidth,nh:i.naturalHeight};})()`);
+  A.eq(artDims.nw, 336, 'album art natural width');
+
+  const playInfo = await evalJs(`(function(){var b=document.getElementById('np-play');return {cls:b.className, aria:b.getAttribute('aria-label')};})()`);
+  A.includes(playInfo.cls, 'is-playing', '#np-play reflects playing state');
+  A.eq(playInfo.aria, 'Pause', '#np-play aria-label is Pause while playing');
+  A.eq(await textOf('#home-nowplaying'), 'Midnight City - M83', '#home-nowplaying shows "track - artist"');
+
+  const snap = () => evalJs(`(function(){
+    var f=document.getElementById('np-progress-fill');
+    return {
+      elapsed: (document.getElementById('np-elapsed').textContent||'').trim(),
+      widthPct: parseFloat(f.style.width) || 0,
+      fillW: f.getBoundingClientRect().width,
+      trackW: f.parentNode.getBoundingClientRect().width
+    };
+  })()`);
+  const s1 = await snap();
+  A.match(s1.elapsed, /^\d+:\d{2}$/, '#np-elapsed is m:ss');
+  A.ok(s1.trackW > 0 && s1.fillW > 0, 'progress fill has a rendered width', s1);
+  await sleep(2200);
+  const s2 = await snap();
+  const toSec = (t) => { const m = /^(\d+):(\d{2})$/.exec(t || ''); return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : NaN; };
+  const delta = toSec(s2.elapsed) - toSec(s1.elapsed);
+  A.ok(delta >= 1 && delta <= 4, '#np-elapsed advances while playing (~2 s elapsed)', { s1: s1.elapsed, s2: s2.elapsed, delta });
+  A.ok(s2.widthPct > s1.widthPct && s2.fillW > s1.fillW, '#np-progress-fill grows while playing', { before: s1.widthPct, after: s2.widthPct });
+  A.ok(s1.widthPct > 15 && s1.widthPct < 25, 'progress width near expected ~19% for 45 s / 243 s', s1.widthPct);
+
+  await shot(A, 'playing');
+  await tap('Digit1'); await sleep(90);
+  await expectCard(A, 'home');
+  await shot(A, 'home');
+});
+
+// --- 09: playing card page 2 = live lyrics ---------------------------------
+
+test('lyrics page: full synced list, current line highlighted, auto-advance, dial scroll, vertical swipe', async (A) => {
+  mockSetActive(trackA(), 45000);
+  await syncObserver();
+  await tap('Digit2'); await sleep(80);
+  await expectCard(A, 'playing');
+  A.eq(await evalJs('window.__dash.state.npPage'), 0, 'playing card starts on page 0 (album art + controls)');
+  A.eq(await evalJs(visibleExpr('.np-page[data-np-page="0"]')), true, 'page 0 visible (album art + controls together)');
+  A.eq(await evalJs(visibleExpr('.np-page[data-np-page="1"]')), false, 'page 1 hidden before swiping');
+  A.eq(await evalJs("!!document.getElementById('card-lyrics')"), false, 'old separate lyrics card removed');
+  A.eq(await evalJs("!!document.getElementById('np-lyric-current')"), false, 'old playing-card lyric snippet removed');
+
+  // Swipe up on the card body -> page 1 (lyrics). The vertical page change
+  // plays the same 220 ms slide+fade as the card change (next = from below).
+  await mouseDrag(240, 560, 240, 300, 8);
+  const pAnim = await evalJs(`(function(){
+    var p=document.querySelector('.np-page[data-np-page="1"]'); var cs=getComputedStyle(p);
+    return { cls:p.className, name:cs.animationName, dur:cs.animationDuration, state:cs.animationPlayState };
+  })()`);
+  A.eq(await evalJs('window.__dash.state.npPage'), 1, 'vertical swipe up moves page 0 -> 1');
+  A.eq((await cardInfo()).bodyCard, 'playing', 'vertical swipe up stays on the playing card');
+  A.includes(pAnim.cls, 'is-page-next', 'incoming page gets is-page-next (same transition as a card change)');
+  A.eq(pAnim.name, 'npPageNext', 'vertical page change runs the npPageNext keyframes');
+  A.eq(pAnim.dur, '0.22s', 'vertical page transition is 220 ms (same as the card transition)');
+  A.eq(pAnim.state, 'running', 'vertical page transition is running');
+  await sleep(300);
+
+  await waitFor('lyrics rows rendered for the track', () => evalJs("document.querySelectorAll('#np-lyrics-lines .np-lyric-row').length") === LYRICS_A.lines.length, 4500, 50);
+  await waitFor('current lyric line highlighted', () => evalJs("(document.querySelector('#np-lyrics-lines .np-lyric-row.is-current')||{}).textContent") === 'The night city grows', 4500, 50);
+  const lyrInfo = await evalJs(`(function(){
+    var rows=document.querySelectorAll('#np-lyrics-lines .np-lyric-row');
+    var cur=document.querySelector('#np-lyrics-lines .np-lyric-row.is-current');
+    var sc=document.getElementById('np-lyrics-scroll');
+    return { count:rows.length, first:rows[0]?rows[0].textContent.trim():'', curIdx:cur?cur.getAttribute('data-np-lyric'):null,
+      curCount:document.querySelectorAll('#np-lyrics-lines .np-lyric-row.is-current').length,
+      scrollTop:sc.scrollTop, emptyVisible:getComputedStyle(document.getElementById('np-lyrics-empty')).display!=='none' };
+  })()`);
+  A.eq(lyrInfo.count, LYRICS_A.lines.length, 'every lyric line is rendered on the lyrics page');
+  A.eq(lyrInfo.first, 'Waiting in a car', 'first lyric line is the track start');
+  A.eq(lyrInfo.curIdx, '2', 'current line at ~45 s is row 2 (30 s line)');
+  A.eq(lyrInfo.curCount, 1, 'exactly one current line');
+  A.eq(lyrInfo.emptyVisible, false, '#np-lyrics-empty hidden while lyrics exist');
+  A.ok(lyrInfo.scrollTop > 0, 'lyric list auto-scrolls to the current line', lyrInfo.scrollTop);
+  A.eq(await evalJs("document.querySelector('.np-dot.is-active').getAttribute('data-np-dot')"), '1', 'page dot shows page 1');
+
+  // The lyrics lookup must carry the track metadata query the spec describes.
+  const lyrReq = reqList('GET', '/lyrics/trk-midnight')[0];
+  const lyrSearch = lyrReq ? lyrReq.search : '';
+  A.ok(/[?&]track=Midnight%20City/.test(lyrSearch) && /[?&]artist=M83/.test(lyrSearch) && /[?&]album=Hurry/.test(lyrSearch) && /[?&]duration=243000/.test(lyrSearch),
+    '/lyrics/trk-midnight requested with track, artist, album, duration query', lyrSearch);
+
+  // Auto-advance: jump the daemon position to 58.0 s; the line changes at 60.0 s while playing.
+  const sc1 = await evalJs('document.getElementById("np-lyrics-scroll").scrollTop');
+  mockSetPosition(58000);
+  await syncObserver();
+  await waitFor('current lyric advances across the 60 s boundary', () => evalJs("(document.querySelector('#np-lyrics-lines .np-lyric-row.is-current')||{}).textContent") === 'Look and see her eyes, they glow', 6000, 50);
+  const after = await evalJs(`(function(){
+    var cur=document.querySelector('#np-lyrics-lines .np-lyric-row.is-current');
+    return { idx:cur?cur.getAttribute('data-np-lyric'):null, scrollTop:document.getElementById('np-lyrics-scroll').scrollTop };
+  })()`);
+  A.eq(after.idx, '3', 'current line moves to row 3 after the 60 s boundary');
+  A.ok(after.scrollTop > sc1, 'lyric list auto-scrolls when the current line advances', { before: sc1, after: after.scrollTop });
+  await shot(A, 'playing_lyrics');
+
+  // Dial wheel on the lyrics page scrolls the lines and stays on the page/card.
+  await evalJs('document.getElementById("np-lyrics-scroll").scrollTop = 0; true');
+  await sleep(60);
+  await wheel(-100); await sleep(120);
+  const d1 = await evalJs('document.getElementById("np-lyrics-scroll").scrollTop');
+  A.ok(d1 > 0, 'clockwise dial wheel scrolls the lyric lines down', d1);
+  await wheel(100); await sleep(120);
+  const d2 = await evalJs('document.getElementById("np-lyrics-scroll").scrollTop');
+  A.ok(d2 < d1, 'counter-clockwise dial wheel scrolls the lyric lines up', { down: d1, up: d2 });
+  A.eq(await evalJs('window.__dash.state.npPage'), 1, 'dial wheel on the lyrics page does not change page');
+  A.eq(await evalJs('window.__dash.card'), 'playing', 'dial wheel on the lyrics page stays on the playing card');
+
+  // Vertical swipe to page 2 and back (down uses the matched previous animation).
+  await mouseDrag(240, 560, 240, 300, 8);
+  await sleep(40);
+  A.eq(await evalJs('window.__dash.state.npPage'), 2, 'second vertical swipe up moves page 1 -> 2');
+  A.eq(await evalJs(visibleExpr('.np-page[data-np-page="2"]')), true, 'playlists page visible');
+  A.eq(await evalJs("document.querySelector('.np-dot.is-active').getAttribute('data-np-dot')"), '2', 'page dot shows page 2');
+  await sleep(300);
+  await mouseDrag(240, 300, 240, 580, 8);
+  const pPrev = await evalJs(`(function(){
+    var p=document.querySelector('.np-page[data-np-page="1"]'); var cs=getComputedStyle(p);
+    return { cls:p.className, name:cs.animationName };
+  })()`);
+  A.eq(await evalJs('window.__dash.state.npPage'), 1, 'vertical swipe down moves page 2 -> 1');
+  A.includes(pPrev.cls, 'is-page-prev', 'swipe down gives the incoming page is-page-prev (from above)');
+  A.eq(pPrev.name, 'npPagePrev', 'swipe down runs the npPagePrev keyframes');
+  await sleep(300);
+  await mouseDrag(240, 300, 240, 580, 8);
+  await sleep(40);
+  A.eq(await evalJs('window.__dash.state.npPage'), 0, 'vertical swipe down moves page 1 -> 0');
+  A.eq(await evalJs(visibleExpr('.np-page[data-np-page="0"]')), true, 'page 0 visible again');
+  A.eq(await evalJs("document.querySelector('.np-dot.is-active').getAttribute('data-np-dot')"), '0', 'page dot back on 0');
+  await sleep(300);
+
+  // Axis lock: a horizontal swipe on the playing card still changes cards.
+  await mouseDrag(380, 420, 120, 424, 8);
+  await sleep(180);
+  A.eq((await cardInfo()).bodyCard, 'status', 'horizontal swipe on the playing card still changes card');
+  await sleep(560);
+  await tap('Digit2'); await sleep(120);
+  await expectCard(A, 'playing');
+  await evalJs('window.__dash.setNpPage(0)'); await sleep(280);
+  await tap('Digit1'); await sleep(90);
+  await expectCard(A, 'home');
+});
+
+// --- 10: no lyrics + missing art fallback ----------------------------------
+
+test('empty states: lyrics 404 shows no-lyrics states; missing art falls back locally', async (A) => {
+  mockSetActive(trackB(), 1000);
+  await syncObserver();
+  await waitForText('#np-title', 'Quiet Static', 4000);
+
+  // Art URL 404 -> local inline SVG fallback.
+  await waitFor('missing art falls back to inline SVG data URI', async () => {
+    const s = await evalJs(`document.getElementById('np-art').src`);
+    return typeof s === 'string' && s.indexOf('data:image/svg+xml') === 0;
+  }, 4000, 60);
+  const artSrc = await evalJs(`document.getElementById('np-art').src`);
+  A.eq(artSrc.indexOf('data:image/svg+xml'), 0, '#np-art falls back to data:image/svg+xml when the image URL 404s', String(artSrc).slice(0, 40));
+  await waitFor('fallback art image decoded', () => evalJs(`(function(){var i=document.getElementById('np-art');return i.complete && i.naturalWidth > 0;})()`), 3000, 60);
+  A.ok(await evalJs(`document.getElementById('np-art').naturalWidth > 0`), 'fallback art renders with naturalWidth > 0');
+
+  const playInfo = await evalJs(`(function(){var b=document.getElementById('np-play');return {cls:b.className, aria:b.getAttribute('aria-label')};})()`);
+  A.notIncludes(playInfo.cls, 'is-playing', '#np-play not in playing state while paused');
+  A.eq(playInfo.aria, 'Play', '#np-play aria-label is Play while paused');
+
+  await tap('Digit2'); await sleep(100);
+  await expectCard(A, 'playing');
+  await evalJs('window.__dash.setNpPage(1)');
+  await sleep(280);
+  await waitForText('#np-lyrics-empty-title', 'No lyrics for this track', 4000);
+  A.eq(await evalJs(visibleExpr('#np-lyrics-empty')), true, '#np-lyrics-empty visible on 404');
+  A.eq(await textOf('#np-lyrics-empty-title'), 'No lyrics for this track', '#np-lyrics-empty-title text');
+  A.eq(await evalJs(visibleExpr('#np-lyrics-lines')), false, '#np-lyrics-lines hidden on 404');
+  A.eq(reqCount('GET', '/lyrics/trk-quiet'), 1, 'lyrics requested once for trk-quiet');
+  await sleep(1800);
+  A.eq(reqCount('GET', '/lyrics/trk-quiet'), 1, 'lyrics not re-requested on later polls for the same track id');
+  await shot(A, 'playing_lyrics_empty');
+  await evalJs('window.__dash.setNpPage(0)'); await sleep(80);
+  await tap('Digit1'); await sleep(80);
+  await expectCard(A, 'home');
+});
+
+// --- 11: status card -------------------------------------------------------
+
+test('status: network, tether, daemon, auth, bt devices, sky, offset rows', async (A) => {
+  mockSetActive(trackA(), 45000);
+  mock.utcOffsetMin = -480;
+  mock.btNet = { up: true };
+  mock.btKnown = [
+    { address: 'AA:BB:CC:DD:EE:01', name: 'Pixel 11 Pro', starred: true, connected: true, network: true },
+    { address: 'AA:BB:CC:DD:EE:02', name: 'Car Thing', starred: false, connected: false, network: false }
+  ];
+  mock.auth = { loading: false, required: false };
+  await syncObserver();
+  await tap('Digit4'); await sleep(80);
+  await expectCard(A, 'status');
+  await tap('Enter'); // refresh all now
+  await waitForText('#status-btnet', 'Up', 4000);
+  await waitForText('#status-auth', 'Signed in', 4000);
+  await waitForText('#status-daemon', 'Active', 4000);
+
+  const stateOf = (id) => evalJs(`document.getElementById(${JSON.stringify(id)}).getAttribute('data-state')`);
+  A.eq(await textOf('#status-network'), 'Online', 'status-network (navigator.onLine)');
+  A.eq(await stateOf('status-network'), 'ok', 'status-network data-state');
+  A.eq(await textOf('#status-btnet'), 'Up', 'status-btnet Up');
+  A.eq(await stateOf('status-btnet'), 'ok', 'status-btnet data-state');
+  A.eq(await textOf('#status-daemon'), 'Active', 'status-daemon Active');
+  A.eq(await stateOf('status-daemon'), 'ok', 'status-daemon data-state');
+  A.eq(await textOf('#status-auth'), 'Signed in', 'status-auth Signed in');
+  A.eq(await stateOf('status-auth'), 'ok', 'status-auth data-state');
+
+  const btText = await textOf('#status-btdevices');
+  A.includes(btText, 'Pixel 11 Pro', 'bt devices list shows Pixel 11 Pro');
+  A.includes(btText, 'Connected', 'bt devices list shows Connected');
+  A.includes(btText, 'Car Thing', 'bt devices list shows Car Thing');
+  A.includes(btText, 'Not connected', 'bt devices list shows Not connected');
+  A.eq(await evalJs(`document.querySelectorAll('#status-btdevices .bt-device').length`), 2, 'two paired devices rendered');
+
+  A.eq(await textOf('#status-location'), 'Maple Valley, WA', 'status-location');
+  A.eq(await textOf('#status-sunrise'), await textOf('#sunrise-time'), 'status-sunrise matches home');
+  A.eq(await textOf('#status-sunset'), await textOf('#sunset-time'), 'status-sunset matches home');
+  A.match(await textOf('#status-daylength'), /^\d+h \d{2}m$/, 'status-daylength format');
+  A.eq(await textOf('#status-weather'), 'Offline', 'status-weather offline');
+  A.eq(await textOf('#status-offset'), 'UTC-08:00 (-480 min)', 'status-offset');
+  A.eq(await evalJs('document.documentElement.scrollHeight'), 800, 'document stays 800 px tall on the status card (no page scroll)');
+
+  // Alternate branch states.
+  mock.btNet = { up: false };
+  mock.auth = { loading: false, required: true };
+  await tap('Enter');
+  await waitForText('#status-btnet', 'Down', 3000);
+  A.eq(await stateOf('status-btnet'), 'bad', 'status-btnet Down data-state');
+  await waitForText('#status-auth', 'Login required', 3000);
+  A.eq(await stateOf('status-auth'), 'warn', 'status-auth Login required data-state');
+
+  mock.btNet = { up: true };
+  mock.auth = { loading: false, required: false };
+  await tap('Enter');
+  await waitForText('#status-btnet', 'Up', 3000);
+  await waitForText('#status-auth', 'Signed in', 3000);
+  await shot(A, 'status');
+});
+
+// --- 12: veil --------------------------------------------------------------
+
+test('overlay veil: KeyM tap toggles it, any input wakes, hold >=600 ms does nothing', async (A) => {
+  await tap('Digit1'); await sleep(80);
+  await expectCard(A, 'home');
+  await sleep(200);
+
+  await tap('KeyM', 45);
+  await waitFor('veil shown after KeyM tap', async () => (await cardInfo()).veil === true, 900, 25);
+  let ci = await cardInfo();
+  A.eq(ci.veil, true, '#veil shown after KeyM tap (<600 ms)');
+  A.eq(ci.screensaver, false, '#screensaver not shown on a first tap');
+  const vr = await evalJs(rectExpr('#veil'));
+  A.ok(vr && vr.x === 0 && vr.y === 0 && vr.w === 480 && vr.h === 800, '#veil covers 480x800', vr);
+  await shot(A, 'veil', 'veil');
+
+  // Any input wakes it, and that waking input is consumed (Digit2 must not switch card).
+  await tap('Digit2');
+  await sleep(110);
+  ci = await cardInfo();
+  A.eq(ci.veil, false, 'key press wakes the veil');
+  A.eq(ci.bodyCard, 'home', 'the waking key press is consumed (Digit2 does not switch card)');
+
+  // Hold >= 600 ms does nothing.
+  await sleep(200);
+  await keyDown('KeyM');
+  await sleep(700);
+  await keyUp('KeyM');
+  await sleep(130);
+  ci = await cardInfo();
+  A.eq(ci.veil, false, 'KeyM hold (>=600 ms) does not toggle the veil');
+  A.eq(ci.screensaver, false, 'KeyM hold does not open the screensaver');
+});
+
+// --- 13: screensaver -------------------------------------------------------
+
+test('overlay screensaver: double-tap KeyM opens it; any input wakes', async (A) => {
+  await sleep(400);
+  await tap('KeyM', 40);
+  await waitFor('veil shown after first KeyM tap', async () => (await cardInfo()).veil === true, 900, 20);
+  await sleep(90);
+  await tap('KeyM', 40);
+  await waitFor('screensaver shown after second KeyM tap within 350 ms', async () => (await cardInfo()).screensaver === true, 1000, 20);
+  const ci = await cardInfo();
+  A.eq(ci.screensaver, true, '#screensaver shown on second tap within 350 ms');
+  A.eq(ci.veil, false, '#veil replaced by the screensaver');
+
+  const ss = await evalJs(`(function(){
+    var t=document.getElementById('screensaver-time').textContent.trim();
+    var c=document.getElementById('clock-time').textContent.trim();
+    var r=document.getElementById('screensaver').getBoundingClientRect();
+    return {t:t, c:c, x:r.left, y:r.top, w:r.width, h:r.height};
+  })()`);
+  A.match(ss.t, /^\d{2}:\d{2}$/, '#screensaver-time HH:MM');
+  A.eq(ss.t, ss.c, '#screensaver-time matches the home clock');
+  A.ok(ss.x === 0 && ss.y === 0 && ss.w === 480 && ss.h === 800, '#screensaver covers 480x800', ss);
+  await shot(A, 'screensaver', 'screensaver');
+
+  await tap('Enter');
+  await sleep(110);
+  const ci2 = await cardInfo();
+  A.eq(ci2.screensaver, false, 'screensaver wakes on key press');
+  A.eq(ci2.bodyCard, 'home', 'the waking Enter is consumed (stays on home)');
+});
+
+// --- 14: empty states (idle daemon, 204 no session) -------------------------
+
+test('empty: idle daemon message + device names; 204 no session -> Nothing playing', async (A) => {
+  mockSetActive(trackA(), 45000); // known starting point
+  await syncObserver();
+  mockSetInactive('Start Spotify on Pixel 11 Pro', [{ id: 'dev1', name: 'Pixel 11 Pro', type: 'Smartphone', is_active: false }]);
+  await syncObserver();
+  await waitForText('#home-nowplaying', 'Start Spotify on Pixel 11 Pro', 4000);
+  A.eq(await textOf('#home-nowplaying'), 'Start Spotify on Pixel 11 Pro', 'home strip shows the daemon idle message');
+
+  await tap('Digit2'); await sleep(80);
+  await expectCard(A, 'playing');
+  await waitFor('#np-empty visible', async () => (await evalJs(visibleExpr('#np-empty'))) === true, 2500, 40);
+  A.eq(await evalJs(visibleExpr('#np-empty')), true, '#np-empty visible when nothing is playing');
+  A.eq(await textOf('#np-empty-title'), 'Nothing playing', '#np-empty-title');
+  A.eq(await textOf('#np-empty-sub'), 'Start Spotify on Pixel 11 Pro', '#np-empty-sub uses the daemon device name');
+  await shot(A, 'empty');
+
+  // 204 no session.
+  mockSetNone();
+  await syncObserver();
+  await waitForText('#home-nowplaying', 'Nothing playing', 4000);
+  A.eq(await textOf('#home-nowplaying'), 'Nothing playing', '204 -> home strip shows Nothing playing');
+  A.eq(await textOf('#np-empty-title'), 'Nothing playing', '204 -> empty title Nothing playing');
+  A.eq(await evalJs(visibleExpr('#np-empty')), true, '204 -> #np-empty still visible');
+
+  await tap('Digit4'); await sleep(90);
+  await waitForText('#status-daemon', 'Idle', 3000);
+  A.eq(await textOf('#status-daemon'), 'Idle', '204 -> daemon Idle');
+  A.eq(await evalJs(`document.getElementById('status-daemon').getAttribute('data-state')`), 'warn', 'idle daemon data-state');
+  await tap('Digit1'); await sleep(70);
+  await expectCard(A, 'home');
+});
+
+// --- 15: daemon offline ----------------------------------------------------
+
+test('offline: daemon gone keeps last data, marks daemon offline, clock keeps ticking', async (A) => {
+  mockSetActive(trackA(), 45000);
+  mock.utcOffsetMin = -480;
+  await syncObserver();
+  await waitForText('#home-nowplaying', 'Midnight City - M83', 4000);
+  await tap('Digit4'); await sleep(80);
+  await waitForText('#status-daemon', 'Active', 3500);
+
+  await mock.close();
+  await waitForText('#status-daemon', 'Daemon offline', 7000);
+  A.eq(await textOf('#status-daemon'), 'Daemon offline', '#status-daemon shows Daemon offline');
+  A.eq(await evalJs(`document.getElementById('status-daemon').getAttribute('data-state')`), 'bad', 'offline daemon data-state');
+  A.eq(await textOf('#home-nowplaying'), 'Midnight City - M83', 'last known track kept in home strip');
+  A.eq(await textOf('#np-title'), 'Midnight City', 'last known track kept on playing card');
+  A.eq(await textOf('#status-auth'), 'Signed in', 'last known auth status kept');
+
+  const s1 = await textOf('#clock-seconds');
+  await sleep(1250);
+  const s2 = await textOf('#clock-seconds');
+  A.neq(s2, s1, 'clock keeps ticking with the daemon offline');
+  await shot(A, 'status_offline');
+
+  await tap('Digit1'); await sleep(90);
+  await expectCard(A, 'home');
+  A.eq(await textOf('#home-nowplaying'), 'Midnight City - M83', 'home still shows the last known track');
+  await shot(A, 'home_offline');
+});
+
+// --- 16: console hygiene ---------------------------------------------------
+
+test('console: no errors, uncaught exceptions or unhandled rejections', async (A) => {
+  collectedPageErrors = await evalJs('window.__testErrors || []');
+  A.eq(consoleEvents.exceptions.length, 0, 'no uncaught exceptions (Runtime.exceptionThrown): ' + JSON.stringify(consoleEvents.exceptions.slice(0, 3)));
+  A.eq(consoleEvents.consoleErrors.length, 0, 'no console.error/assert calls: ' + JSON.stringify(consoleEvents.consoleErrors.slice(0, 3)));
+  A.eq(collectedPageErrors.length, 0, 'no window error / unhandledrejection events: ' + JSON.stringify(collectedPageErrors.slice(0, 3)));
+
+  const nonNetworkErrors = consoleEvents.logEntries.filter((e) => (e.level === 'error' || e.level === 'assert') && e.source !== 'network');
+  A.eq(nonNetworkErrors.length, 0, 'no JavaScript/console log errors (Log domain): ' + JSON.stringify(nonNetworkErrors.slice(0, 3)));
+
+  // Browser network-log entries are expected only for the intentional 404s and the closed mock daemon.
+  const netErrors = consoleEvents.logEntries.filter((e) => e.level === 'error' && e.source === 'network');
+  const unexpected = netErrors.filter((e) => {
+    const url = String(e.url || '');
+    if (url.indexOf('/lyrics/trk-quiet') !== -1) return false;
+    if (url.indexOf('/art/missing.png') !== -1) return false;
+    if (mock.closed && url.indexOf(':' + mock.port + '/') !== -1) return false;
+    return true;
+  });
+  A.eq(unexpected.length, 0, 'network log errors limited to intentional 404s / offline daemon: ' + JSON.stringify(unexpected.slice(0, 3)));
+
+  const failedBad = consoleEvents.loadingFailed.filter((f) => {
+    if (f.canceled) return false;
+    const err = String(f.errorText || '');
+    if (err.indexOf('ERR_ABORTED') !== -1) return false;
+    if (err.indexOf('ERR_CONNECTION_REFUSED') !== -1 && mock.closed && f.url.indexOf(':' + mock.port + '/') !== -1) return false;
+    return true;
+  });
+  A.eq(failedBad.length, 0, 'no unexpected failed loads: ' + JSON.stringify(failedBad.slice(0, 3)));
+});
+
+// --- 17: offline network isolation -----------------------------------------
+
+test('network: with offline=1 only local origins are contacted; observer polls are no-store', async (A) => {
+  const httpReqs = consoleEvents.requests.filter((r) => /^https?:/i.test(r.url));
+  const foreign = httpReqs.filter((r) => {
+    try {
+      const u = new URL(r.url);
+      return !(u.hostname === '127.0.0.1' && (u.port === String(staticSrv.port) || u.port === String(mock.port)));
+    } catch (e) { return true; }
+  });
+  A.eq(foreign.length, 0, 'no external network requests (weather skipped with offline=1)', foreign.slice(0, 5).map((r) => r.url));
+  A.ok(httpReqs.some((r) => r.url.indexOf(':' + staticSrv.port + '/') !== -1), 'page/assets fetched from the harness static server');
+  A.ok(httpReqs.some((r) => r.url.indexOf(':' + mock.port + '/observer/status') !== -1), 'daemon polled through the ?api= override');
+
+  // cache:'no-store' proof. Chrome 69 implements no-store as a cache bypass flag, not a
+  // request header, so the mock sends Cache-Control: max-age=3600 on /observer/status:
+  // if the page's fetch were cacheable, state changes would never arrive. Every 1.5 s
+  // poll reaching the origin (and the state-change tests passing) shows the cache is bypassed.
+  const obsReqs = mock.requests.filter((r) => r.method === 'GET' && r.path === '/observer/status');
+  const endT = mock.closedAt || Date.now();
+  const expectedPolls = Math.max(1, Math.floor((endT - runStartedAt) / 1500) - 2);
+  A.ok(obsReqs.length >= expectedPolls, 'observer polls bypass the HTTP cache: ~1 poll per 1.5 s reached the origin despite max-age=3600 responses', { received: obsReqs.length, expectedAtLeast: expectedPolls });
+});
+
+// --- 18: nav dots clear of the dial ----------------------------------------
+
+test('layout: nav dots sit bottom-left, above the dial dead band, inside 480x800', async (A) => {
+  await tap('Digit1'); await sleep(90);
+  await expectCard(A, 'home');
+  const info = await evalJs(`(function(){
+    var nr = document.getElementById('nav').getBoundingClientRect();
+    var dots = [].map.call(document.querySelectorAll('.nav-dot'), function(d){
+      var r = d.getBoundingClientRect();
+      return { c: d.getAttribute('data-card'), x: Math.round(r.left), y: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom) };
+    });
+    return { nav: { x: Math.round(nr.left), r: Math.round(nr.right), y: Math.round(nr.top), b: Math.round(nr.bottom) }, dots: dots, vw: innerWidth, vh: innerHeight };
+  })()`);
+  A.eq(info.dots.length, 4, 'four nav dots for four cards');
+  A.ok(info.nav.x <= 30, 'dots block is left-aligned near the left edge (x <= 30), not centred under the dial', info.nav);
+  A.ok(info.nav.r <= 160, 'dots block ends left of the centred dial overhang (right <= 160)', info.nav);
+  A.ok(info.nav.b <= 754, 'dots bottom is above the bottom 46 px dial dead band (y <= 754)', info.nav);
+  let maxR = 0, maxB = 0;
+  for (const d of info.dots) {
+    if (d.r > maxR) maxR = d.r;
+    if (d.b > maxB) maxB = d.b;
+    A.ok(d.x >= 0 && d.y >= 0 && d.r <= 480 && d.b <= 754, `dot ${d.c} inside the visible area above the dead band`, d);
+  }
+  A.ok(maxB <= 754, 'every dot bottom <= 754 (clear of the dial strip)', maxB);
+  A.ok(maxR <= 160, 'every dot right <= 160 (clear of the dial centre)', maxR);
+
+  // Home hint (right-aligned) does not collide with the left-aligned dots; measured
+  // on the text's own box (Range), not the full-width block.
+  const hint = await evalJs(`(function(){ var n=document.querySelector('.home-hint'); if(!n) return null; var rg=document.createRange(); rg.selectNodeContents(n); var r=rg.getBoundingClientRect(); var cs=getComputedStyle(n); var nb=document.getElementById('nav').getBoundingClientRect(); return { x: Math.round(r.left), r: Math.round(r.right), y: Math.round(r.top), b: Math.round(r.bottom), display: cs.display, vis: cs.visibility, navB: Math.round(nb.bottom), navR: Math.round(nb.right) }; })()`);
+  A.ok(hint && hint.display !== 'none', 'home hint is visible', hint);
+  if (hint) A.ok(!(hint.navR > hint.x && hint.navB > hint.y && hint.b > 0 && hint.x < hint.navR), 'dots do not overlap the home hint text', { nav: info.nav, hint });
+
+  // The last dot opens the OS3 card; with no gateway key it explains itself and stays local.
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(90);
+  await expectCard(A, 'os3');
+  await waitForText('#os3-status', 'Not connected', 2500);
+  A.includes(await textOf('#os3-note'), 'Connect OS3', 'OS3 note points at the Connect OS3 button');
+  A.includes(await textOf('#os3-note'), 'OS3 desktop app', 'OS3 note names the OS3 desktop app dependency');
+  A.eq(await textOf('#os3-conn-state'), 'No token', 'Connect OS3 row reports no token');
+  A.eq(await isVisible('#os3c-overlay'), false, 'Connect OS3 sheet is closed until tapped');
+  A.eq(mock.os3WsOpen, 0, 'no OS3 socket is opened without a key or token');
+  await shot(A, 'os3_unconfigured');
+  await tap('Digit1'); await sleep(90);
+  await expectCard(A, 'home');
+});
+
+// --- 19: swipe between cards with real touch + mouse input -----------------
+
+test('touch: swipe left/right changes cards via CDP touch events and mouse drags; buttons untouched', async (A) => {
+  await ensureMock();
+  await tap('Digit1'); await sleep(140);
+  await expectCard(A, 'home');
+
+  // CDP touch dispatch (touch emulation on): swipe left on the card body -> next card.
+  await touchSwipe(360, 420, 110, 424);
+  await sleep(160);
+  A.eq((await cardInfo()).bodyCard, 'playing', 'CDP touch swipe left -> next card (home -> playing)');
+
+  await touchSwipe(110, 430, 370, 434);
+  await sleep(160);
+  A.eq((await cardInfo()).bodyCard, 'home', 'CDP touch swipe right -> previous card (playing -> home)');
+
+  // Below threshold: no card change.
+  await touchSwipe(240, 420, 200, 420);
+  await sleep(120);
+  A.eq((await cardInfo()).bodyCard, 'home', 'short touch drag (< 64 px) does not change card');
+
+  // Mostly vertical: no card change.
+  await touchSwipe(240, 300, 180, 620);
+  await sleep(120);
+  A.eq((await cardInfo()).bodyCard, 'home', 'vertical-dominant drag does not change card');
+
+  // Mouse drag = the path the device's touch panel actually takes (pointerType mouse).
+  await mouseDrag(360, 420, 110, 424);
+  await sleep(160);
+  A.eq((await cardInfo()).bodyCard, 'playing', 'mouse drag left -> next card');
+
+  await mouseDrag(110, 430, 370, 434);
+  await sleep(160);
+  A.eq((await cardInfo()).bodyCard, 'home', 'mouse drag right -> previous card');
+
+  // Swipe across the whole carousel: home -> playing -> status -> os3 -> home.
+  for (const want of ['playing', 'status', 'os3']) {
+    await mouseDrag(380, 420, 120, 424);
+    await sleep(150);
+    A.eq((await cardInfo()).bodyCard, want, 'successive swipe left reaches ' + want);
+  }
+  await mouseDrag(380, 420, 120, 424);
+  await sleep(600); // past the 500 ms swipe click guard
+  A.eq((await cardInfo()).bodyCard, 'home', 'swipe left on the OS3 card wraps to home (swipe allowed there again)');
+  await mouseDrag(120, 420, 380, 424);
+  await sleep(600);
+  A.eq((await cardInfo()).bodyCard, 'os3', 'swipe right on home wraps to the last card');
+  await tap('Escape'); await sleep(120);
+  await expectCard(A, 'home');
+
+  // Starting a drag on a transport button must not change card (and the tap still works).
+  await tap('Digit2'); await sleep(140);
+  await expectCard(A, 'playing');
+  const btn = await evalJs(`(function(){ var r=document.getElementById('np-play').getBoundingClientRect(); return { x: Math.round(r.left+r.width/2), y: Math.round(r.top+r.height/2) }; })()`);
+  await mouseDrag(btn.x, btn.y, btn.x - 240, btn.y + 4);
+  await sleep(160);
+  A.eq((await cardInfo()).bodyCard, 'playing', 'drag starting on the play button does not swipe the card');
+  const p0 = reqCount('POST', '/player/playpause');
+  await clickSelector('#np-play'); await sleep(120);
+  A.eq(reqCount('POST', '/player/playpause'), p0 + 1, 'tap on play button still works after a button-start drag');
+  await tap('Digit1'); await sleep(90);
+  await expectCard(A, 'home');
+});
+
+// --- 20: Bluetooth pairing / manage sheet ----------------------------------
+
+test('bluetooth: Pair / manage sheet drives the daemon BT API (discoverable, passkey, connect, forget)', async (A) => {
+  await ensureMock();
+  mock.btKnown = [
+    { address: 'AA:BB:CC:DD:EE:01', name: 'Pixel 11 Pro', starred: true, connected: false, network: false },
+    { address: 'AA:BB:CC:DD:EE:02', name: 'Old Phone', starred: false, connected: false, network: false }
+  ];
+  mock.btPairing = { pending: false };
+  mock.btDiscoverable = false;
+
+  await tap('Digit4'); await sleep(110);
+  await expectCard(A, 'status');
+  // Settings is reached only by a long press of Back; the status card has no direct button.
+  A.eq(await evalJs("!!document.getElementById('bt-open')"), false, 'no direct Bluetooth button on the status card');
+  await longPressEscape();
+  A.eq(await isVisible('#settings-overlay'), true, 'long-press Back opens Settings');
+  A.eq(await isVisible('#bt-overlay'), false, 'Bluetooth sheet is not open yet');
+  await clickSelector('#settings-bt'); await sleep(160);
+  A.eq(await isVisible('#settings-overlay'), false, 'Settings closes when Bluetooth opens');
+  A.eq(await isVisible('#bt-overlay'), true, 'Bluetooth sheet opens from Settings');
+  await waitFor('known devices rendered in the sheet', async () => (await evalJs("document.querySelectorAll('#bt-known .bt-row').length")) === 2, 3000, 50);
+  A.includes(await textOf('#bt-known'), 'Pixel 11 Pro', 'sheet lists the known device');
+  A.eq(await textOf('#bt-disc'), 'Off', 'discoverable starts Off');
+  await shot(A, 'bt_sheet');
+
+  // Pair new device -> POST /bluetooth/discover/on; button flips to Stop pairing.
+  const d0 = reqList('POST', '/bluetooth/discover/on').length;
+  await clickSelector('#bt-pair-btn');
+  await waitFor('POST /bluetooth/discover/on', () => reqList('POST', '/bluetooth/discover/on').length > d0, 2500, 30);
+  await waitForText('#bt-pair-btn', 'Stop pairing', 2500);
+  A.eq(mock.btDiscoverable, true, 'daemon was told to make the adapter discoverable');
+  A.eq(await textOf('#bt-disc'), 'On - as Mira', 'discoverable row reads On');
+  A.includes(await textOf('#bt-msg'), 'Discoverable as Mira', 'pair hint names the device as Mira');
+
+  // A phone asks to pair -> daemon is the OS pairing agent (auto-accepts) and
+  // reports the passkey; the sheet shows the code for the phone to confirm.
+  mock.btPairing = { pending: true, request: { device: '/org/bluez/hci0/dev_AA_BB_CC_DD_EE_03', passkey: '482913', requestType: 'confirmation' } };
+  await waitForText('#bt-passkey', '482913', 5000);
+  A.eq(await isVisible('#bt-pairing'), true, 'passkey block visible while a pairing request is pending');
+  A.includes(await textOf('#bt-pairing'), 'matches the one on your phone', 'passkey block tells you to check the code on the phone');
+  await shot(A, 'bt_pairing');
+  mock.btPairing = { pending: false };
+  await waitFor('passkey block hidden after the request ends', async () => !(await isVisible('#bt-pairing')), 5000, 60);
+
+  // Connect a known device -> POST /bluetooth/known/<addr>/connect.
+  await clickSelector('#bt-known .bt-row[data-addr="AA:BB:CC:DD:EE:01"] .bt-btn[data-bt="connect"]');
+  await waitFor('POST /bluetooth/known/<addr>/connect', () => mock.requests.some((r) => r.method === 'POST' && r.path.indexOf('/bluetooth/known/') === 0 && /\/connect$/.test(r.path)), 2500, 30);
+  await waitFor('device row becomes Connected after the poll', async () => (await textOf('#bt-known .bt-row[data-addr="AA:BB:CC:DD:EE:01"] .bt-state')).indexOf('Connected') === 0, 4000, 80);
+
+  // Forget needs two taps (armed "Remove?" first).
+  await clickSelector('#bt-known .bt-row[data-addr="AA:BB:CC:DD:EE:02"] .bt-btn[data-bt="forget"]');
+  await sleep(80);
+  A.eq(await textOf('#bt-known .bt-row[data-addr="AA:BB:CC:DD:EE:02"] .bt-btn[data-bt="forget"]'), 'Remove?', 'first Forget tap arms the button');
+  await clickSelector('#bt-known .bt-row[data-addr="AA:BB:CC:DD:EE:02"] .bt-btn[data-bt="forget"]');
+  await waitFor('POST /bluetooth/known/<addr>/forget', () => mock.requests.some((r) => r.method === 'POST' && /\/forget$/.test(r.path)), 2500, 30);
+  await waitFor('forgotten device leaves the sheet', async () => (await evalJs("document.querySelectorAll('#bt-known .bt-row').length")) === 1, 4000, 80);
+
+  // Closing the sheet keeps discoverable/pairable on for a grace window: the
+  // daemon's discover/off also sets Pairable=false, which would refuse a phone
+  // that is mid-pair (live log: disconnect at 00:49:21.5, discover/off 1.4 s later).
+  const f0 = reqList('POST', '/bluetooth/discover/off').length;
+  await clickSelector('#bt-close'); await sleep(400);
+  A.eq(await isVisible('#bt-overlay'), false, 'Close hides the Bluetooth sheet');
+  A.eq(reqList('POST', '/bluetooth/discover/off').length, f0, 'closing the sheet does not immediately clear Pairable');
+  A.eq(await evalJs('window.__dash.state.btDisc'), true, 'pairing mode stays active during the grace window');
+  // Reopening cancels the grace timer; Stop pairing turns it off immediately.
+  await longPressEscape();
+  await clickSelector('#settings-bt'); await sleep(120);
+  A.eq(await isVisible('#bt-overlay'), true, 'sheet reopens');
+  await clickSelector('#bt-pair-btn');
+  await waitFor('POST /bluetooth/discover/off on Stop pairing', () => reqList('POST', '/bluetooth/discover/off').length > f0, 2500, 30);
+  A.eq(mock.btDiscoverable, false, 'daemon discoverable is off after Stop pairing');
+  await clickSelector('#bt-close'); await sleep(120);
+
+  // A pairing request that arrives while the sheet is closed opens it automatically.
+  mock.btPairing = { pending: true, request: { device: '/org/bluez/hci0/dev_AA_BB_CC_DD_EE_04', passkey: '119977', requestType: 'confirmation' } };
+  await waitFor('sheet opens on a pending pairing request', async () => await isVisible('#bt-overlay'), 7000, 100);
+  await waitForText('#bt-passkey', '119977', 4000);
+  mock.btPairing = { pending: false };
+  await tap('Escape'); await sleep(160);
+  A.eq(await isVisible('#bt-overlay'), false, 'Escape closes the Bluetooth sheet');
+
+  await tap('Digit1'); await sleep(90);
+  await expectCard(A, 'home');
+});
+
+// --- 20b: Wake-word picker sheet + reboot prompt -----------------------------
+
+test('hotword picker: lists manifest models, saves the pick via helper CGI, prompts reboot (never reboots)', async (A) => {
+  await ensureMock();
+  mock.hotwordDown = false;
+  mock.hotwordSet = [];
+  for (const m of mock.hotwords.models) m.current = (m.id === 'hey_mira');
+  mock.hotwords.current = 'hey_mira';
+  // voice helper enabled (?voicectl=) so the page talks to the CGI bridge
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
+  await reloadPage(url);
+
+  await evalJs("window.__dash.setCard('os3')"); await sleep(160);
+  await expectCard(A, 'os3');
+  await waitForText('#hw-current', 'Hey Mira', 4000);
+  A.includes(await textOf('#os3-voice-hint'), 'Hey Mira', 'voice hint names the current wake word');
+
+  await shot(A, 'os3_hotword');
+  await longPressEscape();
+  A.eq(await isVisible('#settings-overlay'), true, 'long-press Back opens Settings');
+  await clickSelector('#settings-hw'); await sleep(200);
+  A.eq(await isVisible('#hw-overlay'), true, 'wake-word sheet opens from Settings');
+  await waitFor('hotword rows rendered', async () => (await evalJs("document.querySelectorAll('#hw-list .hw-row').length")) === 8, 4000, 50);
+  const listTxt = await textOf('#hw-list');
+  A.includes(listTxt, 'Hey Mira', 'stock Hey Mira model listed');
+  A.includes(listTxt, 'Jarvis', 'community Jarvis model listed from the manifest');
+  A.includes(listTxt, 'Oi Fuckwhit', 'community Oi Fuckwhit model listed');
+  A.eq(await evalJs("document.querySelectorAll('#hw-list .hw-badge').length"), 1, 'exactly one Current badge');
+  A.includes(await textOf('#hw-list .hw-row[data-hw="hey_mira"]'), 'Current', 'current model is marked Current');
+  await shot(A, 'hotword_sheet');
+
+  // Tap Jarvis -> POST /cgi-bin/hotword?set=jarvis (simple request, no preflight)
+  const setBefore = reqList('POST', '/cgi-bin/hotword').length;
+  const preflightBefore = reqList('OPTIONS', '/cgi-bin/hotword').length;
+  await clickSelector('#hw-list .hw-row[data-hw="jarvis"]');
+  await waitFor('POST /cgi-bin/hotword?set=jarvis', () => reqList('POST', '/cgi-bin/hotword').length > setBefore, 3000, 30);
+  A.eq(mock.hotwordSet[mock.hotwordSet.length - 1], 'jarvis', 'helper CGI received set=jarvis');
+  A.eq(reqList('OPTIONS', '/cgi-bin/hotword').length, preflightBefore, 'no CORS preflight for the hotword POST');
+  const setReq = mock.requests.filter((r) => r.method === 'POST' && r.path === '/cgi-bin/hotword').pop();
+  A.includes(setReq ? setReq.search : '', 'set=jarvis', 'POST query carries the model id');
+
+  // Reboot prompt on screen; the page must not reboot or restart anything.
+  await waitFor('reboot prompt visible', async () => await isVisible('#hw-reboot'), 3000, 40);
+  A.eq(await isVisible('#hw-overlay'), false, 'picker sheet closes when the reboot prompt opens');
+  A.includes(await textOf('#hw-reboot-text'), 'Jarvis', 'reboot prompt names the chosen wake word');
+  A.includes(await textOf('#hw-reboot'), 'does not reboot itself', 'reboot prompt says the device is not rebooted automatically');
+  A.includes(await textOf('#hw-reboot'), 'next time the Car Thing starts', 'reboot prompt says when the new word applies');
+  A.eq(mock.requests.some((r) => /reboot|restart|\/sv\//i.test(r.path)), false, 'page never sends a reboot/restart request');
+  await shot(A, 'hotword_reboot');
+
+  // Got it closes the prompt; the OS3 card now shows the picked word.
+  await clickSelector('#hw-reboot-ok'); await sleep(140);
+  A.eq(await isVisible('#hw-reboot'), false, 'Got it closes the reboot prompt');
+  A.eq(await textOf('#hw-current'), 'Jarvis', 'Settings wake-word row shows the saved pick');
+  A.includes(await textOf('#os3-voice-hint'), 'Jarvis', 'voice hint follows the saved pick');
+
+  // Escape closes the reboot prompt first, then the picker sheet.
+  await longPressEscape();
+  await clickSelector('#settings-hw'); await sleep(160);
+  await clickSelector('#hw-list .hw-row[data-hw="ok_jarvis"]');
+  await waitFor('second reboot prompt', async () => await isVisible('#hw-reboot'), 3000, 40);
+  await tap('Escape'); await sleep(120);
+  A.eq(await isVisible('#hw-reboot'), false, 'Escape closes the reboot prompt');
+  A.eq(await isVisible('#hw-overlay'), false, 'picker sheet stays closed');
+
+  // Helper down: picking reports the failure and shows no reboot prompt.
+  mock.hotwordDown = true;
+  await longPressEscape();
+  await clickSelector('#settings-hw'); await sleep(200);
+  await clickSelector('#hw-list .hw-row[data-hw="computer"]');
+  await waitFor("helper-down pick shows the save failure",
+    async () => (await textOf('#hw-msg')).indexOf("Couldn't save the wake word") !== -1, 4000, 50);
+  A.eq(await isVisible('#hw-reboot'), false, 'no reboot prompt when the helper cannot save');
+  mock.hotwordDown = false;
+  // restore the mock's hotword selection for the later voice tests
+  for (const m of mock.hotwords.models) m.current = (m.id === 'hey_mira');
+  mock.hotwords.current = 'hey_mira';
+  await clickSelector('#hw-close'); await sleep(120);
+
+  await tap('Digit1'); await sleep(90);
+  await expectCard(A, 'home');
+});
+
+// --- 21: weather on the real fetch path -------------------------------------
+
+test('weather: fetches Maple Valley open-meteo, renders it, survives a failed lookup, retries', async (A) => {
+  // Page without offline=1, weather pointed at the mock /wx.
+  await ensureMock();
+  mock.btKnown = [];
+  await reloadPage(`${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}&wapi=${encodeURIComponent(mock.base + '/wx')}`);
+
+  // The knob is Maple Valley, WA and the page builds the open-meteo URL from it.
+  const cfg = await evalJs(`(function(){ var p = window.__dash.place; return { name: p && p.name, lat: p && p.lat, lon: p && p.lon }; })()`);
+  A.eq(cfg.name, 'Maple Valley, WA', 'PLACE.name is Maple Valley, WA');
+  A.ok(Math.abs(cfg.lat - 47.3923) < 0.01 && Math.abs(cfg.lon + 122.0432) < 0.01, 'PLACE coordinates are Maple Valley, WA', cfg);
+
+  await waitForText('#weather-temp', '43°F', 5000);
+  A.eq(await textOf('#weather-desc'), 'Rain', 'weather-desc from the mock open-meteo payload (code 63)');
+  A.eq(await textOf('#status-weather'), '43°F - Rain', 'status-weather row follows (same unit as home)');
+  const wx = mock.requests.filter((r) => r.method === 'GET' && r.path === '/wx')[0];
+  A.ok(!!wx, 'weather fetched from the configured endpoint');
+  A.includes(wx && wx.search, 'latitude=47.3923', 'weather request carries the Maple Valley latitude');
+  A.includes(wx && wx.search, 'longitude=-122.0432', 'weather request carries the Maple Valley longitude');
+  A.includes(wx && wx.search, 'current_weather=true', 'weather request asks for current_weather');
+  await shot(A, 'home_weather');
+
+  // A failed lookup with no cached reading -> "No signal" (not a bogus 0 or a stuck spinner).
+  await evalJs(`(function(){ try { localStorage.removeItem('carthing.weather.v1'); } catch (e) {} window.__dash.state.weather = null; window.__dash.state.weatherState = 'idle'; return true; })()`);
+  mock.weatherDown = true;
+  await evalJs('window.__dash.loadWeather(); true');
+  await waitForText('#weather-desc', 'No signal', 5000);
+  A.eq(await textOf('#weather-temp'), '--', 'weather-temp stays -- on failure');
+  A.eq(await textOf('#status-weather'), 'No signal', 'status-weather shows No signal');
+  A.eq(await evalJs("window.__dash.state.weatherState"), 'error', 'weatherState is error after a failed lookup');
+
+  // Recovery: the next attempt (the retry timer or a new call) renders again.
+  mock.weatherDown = false;
+  await evalJs('window.__dash.loadWeather(); true');
+  await waitForText('#weather-desc', 'Rain', 5000);
+  A.eq(await textOf('#weather-temp'), '43°F', 'weather recovers after the endpoint comes back');
+});
+
+// --- 21b: home temperature unit toggle --------------------------------------
+
+test('home temperature: default °F, tap flips to °C and back, survives reload, 44 px hit area', async (A) => {
+  await ensureMock();
+  mock.btKnown = [];
+  const wxUrl = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}&wapi=${encodeURIComponent(mock.base + '/wx')}`;
+  await reloadPage(wxUrl);
+  await evalJs("(function(){ try { localStorage.removeItem('carthing.tempUnit.v1'); } catch (e) {} return true; })()");
+  await reloadPage(wxUrl);
+  await waitForText('#weather-temp', '43°F', 5000);
+  await tap('Digit1'); await sleep(80);
+
+  // Default: Fahrenheit (open-meteo 6.2 °C -> 43 °F), unit letter shown.
+  A.eq(await textOf('#weather-temp'), '43°F', 'default readout is Fahrenheit with the unit letter');
+  A.eq(await evalJs('window.__dash.state.tempUnit'), 'F', 'state.tempUnit defaults to F');
+  A.eq(await textOf('#weather-desc'), 'Rain', 'description unchanged next to the temperature');
+  A.eq(await textOf('#status-weather'), '43°F - Rain', 'status row follows the chosen unit');
+  const disp0 = await evalJs(`(function(){ return { cls: document.getElementById('weather-unit').className, aria: document.getElementById('weather-unit').getAttribute('aria-label') }; })()`);
+  A.eq(disp0.cls, 'w-temp-btn', 'temperature is a plain tappable button (not in a toggled state)');
+  A.includes(disp0.aria, 'Fahrenheit', 'aria-label names the current unit');
+  const hit = await evalJs(`(function(){ var r=document.getElementById('weather-unit').getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), x: Math.round(r.left), y: Math.round(r.top) }; })()`);
+  A.ok(hit.h >= 44, 'temperature tap target is at least 44 px tall at 480x800', hit);
+  A.ok(hit.w >= 88, 'temperature tap target is at least 88 px wide at 480x800', hit);
+  await shot(A, 'home_temp_f');
+
+  // Tap (mouse click at the centre, the path the panel's touches take) -> °C.
+  await clickSelector('#weather-unit'); await sleep(120);
+  A.eq(await textOf('#weather-temp'), '6°C', 'tap switches the readout to Celsius');
+  A.eq(await textOf('#status-weather'), '6°C - Rain', 'status row switches too');
+  A.eq(await evalJs("localStorage.getItem('carthing.tempUnit.v1')"), 'C', 'choice persisted in localStorage carthing.tempUnit.v1');
+  A.includes(await evalJs("document.getElementById('weather-unit').getAttribute('aria-label')"), 'Celsius', 'aria-label follows the unit');
+  A.eq(await evalJs('window.__dash.card'), 'home', 'tapping the temperature stays on home');
+  await shot(A, 'home_temp_c');
+
+  // Survives a reload.
+  await reloadPage(wxUrl);
+  await waitForText('#weather-temp', '6°C', 5000);
+  A.eq(await textOf('#weather-temp'), '6°C', 'Celsius survives a page reload');
+
+  // Real CDP touch tap flips it back to °F.
+  const tHit = await evalJs(`(function(){ var r=document.getElementById('weather-unit').getBoundingClientRect(); return { x: Math.round(r.left+r.width/2), y: Math.round(r.top+r.height/2) }; })()`);
+  await touchTap(tHit.x, tHit.y);
+  await sleep(200);
+  A.eq(await textOf('#weather-temp'), '43°F', 'touch tap flips back to Fahrenheit');
+  A.eq(await evalJs("localStorage.getItem('carthing.tempUnit.v1')"), 'F', 'flip back persisted');
+
+  // Clean default for the rest of the run.
+  await evalJs("(function(){ try { localStorage.removeItem('carthing.tempUnit.v1'); } catch (e) {} window.__dash.state.tempUnit = 'F'; return true; })()");
+  await tap('Digit1'); await sleep(60);
+});
+
+// --- 22: OS3 card with a gateway key (mock OS3 socket) ---------------------
+
+test('os3: card opens the OS3 socket with the gateway key, sends a prompt, shows the reply', async (A) => {
+  // Same mock serves the OS3 route lookup and the /ws socket.
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}&wapi=${encodeURIComponent(mock.base + '/wx')}` +
+    `&os3base=${encodeURIComponent(mock.base)}&os3key=${encodeURIComponent('os3g_gw_e4b1580dab737085_testsecret')}`;
+  await reloadPage(url);
+
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
+  await expectCard(A, 'os3');
+  await waitForText('#os3-status', 'Connected', 6000);
+  A.eq(mock.os3WsPath, '/ws', 'page opened the OS3 socket path /ws');
+  A.ok(mock.os3Frames.length >= 1 && mock.os3Frames[0].type === 'init', 'first socket frame is init', mock.os3Frames[0]);
+  A.eq(mock.os3Frames[0].accessToken, 'os3g_gw_e4b1580dab737085_testsecret', 'init carries the gateway key');
+  A.eq(mock.os3Frames[0].channel, 'gw:gw_e4b1580dab737085', 'init channel is gw:<gatewayId> from the key');
+  A.ok(mock.requests.some((r) => r.method === 'POST' && r.path === '/session-directory/route'), 'route lookup was attempted first');
+  A.eq(await isVisible('#os3-note'), false, 'no setup note once configured and connected');
+  A.eq(await evalJs(`!!document.querySelector('#card-os3 input, #card-os3 textarea, #os3-input, #os3-send, .os3-compose')`), false,
+    'OS3 card has no text box or Send button');
+  const geo = await evalJs(`(function(){ var i=document.getElementById('os3-mic').getBoundingClientRect(); var n=document.getElementById('nav').getBoundingClientRect(); return { ib: Math.round(i.bottom), nt: Math.round(n.top), it: Math.round(i.top) }; })()`);
+  A.ok(geo.ib <= geo.nt, 'OS3 voice row sits above the nav dots (no overlap)', geo);
+
+  // Quick-prompt chip sends chat.message and the reply is rendered.
+  await clickSelector('.os3-chip'); await sleep(150);
+  await waitFor('chat.message frame sent from the chip', () => mock.os3Frames.some((f) => f.type === 'chat.message' && f.text.indexOf("What's on my plate") === 0), 2500, 40);
+  const sent = mock.os3Frames.filter((f) => f.type === 'chat.message').slice(-1)[0];
+  A.match(sent.clientMessageId, /^[A-Za-z0-9_-]{1,128}$/, 'chat.message carries a valid clientMessageId');
+  await waitFor('agent reply rendered', async () => (await evalJs('document.querySelectorAll("#os3-log .os3-msg.agent").length')) >= 1, 3000, 50);
+  A.includes(await textOf('#os3-log .os3-msg.agent'), 'OS3 got:', 'agent reply text is shown');
+  A.includes(await textOf('#os3-log .os3-msg.user'), "What's on my plate", 'the sent prompt is shown');
+
+  // A second quick-prompt chip sends another chat.message (the only non-voice input path).
+  await clickSelector('.os3-chip:nth-child(2)'); await sleep(150);
+  await waitFor('second chip chat.message sent', () => mock.os3Frames.some((f) => f.type === 'chat.message' && f.text.indexOf('Anything I should know') === 0), 2500, 40);
+  await waitForText('#os3-log .os3-msg.agent:last-child', 'OS3 got: Anything I should know right now?', 3000);
+  await shot(A, 'os3_chat');
+});
+
+// --- 22c: OS3 session token transport (mock helper key endpoint) -----------
+
+function fakeJwt(exp) {
+  const b64 = (obj) => Buffer.from(JSON.stringify(obj), 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return 'eyJhbGciOiJSUzI1NiJ9.' + b64({ sub: 'test', exp: exp }) + '.sig';
+}
+
+test('os3 session: card reads the helper token, opens the session socket (no channel), sends and renders the reply', async (A) => {
+  mock.os3Frames = [];
+  const exp = Math.floor(Date.now() / 1000) + 86400;
+  const token = fakeJwt(exp);
+  mock.os3Session = { present: true, token: token, exp: exp, ws: mock.base.replace(/^http/, 'ws') + '/ws', routeOk: true };
+  const keyGate = mock.requests.length;
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
+    `&os3base=${encodeURIComponent(mock.base)}&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
+  await reloadPage(url);
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
+  await expectCard(A, 'os3');
+  await waitForText('#os3-status', 'Connected', 6000);
+  A.ok(mock.requests.slice(keyGate).some((r) => r.method === 'GET' && r.path === '/cgi-bin/os3key'), 'page read the helper key status');
+  A.ok(mock.requests.slice(keyGate).some((r) => r.method === 'GET' && r.path === '/cgi-bin/os3key' && r.search.indexOf('token=1') !== -1), 'page read the token from the loopback helper');
+  A.ok(!mock.requests.slice(keyGate).some((r) => r.method === 'POST' && r.path === '/session-directory/route'), 'page did not attempt the cross-origin route lookup');
+  A.ok(mock.os3Frames.length >= 1 && mock.os3Frames[0].type === 'init', 'first socket frame is init');
+  A.eq(mock.os3Frames[0].accessToken, token, 'session init carries the helper token');
+  A.eq(mock.os3Frames[0].channel, undefined, 'session init has no gateway channel');
+  A.eq(mock.os3Frames[0].sessionId, undefined, 'session init has no sessionId');
+  A.eq(await isVisible('#os3-note'), false, 'no setup note once connected');
+  A.eq(await evalJs('document.body.innerText.indexOf(' + JSON.stringify(token) + ') >= 0'), false, 'the token is never rendered in the page');
+
+  await clickSelector('.os3-chip'); await sleep(150);
+  await waitFor('session chat.message sent from the chip', () => mock.os3Frames.some((f) => f.type === 'chat.message' && f.text.indexOf("What's on my plate") === 0), 2500, 40);
+  const sent = mock.os3Frames.filter((f) => f.type === 'chat.message').slice(-1)[0];
+  A.eq(sent.clientMessageId, undefined, 'session chat.message uses the spike-proven shape (no clientMessageId)');
+  await waitFor('agent reply rendered on the session socket', async () => (await evalJs('document.querySelectorAll("#os3-log .os3-msg.agent").length')) >= 1, 3000, 50);
+  A.includes(await textOf('#os3-log .os3-msg.agent'), 'OS3 got:', 'session reply text is shown');
+
+  // Draft frames now render live in one bubble keyed by messageId and the
+  // final chat.message replaces that same bubble in place.
+  const before = await evalJs('document.querySelectorAll("#os3-log .os3-msg.agent").length');
+  if (mock.os3Push) mock.os3Push({ type: 'chat.message_draft', messageId: 'msg_draft_1', text: 'part' });
+  await waitForText('#os3-log .os3-msg.agent:last-child', 'part', 2000);
+  A.eq(await evalJs('document.querySelectorAll("#os3-log .os3-msg.agent").length'), before + 1, 'a draft appends one agent bubble');
+  A.ok(await evalJs('document.querySelector("#os3-log .os3-msg.agent:last-child").classList.contains("draft")'), 'the live bubble carries the draft class');
+  if (mock.os3Push) mock.os3Push({ type: 'chat.message_draft', messageId: 'msg_draft_1', text: 'part two' });
+  await waitForText('#os3-log .os3-msg.agent:last-child', 'part two', 2000);
+  A.eq(await evalJs('document.querySelectorAll("#os3-log .os3-msg.agent").length'), before + 1, 'a second draft updates the same bubble');
+  if (mock.os3Push) mock.os3Push({ type: 'chat.message', version: 1, timestamp: Date.now(), messageId: 'msg_draft_1', role: 'agent', text: 'final answer' });
+  await waitForText('#os3-log .os3-msg.agent:last-child', 'final answer', 2000);
+  A.eq(await evalJs('document.querySelectorAll("#os3-log .os3-msg.agent").length'), before + 1, 'the final reply replaces the draft bubble (no duplicate)');
+  A.eq(await evalJs('document.querySelector("#os3-log .os3-msg.agent:last-child").classList.contains("draft")'), false, 'the final bubble is no longer a draft');
+  await shot(A, 'os3_session');
+});
+
+test('os3 connect: Connect OS3 sheet shows the command, polls the helper, connects when the token arrives', async (A) => {
+  mock.os3Frames = [];
+  mock.os3Session = { present: false, token: '', exp: 0, ws: '', routeOk: true };
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
+    `&os3base=${encodeURIComponent(mock.base)}&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
+  await reloadPage(url);
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
+  await expectCard(A, 'os3');
+  await waitForText('#os3-status', 'Not connected', 3000);
+  await waitForText('#os3-conn-state', 'No token', 3000);
+  A.eq(await evalJs("!!document.querySelector('#card-os3 #os3-conn, #card-os3 #os3-conn-row')"), false, 'no direct Connect OS3 button on the OS3 card');
+  await longPressEscape();
+  A.eq(await isVisible('#settings-overlay'), true, 'long-press Back opens Settings');
+  await clickSelector('#settings-os3'); await sleep(150);
+  A.eq(await isVisible('#os3c-overlay'), true, 'Connect OS3 sheet opens');
+  const cmd = await textOf('#os3c-cmd');
+  A.eq(cmd, 'powershell -c "irm http://172.16.42.2:8980/os3.ps1|iex"', 'sheet shows the short PowerShell handover command');
+  A.includes(await textOf('#os3c-state'), 'Waiting for the token', 'sheet says it is waiting for the token');
+  const geo = await evalJs(`(function(){var c=document.getElementById('os3c-cmd').getBoundingClientRect();var b=document.getElementById('os3c-overlay').getBoundingClientRect();return {cx:Math.round(c.left),cr:Math.round(c.right),cy:Math.round(c.top),cb:Math.round(c.bottom),bw:Math.round(b.width),bh:Math.round(b.height)};})()`);
+  A.ok(geo.cx >= 0 && geo.cr <= 480 && geo.cy >= 0 && geo.cb <= 800, 'command box is fully inside 480x800', geo);
+  A.includes(await evalJs('document.getElementById("os3c-overlay").innerText'), 'http://172.16.42.2:8980/os3.ps1', 'sheet gives the script URL for reading it first');
+  await shot(A, 'os3_connect');
+
+  // the token arrives (as if the tethered PC ran the command)
+  const exp = Math.floor(Date.now() / 1000) + 7 * 86400;
+  const token = fakeJwt(exp);
+  mock.os3Session = { present: true, token: token, exp: exp, ws: mock.base.replace(/^http/, 'ws') + '/ws', routeOk: true };
+  await waitForText('#os3-status', 'Connected', 8000);
+  await waitFor('Connect OS3 sheet reports Connected', async () => (await textOf('#os3c-state')).indexOf('Connected') === 0, 4000, 60);
+  A.ok(mock.os3Frames.some((f) => f.type === 'init' && f.accessToken === token), 'page connected when the token arrived');
+  await clickSelector('#os3c-close'); await sleep(100);
+  A.eq(await isVisible('#os3c-overlay'), false, 'Close hides the Connect OS3 sheet');
+  mock.os3Session = { present: false, token: '', exp: 0, ws: '', routeOk: false };
+});
+
+test('os3 connect: token with no stored route triggers the helper route lookup', async (A) => {
+  mock.os3Frames = [];
+  const exp = Math.floor(Date.now() / 1000) + 86400;
+  const token = fakeJwt(exp);
+  mock.os3Session = { present: true, token: token, exp: exp, ws: '', routeOk: true };
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
+    `&os3base=${encodeURIComponent(mock.base)}&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
+  const gate = mock.requests.length;
+  await reloadPage(url);
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
+  await waitForText('#os3-status', 'Connected', 6000);
+  A.ok(mock.requests.slice(gate).some((r) => r.method === 'GET' && r.path === '/cgi-bin/os3key' && r.search.indexOf('route=1') !== -1), 'page asked the helper to look up the route');
+  A.eq(mock.os3Frames[0].accessToken, token, 'connected after the helper resolved the ws URL');
+  mock.os3Session = { present: false, token: '', exp: 0, ws: '', routeOk: false };
+});
+
+test('os3 session: a stale stored route (503 handshake) re-resolves the route and connects without flashing Disconnected', async (A) => {
+  mock.os3Frames = [];
+  mock.os3KeyFailures = [];
+  const refused0 = mock.os3WsRefused;
+  const open0 = mock.os3WsOpen;
+  const exp = Math.floor(Date.now() / 1000) + 86400;
+  const token = fakeJwt(exp);
+  // Stored route points at an old OS3 instance host: its upgrade answers 503.
+  mock.os3Session = { present: true, token: token, exp: exp, ws: mock.base.replace(/^http/, 'ws') + '/ws-stale', routeOk: true };
+  const gate = mock.requests.length;
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
+    `&os3base=${encodeURIComponent(mock.base)}&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
+  await reloadPage(url);
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(80);
+  await expectCard(A, 'os3');
+  await longPressEscape();
+  await clickSelector('#settings-os3'); await sleep(80);
+  await waitForText('#os3-status', 'Connected', 9000);
+  A.ok(mock.os3WsRefused - refused0 >= 1, 'the stale ws URL was tried and refused with 503', { refused: mock.os3WsRefused - refused0 });
+  A.ok(mock.requests.slice(gate).some((r) => r.method === 'GET' && r.path === '/cgi-bin/os3key' && r.search.indexOf('route=1') !== -1),
+    'page asked the helper to re-resolve the route after the failed handshake');
+  A.ok(mock.os3WsOpen - open0 >= 1, 'a fresh socket opened on the new route', { opened: mock.os3WsOpen - open0 });
+  A.eq(mock.os3Frames.filter((f) => f.type === 'init').slice(-1)[0].accessToken, token, 'init carried the stored token on the new route');
+  const log = await evalJs('window.__statusLog');
+  A.ok(log.indexOf('Disconnected') === -1, 'status never flashed Disconnected while reconnecting', log);
+  A.ok(log.indexOf('Reconnecting...') !== -1, 'status showed one steady Reconnecting... during the failed attempt', log);
+  A.eq(String(await textOf('#os3c-state')).indexOf('Connected'), 0, 'Connect OS3 sheet lands on Connected');
+  await clickSelector('#os3c-close'); await sleep(80);
+  mock.os3Session = { present: false, token: '', exp: 0, ws: '', routeOk: false };
+});
+
+test('os3 session: helper errors/empty/truncated replies do not drop Connected or tear down a live socket', async (A) => {
+  mock.os3Frames = [];
+  mock.os3KeyFailures = [];
+  const exp = Math.floor(Date.now() / 1000) + 86400;
+  const token = fakeJwt(exp);
+  mock.os3Session = { present: true, token: token, exp: exp, ws: mock.base.replace(/^http/, 'ws') + '/ws', routeOk: true };
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
+    `&os3base=${encodeURIComponent(mock.base)}&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
+  await reloadPage(url);
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(80);
+  await waitForText('#os3-status', 'Connected', 6000);
+  const opens = mock.os3WsOpen;
+  const closes = mock.os3WsClosed;
+  const tokenSet = async () => evalJs('!!window.__dash.state.os3.token');
+  // Intermittent helper trouble while the socket is up: busy (503), empty
+  // body, truncated JSON, then another 503.
+  mock.os3KeyFailures = ['error', 'empty', 'truncated', 'error'];
+  for (let i = 0; i < 4; i++) {
+    await evalJs('window.__dash.os3SessionRefresh(true)');
+    await sleep(60);
+    A.eq(await textOf('#os3-status'), 'Connected', 'status stays Connected after helper failure #' + (i + 1));
+    A.eq(await evalJs('window.__dash.state.os3.keyState'), 'present', 'helper still seen as present after transient failure #' + (i + 1));
+    A.eq(await tokenSet(), true, 'token kept in memory after transient failure #' + (i + 1));
+    A.eq(mock.os3WsOpen, opens, 'no reconnect opened after transient failure #' + (i + 1));
+    A.eq(mock.os3WsClosed, closes, 'live socket was not closed after transient failure #' + (i + 1));
+  }
+  A.eq(mock.os3KeyFailures.length, 0, 'the helper was actually hit for each injected failure');
+  A.eq(await isVisible('#os3-note'), false, 'no helper error note while connected');
+  // A follow-up healthy read still answers normally and changes nothing.
+  await evalJs('window.__dash.os3SessionRefresh(true)');
+  await sleep(80);
+  A.eq(await textOf('#os3-status'), 'Connected', 'stays Connected once the helper answers again');
+  A.eq(mock.os3WsOpen, opens, 'still the same single socket');
+  mock.os3Session = { present: false, token: '', exp: 0, ws: '', routeOk: false };
+});
+
+test('os3 session: a dropped socket shows Reconnecting..., ignores helper hiccups, and returns to Connected', async (A) => {
+  mock.os3Frames = [];
+  mock.os3KeyFailures = [];
+  const exp = Math.floor(Date.now() / 1000) + 86400;
+  const token = fakeJwt(exp);
+  mock.os3Session = { present: true, token: token, exp: exp, ws: mock.base.replace(/^http/, 'ws') + '/ws', routeOk: true };
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
+    `&os3base=${encodeURIComponent(mock.base)}&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
+  await reloadPage(url);
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(80);
+  await waitForText('#os3-status', 'Connected', 6000);
+  const opens = mock.os3WsOpen;
+  // server drops the session socket
+  mock.os3Socket.destroy();
+  await waitForText('#os3-status', 'Reconnecting...', 3000);
+  A.eq(await textOf('#os3-status'), 'Reconnecting...', 'a dropped socket shows Reconnecting..., not Disconnected');
+  // two helper hiccups during the reconnect wait: status and token stay put
+  mock.os3KeyFailures = ['empty', 'truncated'];
+  for (let i = 0; i < 2; i++) {
+    await evalJs('window.__dash.os3SessionRefresh(true)');
+    await sleep(60);
+    A.eq(await textOf('#os3-status'), 'Reconnecting...', 'still Reconnecting... after helper hiccup #' + (i + 1));
+    A.eq(await evalJs('window.__dash.state.os3.keyState'), 'present', 'token state kept across helper hiccup #' + (i + 1));
+  }
+  await waitForText('#os3-status', 'Connected', 8000);
+  A.ok(mock.os3WsOpen > opens, 'the page reconnected with the refreshed route');
+  const log = await evalJs('window.__statusLog');
+  A.ok(log.indexOf('Disconnected') === -1, 'the status log never showed Disconnected', log);
+  A.ok(log.indexOf('Reconnecting...') !== -1 && log[log.length - 1] === 'Connected', 'status went Reconnecting... -> Connected', log);
+  mock.os3Session = { present: false, token: '', exp: 0, ws: '', routeOk: false };
+});
+
+test('os3 session: an expired stored token shows Token expired, names Connect OS3 and opens no socket', async (A) => {
+  const before = mock.os3WsOpen;
+  const past = Math.floor(Date.now() / 1000) - 3600;
+  mock.os3Session = { present: true, token: fakeJwt(past), exp: past, ws: mock.base.replace(/^http/, 'ws') + '/ws', routeOk: true };
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
+    `&os3base=${encodeURIComponent(mock.base)}&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
+  await reloadPage(url);
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
+  await expectCard(A, 'os3');
+  await waitForText('#os3-status', 'Token expired', 4000);
+  A.includes(await textOf('#os3-note'), 'Connect OS3', 'expired note names the Connect OS3 step');
+  A.includes(await textOf('#os3-conn-state'), 'Token expired', 'Connect OS3 row shows expired');
+  A.eq(mock.os3WsOpen, before, 'no OS3 socket is opened with an expired token');
+  await longPressEscape();
+  await clickSelector('#settings-os3'); await sleep(120);
+  A.includes(await textOf('#os3c-state'), 'Token expired', 'sheet explains the token expired');
+  await shot(A, 'os3_expired');
+  await clickSelector('#os3c-close'); await sleep(80);
+  mock.os3Session = { present: false, token: '', exp: 0, ws: '', routeOk: false };
+});
+
+test('os3 session: a down helper is debounced (3 failed reads) before Helper not running, then recovers', async (A) => {
+  mock.os3Frames = [];
+  mock.os3KeyFailures = [];
+  mock.os3Session = { present: false, token: '', exp: 0, ws: '', routeOk: false };
+  mock.os3KeyDown = true;
+  const gate = mock.requests.length;
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
+    `&os3base=${encodeURIComponent(mock.base)}&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
+  await reloadPage(url);
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(80);
+  await expectCard(A, 'os3');
+  // A single failed helper read is ignored: the status does not flip to
+  // Not connected until the third consecutive failure.
+  await waitForText('#os3-conn-state', 'Helper not running', 8000);
+  const keyReqs = mock.requests.slice(gate).filter((r) => r.path === '/cgi-bin/os3key').length;
+  A.ok(keyReqs >= 3, 'helper was read three times before being reported down', { reads: keyReqs });
+  A.eq(await textOf('#os3-status'), 'Not connected', 'no token shows Not connected after the debounce');
+  A.includes(await textOf('#os3-note'), 'helper is not answering', 'the note names the helper after the debounce');
+  A.eq(await isVisible('#os3-note'), true, 'note is shown');
+  // helper comes back and the handover token is there -> connects
+  mock.os3KeyDown = false;
+  mock.os3KeyFailures = [];
+  const exp = Math.floor(Date.now() / 1000) + 86400;
+  const token = fakeJwt(exp);
+  mock.os3Session = { present: true, token: token, exp: exp, ws: mock.base.replace(/^http/, 'ws') + '/ws', routeOk: true };
+  await evalJs('window.__dash.os3SessionRefresh(true)');
+  await waitForText('#os3-status', 'Connected', 6000);
+  A.eq(await isVisible('#os3-note'), false, 'helper error note clears once connected');
+  mock.os3Session = { present: false, token: '', exp: 0, ws: '', routeOk: false };
+});
+
+// --- 22b: voice helper bridge (mock helper + mock OS3 socket) ----------------
+
+function mockVoiceSay(text, source) {
+  mock.voiceState = {
+    rev: (mock.voiceState.rev || 0) + 1,
+    state: 'idle', text: text, source: source || 'ptt'
+  };
+}
+
+test('voice: Talk button posts PTT, transcript goes to the OS3 socket, reply renders, wake + KeyM hold + cancel', async (A) => {
+  mock.voiceState = { rev: 0, state: 'idle', text: '', source: '' };
+  mock.voicePtt = [];
+  mock.voiceDown = false;
+  mock.os3Frames = [];
+  const key = 'os3g_gw_e4b1580dab737085_testsecret';
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
+    `&os3base=${encodeURIComponent(mock.base)}&os3key=${encodeURIComponent(key)}` +
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
+  await reloadPage(url);
+
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
+  await expectCard(A, 'os3');
+  await waitForText('#os3-status', 'Connected', 6000);
+  await waitForText('#os3-voice-hint', 'Say “Hey Mira” or tap Talk · hold M', 3000);
+  A.ok(await evalJs('!!document.getElementById("os3-mic")'), 'Talk button present');
+  A.eq(await evalJs('document.getElementById("os3-mic-label").textContent'), 'Talk', 'button label starts Talk');
+  A.eq(await evalJs('window.__dash.state.voice.available'), true, 'helper seen as available');
+
+  // tap Talk -> POST /cgi-bin/ptt?go=start, listening state shown
+  await clickSelector('#os3-mic'); await sleep(150);
+  A.ok(mock.voicePtt.indexOf('start') !== -1, 'Talk posts ptt?go=start', mock.voicePtt);
+  await waitForText('#os3-voice-hint', 'Listening… speak now', 2500);
+  A.eq(await evalJs('document.getElementById("os3-mic-label").textContent'), 'Cancel', 'button becomes Cancel while listening');
+  A.ok(await evalJs('document.getElementById("os3-mic").classList.contains("is-listening")'), 'mic button pulses while listening');
+
+  // helper finishes: transcript arrives via state.json -> chat.message on the OS3 socket
+  mockVoiceSay('what is on my plate', 'ptt');
+  await waitFor('voice transcript sent on OS3 socket', () => mock.os3Frames.some((f) => f.type === 'chat.message' && f.text === 'what is on my plate'), 3000, 40);
+  await waitForText('#os3-log .os3-msg.agent:last-child', 'OS3 got: what is on my plate', 3000);
+  A.ok(await evalJs('!!document.querySelector("#os3-log .os3-msg.user.voice")'), 'voice user message carries the voice class');
+  await waitForText('#os3-voice-hint', 'Say “Hey Mira” or tap Talk · hold M', 3000);
+
+  // wake word transcript while on another card: page switches to OS3 and sends
+  await tap('Digit1'); await sleep(120);
+  await expectCard(A, 'home');
+  mockVoiceSay('hey mira what time is it', 'wake');
+  await waitFor('wake transcript switched to the OS3 card', () => evalJs('window.__dash.card === "os3"'), 3000, 40);
+  await waitFor('wake transcript sent', () => mock.os3Frames.some((f) => f.type === 'chat.message' && f.text === 'hey mira what time is it'), 3000, 40);
+  await waitForText('#os3-log .os3-msg.agent:last-child', 'OS3 got: hey mira what time is it', 3000);
+
+  // KeyM hold >= 600 ms on the OS3 card starts listening; short tap still toggles veil
+  const before = mock.voicePtt.filter((x) => x === 'start').length;
+  await keyDown('KeyM'); await sleep(700); await keyUp('KeyM'); await sleep(200);
+  A.eq(mock.voicePtt.filter((x) => x === 'start').length, before + 1, 'holding KeyM >= 600 ms on the OS3 card starts a voice command');
+  await waitForText('#os3-voice-hint', 'Listening… speak now', 2500);
+
+  // tap Talk again while listening -> cancel
+  await clickSelector('#os3-mic'); await sleep(150);
+  A.ok(mock.voicePtt.indexOf('cancel') !== -1, 'tapping Cancel posts ptt?go=cancel');
+  await waitForText('#os3-voice-hint', 'Say “Hey Mira” or tap Talk · hold M', 2500);
+  A.eq(await evalJs('window.__dash.state.veil'), false, 'hold-to-talk does not toggle the veil');
+  await tap('KeyM'); await sleep(450);
+  A.eq(await evalJs('window.__dash.state.veil'), true, 'a short KeyM tap still toggles the veil');
+  await tap('KeyM'); await sleep(450);
+  A.eq(await evalJs('window.__dash.state.veil'), false, 'second short tap (outside the 350 ms double-tap) toggles the veil off');
+  A.eq(await evalJs('window.__dash.state.screensaver'), false, 'no screensaver was opened');
+  await shot(A, 'os3_voice');
+});
+
+test('voice: without an OS3 key the transcript is still shown (home dial stays home) and no socket opens', async (A) => {
+  mock.voiceState = { rev: 0, state: 'idle', text: '', source: '' };
+  mock.voicePtt = [];
+  mock.voiceDown = false;
+  const opensBefore = mock.os3WsOpen;
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
+  await reloadPage(url);
+  await expectCard(A, 'home');
+  await waitFor('helper available', () => evalJs('window.__dash.state.voice.available === true'), 4000, 40);
+
+  // Dial press on home with no key: still starts the helper, transcript is
+  // logged (heard) on the OS3 card, user stays on home, hint says not configured.
+  await tap('Enter'); await sleep(100);
+  await waitFor('home dial posts ptt start', () => mock.voicePtt.indexOf('start') !== -1, 2000, 30);
+  await waitFor('bunny listening', () => evalJs('document.getElementById("bunny").classList.contains("is-listening")'), 2500, 40);
+  mockVoiceSay('hello without a key', 'ptt');
+  await waitForText('#os3-log .os3-msg.user.voice', 'hello without a key', 3000);
+  await waitFor('home hint says OS3 not connected', async () => (await textOf('#home-hint')).indexOf('OS3 not connected') !== -1, 3000, 40);
+  A.eq(await evalJs('window.__dash.card'), 'home', 'no-key transcript does not leave the home card');
+  A.eq(mock.os3WsOpen, opensBefore, 'no OS3 socket is opened without a key');
+
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
+  await expectCard(A, 'os3');
+  await waitForText('#os3-status', 'Not connected', 2500);
+  A.includes(await textOf('#os3-log'), 'hello without a key', 'transcript is kept in the OS3 log for later viewing');
+  A.eq(await textOf('#os3-mic-label'), 'Talk', 'Talk button still works without a key');
+});
+
+test('voice: helper down disables the Talk button, home dial is a visible no-op, no requests', async (A) => {
+  mock.voiceState = { rev: 0, state: 'idle', text: '', source: '' };
+  mock.voicePtt = [];
+  mock.voiceDown = true;
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
+  await reloadPage(url);
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
+  await waitForText('#os3-voice-hint', 'Voice helper not running', 4000);
+  A.eq(await evalJs('document.getElementById("os3-mic").disabled'), true, 'Talk button is disabled when the helper is down');
+  await evalJs('window.__dash.voiceStart(); true'); await sleep(200);
+  A.eq(mock.voicePtt.length, 0, 'no PTT request is posted while the helper is down');
+
+  // Home card: dial press while the helper is down fails visibly and posts nothing.
+  await tap('Digit1'); await sleep(120);
+  await expectCard(A, 'home');
+  await tap('Enter'); await sleep(200);
+  await expectCard(A, 'home');
+  await waitForText('#home-hint', 'Voice helper not running', 2500);
+  A.eq(mock.voicePtt.length, 0, 'dial press on home posts no PTT request while the helper is down');
+  mock.voiceDown = false;
+});
+
+test('voice: dial click on home starts listening on home, mascot pulses behind the rabbit, second press cancels', async (A) => {
+  mock.voiceState = { rev: 0, state: 'idle', text: '', source: '' };
+  mock.voicePtt = [];
+  mock.voiceDown = false;
+  // Paused media so the idle mascot state is tested here.
+  mockSetActive(Object.assign({}, trackA(), { is_playing: false }), 45000);
+  const key = 'os3g_gw_e4b1580dab737085_testsecret';
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
+    `&os3base=${encodeURIComponent(mock.base)}&os3key=${encodeURIComponent(key)}` +
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
+  await reloadPage(url);
+  await expectCard(A, 'home');
+  await waitFor('helper available', () => evalJs('window.__dash.state.voice.available === true'), 4000, 40);
+
+  // Idle mascot: stronger hop/sway animation on .bunny-hop, ears wag, pulse
+  // layer sits BEFORE the rabbit in the SVG (painted beneath it) and is hidden.
+  const geo = await evalJs(`(function(){
+    var svg = document.getElementById('bunny-svg');
+    var layer = document.getElementById('bunny-pulses');
+    var circles = layer ? layer.querySelectorAll('circle') : [];
+    var hop = svg.querySelector('.bunny-hop');
+    var ear = svg.querySelector('.ear-l');
+    var body = svg.querySelector('.bunny-body');
+    var bb = body.getBoundingClientRect();
+    var cb = circles[0] ? circles[0].getBoundingClientRect() : null;
+    var overlaps = !!(bb && cb && cb.left < bb.right && cb.right > bb.left && cb.top < bb.bottom && cb.bottom > bb.top);
+    var kids = Array.prototype.slice.call(svg.children);
+    return {
+      layerExists: !!layer,
+      layerBeforeRabbit: !!layer && !!hop && kids.indexOf(layer) < kids.indexOf(hop),
+      layerParentIsSvg: !!layer && layer.parentNode === svg,
+      pulseCount: circles.length,
+      pulseStroke: circles[0] ? getComputedStyle(circles[0]).stroke : '',
+      overlaps: overlaps,
+      idleLayerOpacity: layer ? getComputedStyle(layer).opacity : '',
+      hopAnim: hop ? getComputedStyle(hop).animationName : '',
+      hopDurIdle: hop ? getComputedStyle(hop).animationDuration : '',
+      earAnim: ear ? getComputedStyle(ear).animationName : '',
+      earDurIdle: ear ? getComputedStyle(ear).animationDuration : '',
+      bunnyListening: document.getElementById('bunny').classList.contains('is-listening')
+    };
+  })()`);
+  A.ok(geo.layerExists, 'listening pulse layer present in #bunny-svg');
+  A.ok(geo.layerBeforeRabbit && geo.layerParentIsSvg, 'pulse layer comes before the rabbit in the SVG, so the rabbit paints over it');
+  A.eq(geo.pulseCount, 3, 'three pulse rings');
+  A.eq(geo.pulseStroke, 'rgb(255, 207, 138)', 'pulse rings use the accent colour');
+  A.ok(geo.overlaps, 'pulse rings sit around the mascot, not beside it');
+  A.eq(geo.idleLayerOpacity, '0', 'pulse layer hidden while idle');
+  A.eq(geo.hopAnim, 'mascotHop', 'mascot hop/sway animation applied');
+  A.eq(geo.hopDurIdle, '2.5s', 'idle hop period');
+  A.eq(geo.earAnim, 'earL', 'ear animation applied');
+  A.eq(geo.earDurIdle, '2.9s', 'idle ear period');
+  A.eq(geo.bunnyListening, false, 'not in listening state before the dial press');
+  const idleBuf = await shot(A, 'home_idle');
+  const svgBox = await evalJs('(function(){var r=document.getElementById("bunny-svg").getBoundingClientRect();return {x:r.left,y:r.top,w:r.width,h:r.height};})()');
+
+  // First dial press: PTT start, stay on home, listening animation + pulses.
+  await tap('Enter'); await sleep(120);
+  await waitFor('PTT start posted by the home dial press', () => mock.voicePtt.indexOf('start') !== -1, 2000, 30);
+  A.eq(mock.voicePtt.filter((x) => x === 'start').length, 1, 'one PTT start posted');
+  await waitFor('helper state listening + page listening', () => evalJs('window.__dash.state.voice.status === "listening" && document.getElementById("bunny").classList.contains("is-listening")'), 3000, 40);
+  await expectCard(A, 'home');
+  A.eq(await evalJs('window.__dash.state.voice.origin'), 'home', 'voice origin recorded as home');
+  A.eq(await textOf('#home-hint'), 'Listening… press dial to cancel', 'home hint shows the listening state');
+  A.ok(await evalJs('document.getElementById("home-hint").classList.contains("is-listening")'), 'home hint carries the listening class');
+  A.ok(await evalJs('document.getElementById("os3-mic").classList.contains("is-listening")'), 'OS3 card Talk button also reflects the listening state');
+  const live = await evalJs(`(function(){
+    var hop = document.querySelector('.bunny-hop');
+    var ear = document.querySelector('.ear-l');
+    var p1 = document.querySelector('#bunny-pulses .p1');
+    var layer = document.getElementById('bunny-pulses');
+    return {
+      hopDur: getComputedStyle(hop).animationDuration,
+      earDur: getComputedStyle(ear).animationDuration,
+      p1Anim: getComputedStyle(p1).animationName,
+      layerOpacity: getComputedStyle(layer).opacity
+    };
+  })()`);
+  A.eq(live.hopDur, '1.15s', 'mascot hops faster while listening');
+  A.eq(live.earDur, '1.1s', 'ears wag faster while listening');
+  A.eq(live.p1Anim, 'pulseRing', 'pulse waves animate while listening');
+  A.eq(live.layerOpacity, '1', 'pulse layer visible while listening');
+  await sleep(900); // let a ring reach mid-flight so the screenshot shows the waves
+  const listenBuf = await shot(A, 'home_listening');
+  const idleAccent = countAccentPixels(idleBuf, svgBox);
+  const listenAccent = countAccentPixels(listenBuf, svgBox);
+  A.ok(listenAccent - idleAccent >= 80, 'listening pulse rings render visibly around the rabbit at 480x800 (accent pixels)', { idle: idleAccent, listening: listenAccent });
+
+  // Second dial press while listening: PTT cancel, back to idle, still home.
+  await tap('Enter'); await sleep(120);
+  await waitFor('PTT cancel posted by the second home dial press', () => mock.voicePtt.indexOf('cancel') !== -1, 2000, 30);
+  await waitFor('bunny idle again', () => evalJs('window.__dash.state.voice.status === "idle" && !document.getElementById("bunny").classList.contains("is-listening")'), 2500, 40);
+  await expectCard(A, 'home');
+  A.eq(mock.voicePtt.filter((x) => x === 'start').length, 1, 'second press did not start another voice command');
+  await waitForText('#home-hint', 'Dial · swipe · 1–4 · Press dial to talk · Tap clock/temp for format', 3000);
+  A.eq(await evalJs('getComputedStyle(document.getElementById("bunny-pulses")).opacity'), '0', 'pulse layer hidden again after cancel');
+  A.eq(await evalJs('getComputedStyle(document.querySelector(".bunny-hop")).animationDuration'), '2.5s', 'idle hop period restored');
+  mockSetActive(trackA(), 45500);
+});
+
+test('voice: home-dial transcript goes to the OS3 socket, reply stored in the log, still on home; OS3 card shows it later', async (A) => {
+  mock.voiceState = { rev: 0, state: 'idle', text: '', source: '' };
+  mock.voicePtt = [];
+  mock.voiceDown = false;
+  mock.os3Frames = [];
+  const key = 'os3g_gw_e4b1580dab737085_testsecret';
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
+    `&os3base=${encodeURIComponent(mock.base)}&os3key=${encodeURIComponent(key)}` +
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
+  await reloadPage(url);
+  await expectCard(A, 'home');
+  await waitFor('helper available', () => evalJs('window.__dash.state.voice.available === true'), 4000, 40);
+
+  await tap('Enter'); await sleep(120);
+  await waitFor('PTT start posted', () => mock.voicePtt.indexOf('start') !== -1, 2000, 30);
+  mockVoiceSay('what is the weather at home', 'ptt');
+  await waitFor('voice transcript sent on the OS3 socket', () => mock.os3Frames.some((f) => f.type === 'chat.message' && f.text === 'what is the weather at home'), 5000, 40);
+  await waitForText('#os3-log .os3-msg.agent:last-child', 'OS3 got: what is the weather at home', 4000);
+
+  A.eq(await evalJs('window.__dash.card'), 'home', 'page stayed on the home card while the transcript was delivered');
+  A.ok(await evalJs('!!document.querySelector("#os3-log .os3-msg.user.voice")'), 'transcript stored in the OS3 log as a voice message');
+  A.includes(await textOf('#os3-log .os3-msg.user.voice'), 'what is the weather at home', 'stored user message is the transcript');
+  A.eq(mock.os3Frames.filter((f) => f.type === 'chat.message' && f.text === 'what is the weather at home').length, 1, 'transcript sent exactly once');
+  A.ok(await evalJs('!document.getElementById("bunny").classList.contains("is-listening")'), 'listening state ends when the transcript comes back');
+  A.eq(await evalJs('window.__dash.state.voice.status'), 'idle', 'voice state returned to idle');
+
+  // The exchange is available for viewing later when the user opens the OS3 card.
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(150);
+  await expectCard(A, 'os3');
+  A.includes(await textOf('#os3-log'), 'what is the weather at home', 'OS3 card shows the stored user transcript');
+  A.includes(await textOf('#os3-log'), 'OS3 got: what is the weather at home', 'OS3 card shows the stored reply');
+  await shot(A, 'home_voice_log');
+});
+
+test('os3 dialog: dial wheel scrolls the log and stays on os3; touch + mouse drag scroll; Escape leaves', async (A) => {
+  mock.os3Frames = [];
+  mock.voiceState = { rev: 0, state: 'idle', text: '', source: '' };
+  mock.voicePtt = [];
+  mock.voiceDown = false;
+  const key = 'os3g_gw_e4b1580dab737085_testsecret';
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
+    `&os3base=${encodeURIComponent(mock.base)}&os3key=${encodeURIComponent(key)}` +
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
+  await reloadPage(url);
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
+  await expectCard(A, 'os3');
+  await waitForText('#os3-status', 'Connected', 6000);
+
+  // Fill the dialog so the log really overflows its box.
+  for (let i = 0; i < 16; i++) {
+    if (mock.os3Push) mock.os3Push({
+      type: 'chat.message', version: 1, timestamp: Date.now(),
+      messageId: 'msg_hist_' + i, role: 'agent',
+      text: 'History line ' + i + ': ' + 'the quick brown fox jumps over the lazy dog '.repeat(3)
+    });
+  }
+  await waitFor('OS3 dialog overflows and is pinned to the newest message', () => evalJs(`(function(){
+    var L=document.getElementById('os3-log');
+    return document.querySelectorAll('#os3-log .os3-msg').length >= 16 && L.scrollHeight > L.clientHeight + 120 && L.scrollTop > 0;
+  })()`), 4000, 50);
+  const g0 = await evalJs(`(function(){
+    var L=document.getElementById('os3-log'); var r=L.getBoundingClientRect(); var cs=getComputedStyle(L);
+    return { scrollTop:L.scrollTop, scrollH:L.scrollHeight, clientH:L.clientHeight,
+      top:r.top, bottom:r.bottom, cx:Math.round(r.left+r.width/2), cy:Math.round(r.top+r.height/2),
+      overflowY:cs.overflowY, touchAction:cs.touchAction, count:document.querySelectorAll('#os3-log .os3-msg').length };
+  })()`);
+  A.ok(g0.scrollH > g0.clientH + 120, 'log content is taller than the dialog box', g0);
+  A.eq(g0.overflowY, 'auto', 'log is a vertical scroll container');
+  A.eq(g0.touchAction, 'pan-y', 'log accepts vertical touch panning');
+
+  // --- themed OS3 dialog scrollbar ----------------------------------------
+  // The rules themselves (raw stylesheet text, so this holds whatever the engine
+  // supports) plus the Chromium CSSOM rules and the computed scrollbar-width.
+  const cssText = await evalJs("fetch('/style.css').then(function(r){ return r.text(); })");
+  const scrollBlock = (cssText.match(/\.os3-log\s*\{[^}]*\}/) || [''])[0];
+  A.includes(scrollBlock, 'scrollbar-width: thin', '.os3-log sets scrollbar-width: thin (Firefox fallback)');
+  A.match(scrollBlock, /scrollbar-color:\s*rgba\(255,\s*207,\s*138,\s*0\.55\)\s+rgba\(255,\s*255,\s*255,\s*0\.09\)/, '.os3-log sets scrollbar-color (accent thumb, line-colour track)');
+  A.match(cssText, /\.os3-log::-webkit-scrollbar\s*\{[^}]*width:\s*6px/, '.os3-log::-webkit-scrollbar is 6 px wide');
+  A.match(cssText, /\.os3-log::-webkit-scrollbar-track\s*\{[^}]*background:\s*var\(--line\)/, 'scrollbar track uses the panel line colour var(--line)');
+  A.match(cssText, /\.os3-log::-webkit-scrollbar-thumb\s*\{[^}]*background:\s*rgba\(255,\s*207,\s*138,\s*0\.55\)[^}]*border-radius:\s*3px/, 'scrollbar thumb is rounded and accent-coloured');
+  A.ok(/\.os3-log::-webkit-scrollbar-thumb:hover\s*\{[^}]*background:\s*rgba\(255,\s*207,\s*138,\s*0\.8\)/.test(cssText), 'thumb hover state is a stronger accent');
+  A.ok(/\.os3-log::-webkit-scrollbar-thumb:active\s*\{[^}]*background:\s*var\(--accent\)/.test(cssText), 'thumb active state is the full accent');
+  const sbRules = await evalJs(`(function(){
+    var out = {};
+    for (var i = 0; i < document.styleSheets.length; i++) {
+      var rs; try { rs = document.styleSheets[i].cssRules; } catch (e) { continue; }
+      for (var j = 0; j < rs.length; j++) {
+        var s = rs[j].selectorText || '';
+        if (s.indexOf('.os3-log::-webkit-scrollbar') === 0) out[s] = rs[j].style && rs[j].style.cssText || '';
+      }
+    }
+    var L = document.getElementById('os3-log');
+    return { rules: out, scrollbarWidth: getComputedStyle(L).scrollbarWidth || '' };
+  })()`);
+  A.ok(Object.keys(sbRules.rules).length >= 5, 'Chromium CSSOM exposes the .os3-log::-webkit-scrollbar* rules', sbRules.rules);
+  A.includes(sbRules.rules['.os3-log::-webkit-scrollbar'] || '', 'width: 6px', 'CSSOM: scrollbar width 6px');
+  // Chromium 69 does not know scrollbar-width (it parses the rule but computes
+  // to empty); Firefox applies it. Either '' or 'thin' is fine here.
+  A.ok(sbRules.scrollbarWidth === '' || sbRules.scrollbarWidth === 'thin', 'scrollbar-width does not disturb Chromium 69 (empty here, thin in Firefox)', sbRules.scrollbarWidth);
+
+  // The scrollbar is really painted: park the log mid-way and look for the
+  // accent thumb in the 6 px column at the right edge of the dialog.
+  await evalJs('(function(){ var L=document.getElementById("os3-log"); L.scrollTop = Math.round((L.scrollHeight - L.clientHeight) / 2); return true; })()');
+  await sleep(120);
+  const sbBuf = await shot(A, 'os3_scrollbar');
+  const sbRect = await evalJs(`(function(){
+    var L=document.getElementById('os3-log'); var r=L.getBoundingClientRect();
+    return { x: Math.round(r.right - 6), y: Math.round(r.top) + 2, w: 6, h: Math.round(r.height) - 4, scrollTop: L.scrollTop, right: Math.round(r.right) };
+  })()`);
+  A.ok(sbRect.scrollTop > 0, 'dialog is scrolled mid-way for the scrollbar screenshot', sbRect);
+  const sbAccent = countAccentPixels(sbBuf, sbRect);
+  A.ok(sbAccent >= 40, 'headless screenshot shows the accent scrollbar thumb inside the dialog (accent pixels in the 6 px column)', { sbAccent, rect: sbRect });
+  await evalJs('(function(){ var L=document.getElementById("os3-log"); L.scrollTop = L.scrollHeight; return true; })()');
+  await sleep(80);
+
+  // Dial wheel: counter-clockwise (deltaX > 0) scrolls up, clockwise scrolls down.
+  await wheel(100); await sleep(120);
+  const g1 = await evalJs('document.getElementById("os3-log").scrollTop');
+  A.ok(g1 < g0.scrollTop, 'counter-clockwise dial wheel scrolls the dialog up', { before: g0.scrollTop, after: g1 });
+  A.eq(await evalJs('window.__dash.card'), 'os3', 'dial wheel on the OS3 dialog does not switch cards');
+  await wheel(-100); await sleep(120);
+  const g2 = await evalJs('document.getElementById("os3-log").scrollTop');
+  A.ok(g2 > g1, 'clockwise dial wheel scrolls the dialog down', { before: g1, after: g2 });
+  A.eq(await evalJs('window.__dash.card'), 'os3', 'dial wheel still stays on os3');
+
+  // Touch drag on the dialog scrolls it and never switches cards.
+  await evalJs('document.getElementById("os3-log").scrollTop = 0; true');
+  await sleep(60);
+  await touchSwipe(g0.cx, g0.cy, g0.cx, g0.cy - 150, 8);
+  await sleep(250);
+  const g3 = await evalJs('document.getElementById("os3-log").scrollTop');
+  A.ok(g3 > 0, 'touch drag on the dialog scrolls the log', { scrollTop: g3 });
+  A.eq(await evalJs('window.__dash.card'), 'os3', 'touch drag on the dialog does not switch cards');
+
+  // Mouse/pointer drag (the path the Car Thing panel delivers) scrolls too.
+  await evalJs('document.getElementById("os3-log").scrollTop = 0; true');
+  await sleep(60);
+  await mouseDrag(g0.cx, g0.cy, g0.cx, g0.cy - 150, 8);
+  await sleep(150);
+  const g4 = await evalJs('document.getElementById("os3-log").scrollTop');
+  A.ok(g4 > 0, 'mouse/pointer drag on the dialog scrolls the log', { scrollTop: g4 });
+  A.eq(await evalJs('window.__dash.card'), 'os3', 'mouse/pointer drag on the dialog does not switch cards');
+
+  // Horizontal swipe on the OS3 dialog changes cards. Swipe left = next card
+  // (os3 -> home, wrapping), swipe right = previous card (os3 -> status).
+  await evalJs('document.getElementById("os3-log").scrollTop = 0; true');
+  await sleep(60);
+  const hx = await evalJs(`(function(){ var L=document.getElementById('os3-log'); var r=L.getBoundingClientRect(); return { cx: Math.round(r.left+r.width/2), cy: Math.round(r.top+r.height/2) }; })()`);
+  await touchSwipe(hx.cx + 90, hx.cy, hx.cx - 110, hx.cy + 2, 8);
+  await sleep(620); // past the 500 ms swipe click guard before the next click
+  await expectCard(A, 'home');
+  A.eq(await evalJs('document.getElementById("os3-log").scrollTop'), 0, 'a horizontal swipe on the dialog does not scroll it');
+
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(320);
+  await expectCard(A, 'os3');
+  await touchSwipe(hx.cx - 90, hx.cy, hx.cx + 110, hx.cy - 2, 8);
+  await sleep(620);
+  await expectCard(A, 'status');
+
+  // The dialog is whole again: a vertical drag inside it still scrolls and the
+  // horizontal swipe test left the log where it was.
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(320);
+  await expectCard(A, 'os3');
+  await evalJs('document.getElementById("os3-log").scrollTop = 0; true');
+  await sleep(60);
+  await touchSwipe(hx.cx, hx.cy, hx.cx + 2, hx.cy - 140, 8);
+  await sleep(220);
+  A.ok((await evalJs('document.getElementById("os3-log").scrollTop')) > 0, 'vertical touch drag on the dialog still scrolls after the swipe change');
+  A.eq(await evalJs('window.__dash.card'), 'os3', 'vertical touch drag on the dialog stays on os3');
+
+  // The back button (Escape) still leaves the OS3 card.
+  await tap('Escape'); await sleep(300);
+  await expectCard(A, 'home');
+});
+
+test('transitions: card change slides/fades in (next from right, prev from left), veil pauses, mid-flight frame differs', async (A) => {
+  mockSetActive(trackA(), 45000);
+  await syncObserver();
+  await tap('Digit1'); await sleep(320);
+  await expectCard(A, 'home');
+  A.eq(await evalJs("!!document.querySelector('.card.is-enter-next, .card.is-enter-prev')"), false, 'no transition class once the card has settled');
+
+  // Record every class change on the five cards.
+  await evalJs(`(function(){
+    window.__animLog = [];
+    if (window.__animObs) window.__animObs.disconnect();
+    window.__animObs = new MutationObserver(function(ms){
+      ms.forEach(function(m){ window.__animLog.push({ card: m.target.id, cls: m.target.className }); });
+    });
+    ['home','playing','status','os3'].forEach(function(id){
+      window.__animObs.observe(document.getElementById('card-'+id), { attributes: true, attributeFilter: ['class'] });
+    });
+    return true;
+  })()`);
+
+  // Next card: enters from the right.
+  await keyDown('Digit2'); await keyUp('Digit2');
+  const m1 = await evalJs(`(function(){ var c=document.getElementById('card-playing'); var cs=getComputedStyle(c); return { cls: c.className, name: cs.animationName, dur: cs.animationDuration, state: cs.animationPlayState }; })()`);
+  A.eq((await cardInfo()).bodyCard, 'playing', 'Digit2 opened the playing card');
+  A.includes(m1.cls, 'is-enter-next', 'the next card gets is-enter-next');
+  A.eq(m1.name, 'cardEnterNext', 'the next card runs the cardEnterNext keyframes');
+  A.eq(m1.dur, '0.22s', 'transition is a short 220 ms animation (GPU-light transform/opacity)');
+  A.eq(m1.state, 'running', 'the card animation is running');
+  await waitFor('playing slide settles (class removed)', () => evalJs("!document.querySelector('.card.is-enter-next, .card.is-enter-prev')"), 2500, 30);
+
+  // Previous card: enters from the left.
+  await keyDown('Digit1'); await keyUp('Digit1');
+  const m2 = await evalJs(`(function(){ var c=document.getElementById('card-home'); var cs=getComputedStyle(c); return { cls: c.className, name: cs.animationName }; })()`);
+  A.eq((await cardInfo()).bodyCard, 'home', 'Digit1 went back to home');
+  A.includes(m2.cls, 'is-enter-prev', 'the previous card gets is-enter-prev');
+  A.eq(m2.name, 'cardEnterPrev', 'the previous card runs the cardEnterPrev keyframes');
+  await waitFor('home slide settles (class removed)', () => evalJs("!document.querySelector('.card.is-enter-next, .card.is-enter-prev')"), 2500, 30);
+
+  const log = await evalJs('window.__animLog');
+  A.ok(log.some((e) => e.card === 'card-playing' && /is-enter-next/.test(e.cls)), 'class recorder saw is-enter-next on #card-playing', log);
+  A.ok(log.some((e) => e.card === 'card-home' && /is-enter-prev/.test(e.cls)), 'class recorder saw is-enter-prev on #card-home', log);
+
+  // Dial wheel changes card too, so it gets the same transition.
+  await wheel(-100); await sleep(60);
+  A.eq((await cardInfo()).bodyCard, 'playing', 'dial wheel changed card');
+  A.includes(await evalJs("document.getElementById('card-playing').className"), 'is-enter-next', 'dial-driven card change also animates');
+  await waitFor('dial slide settles', () => evalJs("!document.querySelector('.card.is-enter-next, .card.is-enter-prev')"), 2500, 30);
+
+  // Veil / screensaver pauses the transition (same rule as the other animations).
+  const veilPause = await evalJs(`(function(){
+    var c=document.getElementById('card-playing');
+    c.classList.add('is-enter-next');
+    document.body.classList.add('is-veiled');
+    var paused = getComputedStyle(c).animationPlayState;
+    document.body.classList.remove('is-veiled');
+    c.classList.remove('is-enter-next');
+    return paused;
+  })()`);
+  A.eq(veilPause, 'paused', 'body.is-veiled pauses the card transition');
+  const pausedSkip = await evalJs(`(function(){
+    var c=document.getElementById('card-home');
+    window.__dash.setCard('home');
+    return { cls: c.className, veiled: document.body.classList.contains('is-veiled') };
+  })()`);
+  A.eq(pausedSkip.veiled, false, 'veil is off after the pause check');
+
+  // Mid-flight frame: hold the playing card at 90 ms into its 220 ms slide.
+  await tap('Digit2'); await sleep(340);
+  await expectCard(A, 'playing');
+  await evalJs(`(function(){
+    var c=document.getElementById('card-playing');
+    c.classList.remove('is-enter-next'); void c.offsetWidth;
+    c.classList.add('is-enter-next');
+    c.style.animationPlayState = 'paused';
+    c.style.animationDelay = '-90ms';
+    return true;
+  })()`);
+  await sleep(60);
+  const held = await evalJs(`(function(){ var cs=getComputedStyle(document.getElementById('card-playing')); return { name: cs.animationName, state: cs.animationPlayState }; })()`);
+  A.eq(held.name, 'cardEnterNext', 'paused frame is still the cardEnterNext animation');
+  A.eq(held.state, 'paused', 'mid-flight frame is paused for the capture');
+  const midBuf = await shot(A, 'transition_frame', 'screen', { settle: false });
+  await evalJs(`(function(){ var c=document.getElementById('card-playing'); c.style.animationPlayState=''; c.style.animationDelay=''; c.classList.remove('is-enter-next'); return true; })()`);
+  await sleep(100);
+  const settledBuf = await shot(A, 'transition_settled');
+  const d = diffPngFrac(midBuf, settledBuf);
+  A.ok(d > 0.02, 'the mid-transition frame visibly differs from the settled card', d);
+  await tap('Digit1'); await sleep(320);
+  await expectCard(A, 'home');
+});
+
+// --- 20x: playing card page 2 = playlists, vertical transition, settings, backlight ---
+
+test('playing pages: playlists from /library/playlists, tap plays via /player/play, dial scroll, honest unavailable state', async (A) => {
+  await ensureMock();
+  const items = [
+    { uri: 'spotify:playlist:pl-one', name: 'Night Drive', owner: 'Dolac84', image_url: '', track_count: 12 },
+    { uri: 'spotify:playlist:pl-two', name: 'Release Radar', owner: 'Spotify', image_url: '', track_count: null },
+    { uri: 'spotify:collection:tracks', name: 'Liked Songs', owner: '', image_url: '', track_count: 3947 }
+  ];
+  for (let i = 4; i <= 20; i++) items.push({ uri: 'spotify:playlist:pl-' + i, name: 'Mix ' + i, owner: 'Dolac84', image_url: '', track_count: i });
+  mock.playlists = { items: items, total: items.length, next_offset: null };
+  mock.playlistsDown = false;
+  await reloadPage(pageUrl);
+  mockSetActive(trackA(), 45000);
+  mock.lyrics[TRACK_A.id] = LYRICS_A;
+  await syncObserver();
+  await waitFor('playlists fetched once at startup', () => reqCount('GET', '/library/playlists') >= 1, 3000, 40);
+  A.eq(reqCount('GET', '/library/playlists'), 1, 'playlists fetched once on app start');
+
+  await tap('Digit2'); await sleep(100);
+  await expectCard(A, 'playing');
+  await evalJs('window.__dash.setNpPage(2)'); await sleep(300);
+  A.eq(await evalJs('window.__dash.state.npPage'), 2, 'playlists page is page 2');
+  await waitFor('playlist rows rendered', () => evalJs("document.querySelectorAll('#np-playlists-list .np-pl-row').length") === 20, 3000, 40);
+  const plTxt = await textOf('#np-playlists-list');
+  A.includes(plTxt, 'Night Drive', 'playlist 1 listed');
+  A.includes(plTxt, 'Release Radar', 'playlist 2 listed');
+  A.includes(plTxt, 'Liked Songs', 'playlist 3 listed');
+  A.includes(plTxt, 'Dolac84', 'owner shown');
+  A.includes(plTxt, '3947 tracks', 'track count shown when present');
+  A.eq(await evalJs(visibleExpr('#np-playlists-empty')), false, 'no unavailable state while playlists exist');
+  A.eq(await evalJs("document.querySelector('.np-dot.is-active').getAttribute('data-np-dot')"), '2', 'page dot shows page 2');
+  await shot(A, 'playing_playlists');
+
+  // Tap a playlist row -> POST /player/play {"uri": <playlist uri>}.
+  const playBefore = reqCount('POST', '/player/play');
+  await clickSelector('#np-playlists-list .np-pl-row[data-pl-uri="spotify:playlist:pl-one"]');
+  await waitFor('POST /player/play on playlist tap', () => reqCount('POST', '/player/play') === playBefore + 1, 2000, 30);
+  const playReq = reqList('POST', '/player/play').slice(-1)[0];
+  A.eq(playReq.body, JSON.stringify({ uri: 'spotify:playlist:pl-one' }), 'playlist tap POSTs {"uri": playlist uri}');
+  A.match(playReq.contentType, /application\/json/i, 'playlist play sends Content-Type application/json');
+  await waitForText('#np-playlists-msg', 'Playing Night Drive', 2000);
+
+  // Dial wheel scrolls the playlist list and stays on page 2 / playing.
+  const overflow = await evalJs(`(function(){var s=document.getElementById('np-playlists-scroll'); s.scrollTop=0; return s.scrollHeight - s.clientHeight;})()`);
+  A.ok(overflow > 80, 'playlist list overflows its box', overflow);
+  await sleep(60);
+  await wheel(-100); await sleep(120);
+  const s1 = await evalJs('document.getElementById("np-playlists-scroll").scrollTop');
+  A.ok(s1 > 0, 'clockwise dial wheel scrolls the playlist list down', s1);
+  await wheel(100); await sleep(120);
+  const s2 = await evalJs('document.getElementById("np-playlists-scroll").scrollTop');
+  A.ok(s2 < s1, 'counter-clockwise dial wheel scrolls the playlist list up', { down: s1, up: s2 });
+  A.eq(await evalJs('window.__dash.state.npPage'), 2, 'dial wheel on playlists does not change page');
+  A.eq(await evalJs('window.__dash.card'), 'playing', 'dial wheel on playlists stays on the playing card');
+
+  // On-demand refresh re-fetches; an empty list shows placeholder rows.
+  mock.playlists = { items: [], total: 0, next_offset: null };
+  const rBefore = reqCount('GET', '/library/playlists');
+  await clickSelector('#np-playlists-refresh');
+  await waitFor('refresh re-fetches playlists', () => reqCount('GET', '/library/playlists') === rBefore + 1, 2000, 30);
+  await waitFor('empty list shows placeholder rows', () => evalJs("document.querySelectorAll('#np-playlists-list .np-pl-row.is-placeholder').length") === 3, 2000, 40);
+  A.includes(await textOf('#np-playlists-list'), 'No playlists found', 'empty list says no playlists found');
+
+  // Unavailable: a daemon without a playlist route -> honest message, page kept.
+  mock.playlistsDown = true;
+  await reloadPage(pageUrl);
+  await waitFor('playlists fetch failed', () => evalJs('window.__dash.state.playlistsState === "error"'), 4000, 50);
+  await evalJs("window.__dash.setCard('playing')"); await sleep(100);
+  await evalJs('window.__dash.setNpPage(2)'); await sleep(300);
+  await waitForText('#np-playlists-empty-title', 'Playlists unavailable', 3000);
+  A.includes(await textOf('#np-playlists-empty'), 'player exposes no playlist list', 'unavailable state names the reason');
+  A.eq(await evalJs(visibleExpr('#np-playlists-empty')), true, 'unavailable state visible');
+  A.eq(await evalJs('window.__dash.state.npPage'), 2, 'playlists page remains in the swipe order');
+  await shot(A, 'playing_playlists_unavailable');
+  mock.playlistsDown = false;
+  mock.playlists = { items: items.slice(0, 3), total: 3, next_offset: null };
+  await reloadPage(pageUrl);
+});
+
+test('settings: long-press Back is the only route; short press keeps old action; swipe/dial/presets never reach it', async (A) => {
+  await ensureMock();
+  await tap('Digit1'); await sleep(120);
+  await expectCard(A, 'home');
+  A.eq(await evalJs("!!document.querySelector('.nav-dot[data-card=\"settings\"], #card-settings')"), false, 'settings is not a card and has no nav dot');
+  A.eq(await evalJs("!!document.getElementById('bt-open') || !!document.getElementById('hw-open') || !!document.getElementById('os3-conn')"), false, 'no direct tap entry to settings surfaces on the cards');
+
+  await tap('Escape'); await sleep(150);
+  A.eq(await isVisible('#settings-overlay'), false, 'short Escape does not open Settings');
+  A.eq((await cardInfo()).bodyCard, 'home', 'short Escape on home stays home');
+
+  for (const want of ['playing', 'status', 'os3', 'home']) {
+    await mouseDrag(380, 420, 120, 424, 8); await sleep(160);
+    A.eq((await cardInfo()).bodyCard, want, 'swipe reaches ' + want);
+    A.eq(await isVisible('#settings-overlay'), false, 'swiping never reaches Settings');
+  }
+  await sleep(560);
+  await wheel(-100); await sleep(160);
+  A.eq(await isVisible('#settings-overlay'), false, 'dial never reaches Settings');
+  for (const k of ['Digit2', 'Digit3', 'Digit4', 'Digit1']) {
+    await tap(k); await sleep(120);
+    A.eq(await isVisible('#settings-overlay'), false, 'preset ' + k + ' never opens Settings');
+  }
+
+  // Long press on a non-home card: the timer fires while the key is still held,
+  // so it works even if the device never sends Escape keyup, and the short-press
+  // action (going home) does not also fire.
+  await tap('Digit3'); await sleep(120);
+  await expectCard(A, 'status');
+  await keyDown('Escape');
+  await sleep(700);
+  A.eq(await isVisible('#settings-overlay'), true, 'held Escape opens Settings on the keydown timer');
+  A.eq((await cardInfo()).bodyCard, 'status', 'long press does not also run the short-press action');
+  await keyUp('Escape'); await sleep(120);
+  A.eq(await isVisible('#settings-overlay'), true, 'keyup after a fired hold keeps Settings open');
+  A.eq((await cardInfo()).bodyCard, 'status', 'keyup after a fired hold does not go home');
+  A.eq(await isVisible('#settings-bt'), true, 'Bluetooth row in Settings');
+  A.eq(await isVisible('#settings-hw'), true, 'Wake word row in Settings');
+  A.eq(await isVisible('#settings-os3'), true, 'Connect OS3 row in Settings');
+  await shot(A, 'settings');
+
+  await tap('Escape'); await sleep(120);
+  A.eq(await isVisible('#settings-overlay'), false, 'short Escape closes Settings');
+  A.eq((await cardInfo()).bodyCard, 'status', 'closing Settings stays on the card');
+
+  // Keyup never arriving: repeat keydowns are ignored and the hold still opens once.
+  await keyDown('Escape'); await sleep(40);
+  await keyDown('Escape', { autoRepeat: true }); await sleep(700);
+  A.eq(await isVisible('#settings-overlay'), true, 'hold opens Settings when keyup never arrives');
+  await keyUp('Escape'); await sleep(100);
+  A.eq(await isVisible('#settings-overlay'), true, 'late keyup does not undo the opened Settings');
+  await tap('Escape'); await sleep(120);
+  A.eq(await isVisible('#settings-overlay'), false, 'short Escape closes Settings again');
+  await tap('Escape'); await sleep(120);
+  await expectCard(A, 'home');
+});
+
+test('backlight: power-button veil asks the helper to blank the panel; wake restores it; screensaver stays lit', async (A) => {
+  mock.backlightCalls = [];
+  mock.voiceDown = false;
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
+  await reloadPage(url);
+  await tap('Digit1'); await sleep(120);
+  await expectCard(A, 'home');
+
+  await tap('KeyM'); await sleep(220);
+  A.eq(await isVisible('#veil'), true, 'KeyM tap shows the veil');
+  await waitFor('backlight off posted on veil', () => mock.backlightCalls.indexOf('off') !== -1, 2500, 30);
+  A.eq(mock.backlightCalls[mock.backlightCalls.length - 1], 'off', 'veil posts backlight state=off');
+
+  await tap('Digit1'); await sleep(220);
+  A.eq(await isVisible('#veil'), false, 'any key wakes from the veil');
+  await waitFor('backlight on posted on wake', () => mock.backlightCalls[mock.backlightCalls.length - 1] === 'on', 2500, 30);
+  A.eq(mock.backlightCalls[mock.backlightCalls.length - 1], 'on', 'wake posts backlight state=on');
+
+  // Double-tap KeyM opens the big-clock screensaver: it stays lit (ends with on).
+  await tap('KeyM', 40); await sleep(120);
+  await tap('KeyM', 40); await sleep(250);
+  A.eq(await isVisible('#screensaver'), true, 'double KeyM tap opens the screensaver');
+  A.eq(mock.backlightCalls[mock.backlightCalls.length - 1], 'on', 'screensaver ends with the backlight on (clock stays readable)');
+  const nWake = mock.backlightCalls.length;
+  await tap('Digit1'); await sleep(220);
+  A.eq(await isVisible('#screensaver'), false, 'a key wakes from the screensaver');
+  A.eq(mock.backlightCalls.length, nWake, 'waking from the already-lit screensaver posts nothing');
+  await expectCard(A, 'home');
+});
+
+test('playing pages: vertical page transition matches the card transition (direction, 220 ms, paused under veil, mid-flight frame)', async (A) => {
+  await ensureMock();
+  mockSetActive(trackA(), 45000);
+  await syncObserver();
+  await tap('Digit2'); await sleep(340);
+  await expectCard(A, 'playing');
+  await evalJs('window.__dash.setNpPage(0)'); await sleep(300);
+
+  // Next page (swipe up): is-page-next / npPageNext 220 ms.
+  await mouseDrag(240, 560, 240, 300, 8);
+  const n1 = await evalJs(`(function(){
+    var p=document.querySelector('.np-page[data-np-page="1"]'); var cs=getComputedStyle(p);
+    return { cls:p.className, name:cs.animationName, dur:cs.animationDuration };
+  })()`);
+  A.includes(n1.cls, 'is-page-next', 'page 1 gets is-page-next');
+  A.eq(n1.name, 'npPageNext', 'npPageNext keyframes');
+  A.eq(n1.dur, '0.22s', '220 ms, same as the card transition');
+  await waitFor('page transition class clears', () => evalJs("!document.querySelector('.np-page.is-page-next, .np-page.is-page-prev')"), 2500, 30);
+
+  // CSS keyframes match the card transition: opacity 0.55 -> 1, 28 px, same curve.
+  const css = await evalJs("fetch('/style.css').then(function(r){return r.text();})");
+  const nextBlock = (css.match(/@keyframes npPageNext\s*\{[\s\S]*?\n\}/) || [''])[0];
+  A.includes(nextBlock, 'opacity: 0.55', 'npPageNext starts at opacity 0.55 like cardEnterNext');
+  A.includes(nextBlock, 'translateY(28px)', 'npPageNext slides 28 px from below (same distance as a card)');
+  A.ok(/\.np-page\.is-page-next\s*\{\s*animation:\s*npPageNext 220ms cubic-bezier\(0\.2, 0\.7, 0\.25, 1\) both;/.test(css), 'npPageNext timing matches the card transition');
+  A.ok(/body\.is-veiled \.np-page\.is-page-next,[\s\S]*?animation-play-state:\s*paused/.test(css), 'body.is-veiled pauses the vertical page transition');
+
+  const paused = await evalJs(`(function(){
+    var p=document.querySelector('.np-page[data-np-page="1"]');
+    p.classList.add('is-page-next'); document.body.classList.add('is-veiled');
+    var st=getComputedStyle(p).animationPlayState;
+    document.body.classList.remove('is-veiled'); p.classList.remove('is-page-next');
+    return st;
+  })()`);
+  A.eq(paused, 'paused', 'body.is-veiled pauses the vertical page transition');
+
+  // Skipped while the veil is up (setNpPage does not add the class).
+  const skip = await evalJs(`(function(){
+    window.__dash.state.veil = true; window.__dash.setNpPage(2);
+    var p=document.querySelector('.np-page[data-np-page="2"]');
+    var out = { cls:p.className, page: window.__dash.state.npPage };
+    window.__dash.state.veil = false; window.__dash.setNpPage(1);
+    return out;
+  })()`);
+  A.eq(skip.page, 2, 'setNpPage moved to page 2 while veiled');
+  A.notIncludes(skip.cls, 'is-page-next', 'page transition skipped under the veil');
+  await sleep(320);
+
+  // Mid-flight frame compared with the settled page.
+  await evalJs(`(function(){
+    var p=document.querySelector('.np-page[data-np-page="2"]');
+    p.classList.remove('is-page-next','is-page-prev'); void p.offsetWidth;
+    p.classList.add('is-page-next'); p.style.animationPlayState='paused'; p.style.animationDelay='-90ms';
+    return true;
+  })()`);
+  await sleep(60);
+  const mid = await shot(A, 'page_transition_frame', 'screen', { settle: false });
+  await evalJs(`(function(){ var p=document.querySelector('.np-page[data-np-page="2"]'); p.style.animationPlayState=''; p.style.animationDelay=''; p.classList.remove('is-page-next'); return true; })()`);
+  await sleep(120);
+  const settled = await shot(A, 'page_transition_settled');
+  const d = diffPngFrac(mid, settled);
+  A.ok(d > 0.02, 'the mid-flight vertical page frame visibly differs from the settled page', d);
+  await evalJs('window.__dash.setNpPage(0)'); await sleep(80);
+  await tap('Digit1'); await sleep(90);
+  await expectCard(A, 'home');
+});
+
+test('heart: reads /player/saved, taps like/unlike, follows track change, home shows it only with a loaded track', async (A) => {
+  const uriA = 'spotify:track:' + TRACK_A.id;
+  const uriB = 'spotify:track:' + TRACK_B.id;
+  mock.saved = {};
+  mock.savedDown = false;
+  mockSetActive(trackA(), 45000);
+  await syncObserver();
+  await waitFor('GET /player/saved?uri=<track A>', () => mock.requests.some((r) => r.method === 'GET' && r.path === '/player/saved' && decodeURIComponent(r.search).indexOf(uriA) !== -1), 3000, 40);
+  await tap('Digit1'); await sleep(320);
+  await expectCard(A, 'home');
+
+  const h0 = await evalJs(`(function(){
+    var b=document.getElementById('home-heart'), p=document.getElementById('np-heart');
+    var r=b.getBoundingClientRect();
+    return { hidden: b.hidden, cls: b.className, npCls: p.className, w: Math.round(r.width), h: Math.round(r.height) };
+  })()`);
+  A.eq(h0.hidden, false, 'home heart is shown while a track is playing');
+  A.ok(h0.w >= 40 && h0.h >= 40, 'home heart has a touch-sized target', h0);
+  A.notIncludes(h0.cls, 'is-liked', 'unliked track: outline heart on home');
+  A.notIncludes(h0.npCls, 'is-liked', 'unliked track: outline heart on the playing card');
+  await shot(A, 'home_heart_unliked');
+
+  await tap('Digit2'); await sleep(320);
+  await expectCard(A, 'playing');
+  await shot(A, 'playing_heart_unliked');
+
+  // Tap the playing-card heart -> POST /player/saved {uri, saved:true}, then read back.
+  const p0 = reqCount('POST', '/player/saved');
+  await clickSelector('#np-heart');
+  await waitFor('POST /player/saved from the playing-card heart', () => reqCount('POST', '/player/saved') === p0 + 1, 1500, 25);
+  const post = reqList('POST', '/player/saved').slice(-1)[0];
+  A.eq(post.body, JSON.stringify({ uri: uriA, saved: true }), 'heart POSTs {"uri","saved":true}');
+  A.match(post.contentType, /application\/json/i, 'heart POST sends Content-Type application/json');
+  await waitFor('heart fills after the daemon confirms saved', () => evalJs("document.getElementById('np-heart').classList.contains('is-liked') && window.__dash.savedState().known && window.__dash.savedState().liked === true"), 2500, 40);
+  A.eq(mock.saved[uriA], true, 'mock daemon now reports the track saved');
+  await shot(A, 'playing_heart_liked');
+
+  // Home heart reflects the same liked state.
+  await tap('Digit1'); await sleep(320);
+  A.includes(await evalJs("document.getElementById('home-heart').className"), 'is-liked', 'home heart is filled for the liked track');
+  A.eq(await evalJs("document.getElementById('home-heart').getAttribute('aria-label')"), 'Liked. Tap to remove from Liked Songs', 'home heart aria-label says Liked');
+  await shot(A, 'home_heart_liked');
+
+  // Tap home heart -> unlikes (POST saved:false), read back.
+  const p1 = reqCount('POST', '/player/saved');
+  await clickSelector('#home-heart');
+  await waitFor('POST /player/saved from the home heart', () => reqCount('POST', '/player/saved') === p1 + 1, 1500, 25);
+  A.eq(reqList('POST', '/player/saved').slice(-1)[0].body, JSON.stringify({ uri: uriA, saved: false }), 'second tap POSTs saved:false');
+  await waitFor('heart empties after the daemon confirms unsaved', () => evalJs("!document.getElementById('home-heart').classList.contains('is-liked') && window.__dash.savedState().known && window.__dash.savedState().liked === false"), 2500, 40);
+  A.eq(mock.saved[uriA], false, 'mock daemon now reports the track unsaved');
+
+  // Paused: the home heart stays visible ("it should also show when paused").
+  mockSetActive(Object.assign({}, trackA(), { is_playing: false }), 45000);
+  await syncObserver();
+  await waitFor('paused state applied', () => evalJs("window.__dash.state.track && window.__dash.state.track.isPlaying === false"), 2500, 40);
+  A.eq(await evalJs("document.getElementById('home-heart').hidden"), false, 'home heart is shown while paused');
+  await shot(A, 'home_heart_paused');
+
+  // Track change to a liked track: the heart follows the new track's state.
+  mock.saved[uriB] = true;
+  mockSetActive(trackB(), 10000);
+  await syncObserver();
+  await waitFor('GET /player/saved?uri=<track B>', () => mock.requests.some((r) => r.method === 'GET' && r.path === '/player/saved' && decodeURIComponent(r.search).indexOf(uriB) !== -1), 3000, 40);
+  await waitFor('heart reflects track B liked', () => evalJs("document.getElementById('home-heart').classList.contains('is-liked')"), 2500, 40);
+  A.eq(await evalJs("document.getElementById('home-heart').hidden"), false, 'home heart stays visible after a track change');
+  A.includes(await evalJs("document.getElementById('np-heart').className"), 'is-liked', 'playing-card heart follows the track change');
+
+  // Stopped / nothing loaded: the home heart disappears.
+  mockSetInactive('no remote device is currently playing', []);
+  await syncObserver();
+  await waitFor('home heart hidden when nothing is loaded', () => evalJs("document.getElementById('home-heart').hidden === true"), 2500, 40);
+  A.eq(await evalJs("document.getElementById('home-heart').hidden"), true, 'home heart is hidden when stopped / nothing loaded');
+  await shot(A, 'home_heart_hidden');
+
+  // Restore track A for the tests that follow.
+  mockSetActive(trackA(), 45000);
+  await syncObserver();
+});
+
+test('voice: dial press on the OS3 card starts listening, second press cancels, silence-end returns to idle', async (A) => {
+  mock.voiceState = { rev: 0, state: 'idle', text: '', source: '' };
+  mock.voicePtt = [];
+  mock.voiceDown = false;
+  mock.os3Frames = [];
+  const key = 'os3g_gw_e4b1580dab737085_testsecret';
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
+    `&os3base=${encodeURIComponent(mock.base)}&os3key=${encodeURIComponent(key)}` +
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
+  await reloadPage(url);
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
+  await expectCard(A, 'os3');
+  await waitForText('#os3-status', 'Connected', 6000);
+  await waitFor('helper available', () => evalJs('window.__dash.state.voice.available === true'), 4000, 40);
+
+  // First dial press: same voice path as home, stays on the OS3 card.
+  await tap('Enter'); await sleep(120);
+  await waitFor('dial press on os3 posts ptt start', () => mock.voicePtt.filter((x) => x === 'start').length === 1, 2500, 30);
+  await waitFor('page is listening on the OS3 card', () => evalJs('window.__dash.state.voice.status === "listening"'), 2500, 40);
+  A.eq(await evalJs('window.__dash.card'), 'os3', 'dial press starts listening and stays on os3');
+  await waitForText('#os3-voice-hint', 'Listening… speak now', 2500);
+  A.ok(await evalJs('document.getElementById("os3-mic").classList.contains("is-listening")'), 'OS3 Talk button pulses while listening');
+  A.eq(await evalJs('document.getElementById("os3-mic-label").textContent'), 'Cancel', 'OS3 Talk button becomes Cancel');
+
+  // Second dial press: cancels, still on the OS3 card.
+  await tap('Enter'); await sleep(120);
+  await waitFor('second dial press posts ptt cancel', () => mock.voicePtt.indexOf('cancel') !== -1, 2500, 30);
+  await waitFor('voice state idle after cancel', () => evalJs('window.__dash.state.voice.status === "idle"'), 2500, 40);
+  A.eq(await evalJs('window.__dash.card'), 'os3', 'second dial press cancels and stays on os3');
+  await waitForText('#os3-voice-hint', 'Say “Hey Mira” or tap Talk · hold M', 2500);
+  A.eq(mock.voicePtt.filter((x) => x === 'start').length, 1, 'cancel did not start another listen');
+
+  // Third press: the helper ends the listen on its silence endpoint and
+  // publishes the transcript; the page returns to idle and sends the chat.
+  await tap('Enter'); await sleep(120);
+  await waitFor('third dial press starts listening again', () => mock.voicePtt.filter((x) => x === 'start').length === 2, 2500, 30);
+  await waitFor('page listening again', () => evalJs('window.__dash.state.voice.status === "listening"'), 2500, 40);
+  mockVoiceSay('what is on my plate', 'ptt');
+  await waitFor('silence-ended transcript sent to OS3', () => mock.os3Frames.some((f) => f.type === 'chat.message' && f.text === 'what is on my plate'), 4000, 30);
+  await waitFor('voice state idle after silence-end transcript', () => evalJs('window.__dash.state.voice.status === "idle"'), 3000, 40);
+  await waitForText('#os3-log .os3-msg.user.voice', 'what is on my plate', 3000);
+  A.eq(await evalJs('window.__dash.card'), 'os3', 'silence-end reply stays on the OS3 card');
+  A.eq(mock.os3Frames.filter((f) => f.type === 'chat.message' && f.text === 'what is on my plate').length, 1, 'transcript sent exactly once');
+});
+
+test('voice: "pause" transcript pauses Spotify AND still sends the OS3 chat message', async (A) => {
+  mock.voiceState = { rev: 0, state: 'idle', text: '', source: '' };
+  mock.voicePtt = [];
+  mock.voiceDown = false;
+  mock.os3Frames = [];
+  const key = 'os3g_gw_e4b1580dab737085_testsecret';
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
+    `&os3base=${encodeURIComponent(mock.base)}&os3key=${encodeURIComponent(key)}` +
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
+  await reloadPage(url);
+  await expectCard(A, 'home');
+  await waitFor('helper available', () => evalJs('window.__dash.state.voice.available === true'), 4000, 40);
+  const beforePause = reqCount('POST', '/player/pause');
+  const beforeToggle = reqCount('POST', '/player/playpause');
+
+  await tap('Enter'); await sleep(120);
+  await waitFor('PTT start posted', () => mock.voicePtt.indexOf('start') !== -1, 2000, 30);
+  mockVoiceSay('pause', 'ptt');
+
+  // local Spotify control (daemon /player/pause)
+  await waitFor('POST /player/pause from the voice transcript', () => reqCount('POST', '/player/pause') === beforePause + 1, 3000, 40);
+  const pauseReq = reqList('POST', '/player/pause').slice(-1)[0];
+  A.eq(pauseReq.body, '', '/player/pause sent with no body');
+  A.eq(reqCount('POST', '/player/playpause'), beforeToggle, 'pause does not use the play/pause toggle');
+
+  // ...and the same transcript still goes to OS3 as chat, reply stored while on home
+  await waitFor('chat.message pause sent on the OS3 socket', () => mock.os3Frames.some((f) => f.type === 'chat.message' && f.text === 'pause'), 5000, 40);
+  await waitForText('#os3-log .os3-msg.agent:last-child', 'OS3 got: pause', 4000);
+  A.eq(mock.os3Frames.filter((f) => f.type === 'chat.message' && f.text === 'pause').length, 1, 'chat.message sent exactly once');
+  A.eq(await evalJs('window.__dash.card'), 'home', 'still on the home card');
+  A.includes(await textOf('#os3-log'), 'Spotify: pause', 'local Spotify action is noted in the OS3 log');
+  A.ok(await evalJs('!!document.querySelector("#os3-log .os3-msg.user.voice")'), 'voice user message stored in the OS3 log');
+});
+
+test('voice: Spotify command from wake word acts on the player without switching cards; chat still opens OS3', async (A) => {
+  mock.voiceState = { rev: 0, state: 'idle', text: '', source: '' };
+  mock.voicePtt = [];
+  mock.voiceDown = false;
+  mock.os3Frames = [];
+  const key = 'os3g_gw_e4b1580dab737085_testsecret';
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
+    `&os3base=${encodeURIComponent(mock.base)}&os3key=${encodeURIComponent(key)}` +
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
+  await reloadPage(url);
+  await expectCard(A, 'home');
+  await waitFor('helper available', () => evalJs('window.__dash.state.voice.available === true'), 4000, 40);
+
+  // Wake word "pause" on the home card: player hit, transcript still sent to OS3, card stays home.
+  const beforePause = reqCount('POST', '/player/pause');
+  mockVoiceSay('pause', 'wake');
+  await waitFor('POST /player/pause from the wake word', () => reqCount('POST', '/player/pause') === beforePause + 1, 3000, 40);
+  await waitFor('chat.message pause sent on the OS3 socket', () => mock.os3Frames.some((f) => f.type === 'chat.message' && f.text === 'pause'), 5000, 40);
+  await sleep(250);
+  A.eq(await evalJs('window.__dash.card'), 'home', 'wake-word "pause" stays on the home card (no switch to OS3)');
+  A.includes(await textOf('#os3-log'), 'Spotify: pause', 'local Spotify action is still noted in the OS3 log');
+  A.ok(await evalJs('!!document.querySelector("#os3-log .os3-msg.user.voice")'), 'transcript is still stored in the OS3 log');
+  A.eq(mock.os3Frames.filter((f) => f.type === 'chat.message' && f.text === 'pause').length, 1, 'transcript still sent to OS3 exactly once');
+
+  // Wake word "next song" on the playing card: player hit, card stays playing.
+  await tap('Digit2'); await sleep(120);
+  await expectCard(A, 'playing');
+  const beforeNext = reqCount('POST', '/player/next');
+  mockVoiceSay('next song', 'wake');
+  await waitFor('POST /player/next from the wake word', () => reqCount('POST', '/player/next') === beforeNext + 1, 3000, 40);
+  await sleep(250);
+  A.eq(await evalJs('window.__dash.card'), 'playing', 'wake-word "next song" stays on the playing card');
+
+  // Non-Spotify transcript still switches to the OS3 card as before.
+  await tap('Digit1'); await sleep(120);
+  await expectCard(A, 'home');
+  mockVoiceSay('hey mira what is on my plate', 'wake');
+  await waitFor('chat transcript switched to the OS3 card', () => evalJs('window.__dash.card === "os3"'), 3000, 40);
+  await waitFor('chat transcript sent', () => mock.os3Frames.some((f) => f.type === 'chat.message' && f.text === 'hey mira what is on my plate'), 3000, 40);
+});
+
+test('voice: unclear transcript sends OS3 chat but does not touch the Spotify player', async (A) => {
+  mock.voiceState = { rev: 0, state: 'idle', text: '', source: '' };
+  mock.voicePtt = [];
+  mock.voiceDown = false;
+  mock.os3Frames = [];
+  const key = 'os3g_gw_e4b1580dab737085_testsecret';
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
+    `&os3base=${encodeURIComponent(mock.base)}&os3key=${encodeURIComponent(key)}` +
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
+  await reloadPage(url);
+  await expectCard(A, 'home');
+  await waitFor('helper available', () => evalJs('window.__dash.state.voice.available === true'), 4000, 40);
+  const endpoints = ['/player/pause', '/player/playpause', '/player/resume', '/player/next', '/player/prev',
+    '/player/volume', '/player/search', '/player/play', '/player/add_to_queue'];
+  const before = {};
+  for (const e of endpoints) before[e] = reqCount('POST', e);
+
+  await tap('Enter'); await sleep(120);
+  await waitFor('PTT start posted', () => mock.voicePtt.indexOf('start') !== -1, 2000, 30);
+  const ambiguous = 'hey can you pause the video on my PC';
+  mockVoiceSay(ambiguous, 'ptt');
+  await waitFor('ambiguous transcript still sent to OS3', () => mock.os3Frames.some((f) => f.type === 'chat.message' && f.text === ambiguous), 5000, 40);
+  await waitForText('#os3-log .os3-msg.agent:last-child', 'OS3 got: ' + ambiguous, 4000);
+  await sleep(400);
+  for (const e of endpoints) {
+    A.eq(reqCount('POST', e), before[e], 'ambiguous transcript does not POST ' + e);
+  }
+  A.eq(await evalJs('window.__dash.card'), 'home', 'still on the home card');
+  A.ok(!(await textOf('#os3-log')).includes('Spotify:'), 'no local Spotify action was logged');
+});
+
+test('voice: intent router maps clear commands to daemon routes; play/queue/volume/next act', async (A) => {
+  mock.voiceState = { rev: 0, state: 'idle', text: '', source: '' };
+  mock.voicePtt = [];
+  mock.voiceDown = false;
+  mock.os3Frames = [];
+  const key = 'os3g_gw_e4b1580dab737085_testsecret';
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
+    `&os3base=${encodeURIComponent(mock.base)}&os3key=${encodeURIComponent(key)}` +
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
+  await reloadPage(url);
+  await expectCard(A, 'home');
+  await waitFor('helper available', () => evalJs('window.__dash.state.voice.available === true'), 4000, 40);
+
+  const parsed = await evalJs(`(function(){
+    var p = window.__dash.voiceParseSpotify;
+    var cases = ['pause', 'pause please', 'hey mira pause', 'stop the music',
+      'hey can you pause the video on my PC', 'play the video on my pc', 'play the movie on netflix',
+      'back in black', 'next to you', 'what is on my plate', 'hello without a key',
+      'next', 'skip this song', 'previous', 'go back', 'volume up', 'turn it down please',
+      'louder', 'play midnight city', 'queue blinding lights'];
+    var out = {};
+    for (var i = 0; i < cases.length; i++) {
+      var r = p(cases[i]);
+      out[cases[i]] = r ? (r.action + (r.query ? ':' + r.query : '')) : null;
+    }
+    return out;
+  })()`);
+  A.eq(parsed['pause'], 'pause', 'pause -> pause');
+  A.eq(parsed['pause please'], 'pause', 'trailing please ignored');
+  A.eq(parsed['hey mira pause'], 'pause', 'wake word stripped');
+  A.eq(parsed['stop the music'], 'pause', 'stop the music -> pause');
+  A.eq(parsed['hey can you pause the video on my PC'], null, 'ambiguous sentence is not a command');
+  A.eq(parsed['play the video on my pc'], null, 'play <non-music target> is not a command');
+  A.eq(parsed['play the movie on netflix'], null, 'play + movie is not a command');
+  A.eq(parsed['back in black'], null, 'song title starting with "back" is not previous');
+  A.eq(parsed['next to you'], null, 'phrase starting with "next" is not next');
+  A.eq(parsed['what is on my plate'], null, 'question is not a command');
+  A.eq(parsed['hello without a key'], null, 'plain sentence is not a command');
+  A.eq(parsed['next'], 'next', 'next -> next');
+  A.eq(parsed['skip this song'], 'next', 'skip this song -> next');
+  A.eq(parsed['previous'], 'prev', 'previous -> prev');
+  A.eq(parsed['go back'], 'prev', 'go back -> prev');
+  A.eq(parsed['volume up'], 'volup', 'volume up -> volup');
+  A.eq(parsed['turn it down please'], 'voldown', 'turn it down please -> voldown');
+  A.eq(parsed['louder'], 'volup', 'louder -> volup');
+  A.eq(parsed['play midnight city'], 'play:midnight city', 'play <song> -> play query');
+  A.eq(parsed['queue blinding lights'], 'queue:blinding lights', 'queue <song> -> queue query');
+
+  await tap('Enter'); await sleep(120);
+  await waitFor('PTT start posted', () => mock.voicePtt.indexOf('start') !== -1, 2000, 30);
+
+  // "play midnight city" -> /player/search then /player/play with the hit's uri
+  mockVoiceSay('play midnight city', 'ptt');
+  await waitFor('/player/search called', () => reqCount('POST', '/player/search') >= 1, 3000, 40);
+  const sr = reqList('POST', '/player/search').slice(-1)[0];
+  A.eq(JSON.parse(sr.body).query, 'midnight city', '/player/search body carries the query');
+  await waitFor('/player/play called with the search hit', () => reqCount('POST', '/player/play') >= 1, 3000, 40);
+  A.eq(JSON.parse(reqList('POST', '/player/play').slice(-1)[0].body).uri, 'spotify:track:mock-midnight-city', '/player/play body carries the uri');
+  await waitFor('play chat sent to OS3', () => mock.os3Frames.some((f) => f.type === 'chat.message' && f.text === 'play midnight city'), 5000, 40);
+
+  // "next" -> /player/next with body {}
+  const n0 = reqCount('POST', '/player/next');
+  mockVoiceSay('next', 'ptt');
+  await waitFor('POST /player/next from "next"', () => reqCount('POST', '/player/next') === n0 + 1, 3000, 40);
+  A.eq(reqList('POST', '/player/next').slice(-1)[0].body, '{}', '/player/next body is {}');
+
+  // "turn it down" -> /player/volume relative -6553
+  const v0 = reqCount('POST', '/player/volume');
+  mockVoiceSay('turn it down', 'ptt');
+  await waitFor('POST /player/volume from "turn it down"', () => reqCount('POST', '/player/volume') === v0 + 1, 3000, 40);
+  const vb = JSON.parse(reqList('POST', '/player/volume').slice(-1)[0].body);
+  A.eq(vb.volume, -6553, 'volume down sends the daemon voice step (-6553)');
+  A.eq(vb.relative, true, 'volume down is relative');
+
+  // "resume" -> /player/resume (explicit resume, not the toggle)
+  const r0 = reqCount('POST', '/player/resume');
+  const rp0 = reqCount('POST', '/player/playpause');
+  mockVoiceSay('resume', 'ptt');
+  await waitFor('POST /player/resume from "resume"', () => reqCount('POST', '/player/resume') === r0 + 1, 3000, 40);
+  A.eq(reqCount('POST', '/player/playpause'), rp0, 'resume does not use the play/pause toggle');
+
+  // "queue blinding lights" -> /player/search then /player/add_to_queue with the hit's uri
+  const q0 = reqCount('POST', '/player/add_to_queue');
+  mockVoiceSay('queue blinding lights', 'ptt');
+  await waitFor('POST /player/add_to_queue from "queue ..."', () => reqCount('POST', '/player/add_to_queue') === q0 + 1, 3000, 40);
+  A.eq(JSON.parse(reqList('POST', '/player/add_to_queue').slice(-1)[0].body).uri, 'spotify:track:mock-blinding-lights', 'queue adds the search hit uri');
+});
+
+// --- 23: rabbit mascot on the home card -------------------------------------
+
+test('mascot: home card draws the rabbit.tech mascot (block head, blade ears, X eye + arc eye)', async (A) => {
+  await tap('Digit1'); await sleep(120);
+  await expectCard(A, 'home');
+  const m = await evalJs(`(function(){
+    var svg = document.getElementById('bunny-svg');
+    if (!svg) return null;
+    var head = svg.querySelectorAll('.m-head');
+    var ears = svg.querySelectorAll('.m-ear');
+    var faces = svg.querySelectorAll('.m-face');
+    var body = svg.querySelector('.bunny-body');
+    var hb = head[0] ? head[0].getBBox() : null;
+    var sb = svg.getBoundingClientRect();
+    var headFill = head[0] ? getComputedStyle(head[0]).fill : '';
+    var faceStroke = faces[0] ? getComputedStyle(faces[0]).stroke : '';
+    var z = svg.querySelector('.zzz');
+    return {
+      head: head.length, ears: ears.length, faces: faces.length,
+      headFill: headFill, faceStroke: faceStroke, zzzStroke: z ? getComputedStyle(z).stroke : '',
+      headBox: hb ? { x: Math.round(hb.x), y: Math.round(hb.y), w: Math.round(hb.width), h: Math.round(hb.height) } : null,
+      svgBox: { x: Math.round(sb.left), y: Math.round(sb.top), w: Math.round(sb.width), h: Math.round(sb.height) },
+      hasOldBunnyParts: svg.querySelectorAll('.eye, .scarf').length,
+      oldEyeGone: !svg.querySelector('.eye-l'),
+      faceWidths: Array.prototype.map.call(faces, function (f) { return parseFloat(f.getAttribute('stroke-width')); }),
+      transforms: body ? getComputedStyle(body).transform : ''
+    };
+  })()`);
+  A.ok(!!m, '#bunny-svg present');
+  A.eq(m.head, 1, 'one mascot head path');
+  A.eq(m.ears, 2, 'two blade ears');
+  A.eq(m.faces, 4, 'four face strokes (left slash, X eye x2, arc eye)');
+  A.eq(JSON.stringify(m.faceWidths), JSON.stringify([10.4, 12, 12, 18.4]), 'face strokes are the smaller geometry (slash 10.4, X 12-12, arc 18.4 in the 1080 quad)');
+  A.eq(m.hasOldBunnyParts, 0, 'old generic bunny parts (round eyes / scarf) are gone');
+  A.eq(m.headFill, 'rgb(255, 255, 255)', 'mascot head is white like the rabbit.tech mark');
+  A.ok(m.headBox && m.headBox.w > 140 && m.headBox.h > 140, 'mascot head is large on the card', m.headBox);
+  A.ok(m.svgBox && m.svgBox.w === 360 && m.svgBox.h === 300, 'mascot stays inside the 360x300 stage svg', m.svgBox);
+  A.ok(/matrix/.test(m.transforms || ''), 'mascot bob animation is applied (CSS transform)', m.transforms);
+  await shot(A, 'home_mascot');
+});
+
+// --- 24: console clean after the reloaded-parameter tests -------------------
+
+test('console after reload: no errors from weather, OS3 or BT code paths', async (A) => {
+  const pageErrors = await evalJs('window.__testErrors || []');
+  A.eq(pageErrors.length, 0, 'no window error / unhandledrejection events after the configured tests: ' + JSON.stringify(pageErrors.slice(0, 3)));
+  A.eq(consoleEvents.exceptions.length, 0, 'no uncaught exceptions during the whole run: ' + JSON.stringify(consoleEvents.exceptions.slice(0, 3)));
+  const errs = consoleEvents.consoleErrors.filter((e) => e.type === 'error');
+  A.eq(errs.length, 0, 'no console.error calls during the whole run: ' + JSON.stringify(errs.slice(0, 3)));
+});
+
+// ===========================================================================
+// MAIN
+// ===========================================================================
+
+function buildSummaryMarkdown(meta) {
+  const lines = [];
+  lines.push('# Car Thing portrait dashboard - page test summary');
+  lines.push('');
+  lines.push(`- Run: ${meta.startedAt} -> ${meta.finishedAt} (${meta.durationMs} ms)`);
+  lines.push(`- UI dir: \`${meta.uiDir}\``);
+  lines.push(`- Browser: ${meta.browser || 'Chromium 69'} (headless, ${VIEW_W}x${VIEW_H}, raw CDP)`);
+  lines.push(`- Page URL: ${meta.pageUrl}`);
+  lines.push(`- Result: **${meta.passed}/${meta.total} passed**, ${meta.failed} failed${meta.fatal.length ? `, ${meta.fatal.length} fatal error(s)` : ''}`);
+  lines.push('');
+  lines.push('| # | Test | Result | Checks | Time |');
+  lines.push('| --- | --- | --- | --- | --- |');
+  results.forEach((r, i) => {
+    const failedChecks = r.assertions.filter((a) => !a.ok).length;
+    lines.push(`| ${i + 1} | ${r.name.replace(/\|/g, '\\|')} | ${r.status === 'pass' ? 'PASS' : 'FAIL'} | ${r.assertions.length - failedChecks}/${r.assertions.length} | ${r.durationMs} ms |`);
+  });
+  if (meta.fatal.length) {
+    lines.push('');
+    lines.push('## Fatal errors');
+    for (const f of meta.fatal) lines.push('```\n' + f + '\n```');
+  }
+  const failedTests = results.filter((r) => r.status !== 'pass');
+  if (failedTests.length) {
+    lines.push('');
+    lines.push('## Failures');
+    for (const r of failedTests) {
+      lines.push(`### ${r.name}`);
+      if (r.error) lines.push(`- error: \`${r.error}\``);
+      for (const a of r.assertions.filter((x) => !x.ok)) {
+        lines.push(`- ${a.label}`);
+        lines.push(`  - expected: \`${JSON.stringify(a.expected)}\``);
+        lines.push(`  - actual: \`${JSON.stringify(a.actual)}\``);
+      }
+      lines.push('');
+    }
+  }
+  lines.push('');
+  lines.push('## Screenshots (480x800 PNG, CDP Page.captureScreenshot)');
+  lines.push('');
+  lines.push('| File | Size | Bytes | Mean luma | Max luma | Dark frac | Bright frac | Unique colours |');
+  lines.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
+  for (const s of shots) lines.push(`| ${s.path} | ${s.width}x${s.height} | ${s.bytes} | ${s.meanLuma} | ${s.maxLuma} | ${s.darkFrac} | ${s.brightFrac} | ${s.uniqueColors} |`);
+  lines.push('');
+  lines.push('## Console / network');
+  lines.push('');
+  lines.push(`- Uncaught exceptions: ${consoleEvents.exceptions.length}`);
+  lines.push(`- console.error/assert calls: ${consoleEvents.consoleErrors.length}`);
+  lines.push(`- Page window error/unhandledrejection events: ${collectedPageErrors ? collectedPageErrors.length : 'n/a'}`);
+  lines.push(`- Browser log entries: ${consoleEvents.logEntries.length} (levels: ${JSON.stringify(consoleEvents.logEntries.reduce((m, e) => { const k = e.source + ':' + e.level; m[k] = (m[k] || 0) + 1; return m; }, {}))})`);
+  lines.push(`- HTTP(s) requests observed: ${consoleEvents.requests.filter((r) => /^https?:/i.test(r.url)).length}; failed loads: ${consoleEvents.loadingFailed.length}`);
+  lines.push(`- Mock daemon requests: ${mock ? mock.requests.length : 0}`);
+  lines.push('');
+  lines.push('## Cleanup');
+  lines.push('');
+  lines.push('```json');
+  lines.push(JSON.stringify(meta.cleanup, null, 2));
+  lines.push('```');
+  lines.push('');
+  return lines.join('\n');
+}
+
+async function main() {
+  const startedAt = new Date();
+  fs.mkdirSync(SHOTS_DIR, { recursive: true });
+  fs.mkdirSync(RESULTS_DIR, { recursive: true });
+  for (const f of fs.readdirSync(SHOTS_DIR)) {
+    if (/\.png$/i.test(f)) fs.rmSync(path.join(SHOTS_DIR, f), { force: true });
+  }
+
+  const fatal = [];
+  let cleanupInfo = null;
+
+  try {
+    if (!fs.existsSync(CHROME)) throw new Error('Chromium 69 executable not found: ' + CHROME);
+    if (!fs.existsSync(path.join(UI_DIR, 'index.html'))) throw new Error('ui dir has no index.html: ' + UI_DIR);
+
+    staticSrv = await startStaticServer(UI_DIR);
+    mock = await startMock();
+    mockSetActive(trackA(), 45000);
+    mock.lyrics[TRACK_A.id] = LYRICS_A;
+    mock.utcOffsetMin = -480;
+    mock.btNet = { up: true };
+    mock.btKnown = [
+      { address: 'AA:BB:CC:DD:EE:01', name: 'Pixel 11 Pro', starred: true, connected: true, network: true },
+      { address: 'AA:BB:CC:DD:EE:02', name: 'Car Thing', starred: false, connected: false, network: false }
+    ];
+    mock.auth = { loading: false, required: false };
+
+    const devtoolsPort = await getFreePort();
+    chromeProfileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'carthing-chrome69-'));
+    chromeChild = await launchChrome({ chromePath: CHROME, port: devtoolsPort, profileDir: chromeProfileDir });
+    const target = await waitForDevToolsTarget(devtoolsPort);
+    cdp = await CDP.connect(target.webSocketDebuggerUrl);
+    wireCdpEvents(cdp);
+
+    await cdp.send('Page.enable');
+    await cdp.send('Runtime.enable');
+    await cdp.send('Log.enable');
+    await cdp.send('Network.enable');
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_ERROR_HOOK });
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: VIEW_W, height: VIEW_H, deviceScaleFactor: 1, mobile: false });
+    try {
+      const v = await cdp.send('Browser.getVersion');
+      browserProduct = v.product || '';
+    } catch (e) { browserProduct = ''; }
+
+    pageUrl = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}&offline=1`;
+
+    let loadResolve = null;
+    const loadDone = new Promise((res) => { loadResolve = res; });
+    cdp.on('Page.loadEventFired', () => { if (loadResolve) { const r = loadResolve; loadResolve = null; r(); } });
+    await cdp.send('Page.navigate', { url: pageUrl });
+    await Promise.race([loadDone, sleep(15000).then(() => { throw new Error('page load event timed out'); })]);
+    try { await cdp.send('Page.bringToFront'); } catch (e) {}
+    await waitFor('page app initialised (window.__dash, document complete)', () => evalJs('!!(window.__dash && window.__dash.state && document.readyState === "complete")'), 6000, 50);
+    runStartedAt = Date.now();
+
+    const selected = FILTER ? tests.filter((t) => t.name.indexOf(FILTER) !== -1) : tests;
+    if (!selected.length) throw new Error('no tests match --filter ' + FILTER);
+    for (const t of selected) {
+      if (cdp.closed) throw new Error('CDP connection lost before test: ' + t.name);
+      await runOneTest(t);
+    }
+  } catch (e) {
+    const text = e && e.stack ? e.stack : String(e);
+    fatal.push(text);
+    console.error('FATAL: ' + text);
+  } finally {
+    try { if (cdp) cdp.close(); } catch (e) {}
+    try { if (mock && !mock.closed) await mock.close(); } catch (e) {}
+    cleanupInfo = await cleanupChrome();
+    try { if (staticSrv) await staticSrv.close(); } catch (e) {}
+
+    const finishedAt = new Date();
+    const failed = results.filter((r) => r.status !== 'pass').length;
+    const passed = results.length - failed;
+
+    const playerPosts = mock ? mock.requests.filter((r) => r.method === 'POST') : [];
+    const output = {
+      tool: 'run_page_tests.mjs',
+      startedAt: startedAt.toISOString(),
+      finishedAt: finishedAt.toISOString(),
+      durationMs: finishedAt - startedAt,
+      uiDir: UI_DIR,
+      chrome: { path: CHROME, product: browserProduct || null },
+      pageUrl,
+      viewport: { width: VIEW_W, height: VIEW_H },
+      total: results.length,
+      passed,
+      failed,
+      fatal,
+      tests: results,
+      screenshots: shots,
+      console: {
+        uncaughtExceptions: consoleEvents.exceptions,
+        consoleErrors: consoleEvents.consoleErrors,
+        consoleWarnings: consoleEvents.consoleWarnings,
+        pageWindowErrors: collectedPageErrors,
+        logEntries: consoleEvents.logEntries,
+        loadingFailed: consoleEvents.loadingFailed,
+        httpRequestCount: consoleEvents.requests.filter((r) => /^https?:/i.test(r.url)).length
+      },
+      mock: {
+        requestCount: mock ? mock.requests.length : 0,
+        observerPolls: mock ? reqCount('GET', '/observer/status') : 0,
+        sampleObserverHeaders: mock ? (mock.requests.filter((r) => r.method === 'GET' && r.path === '/observer/status')[0] || {}).headers || null : null,
+        lyricsRequests: mock ? mock.requests.filter((r) => r.method === 'GET' && r.path.indexOf('/lyrics/') === 0).map((r) => r.path) : [],
+        playerPosts: playerPosts.map((r) => ({ path: r.path, body: r.body, contentType: r.contentType }))
+      },
+      cleanup: cleanupInfo
+    };
+    fs.writeFileSync(path.join(RESULTS_DIR, 'results.json'), JSON.stringify(output, null, 2) + '\n');
+    const md = buildSummaryMarkdown({
+      startedAt: output.startedAt, finishedAt: output.finishedAt, durationMs: output.durationMs,
+      uiDir: UI_DIR, browser: browserProduct, pageUrl, total: results.length, passed, failed, fatal, cleanup: cleanupInfo
+    });
+    fs.writeFileSync(path.join(RESULTS_DIR, 'summary.md'), md);
+
+    console.log('');
+    console.log(`RESULT: ${passed}/${results.length} passed, ${failed} failed, ${fatal.length} fatal`);
+    console.log(`screenshots: ${SHOTS_DIR} (${shots.length} files)`);
+    console.log(`results:     ${path.join(RESULTS_DIR, 'results.json')}`);
+    console.log(`summary:     ${path.join(RESULTS_DIR, 'summary.md')}`);
+    console.log('cleanup: ' + JSON.stringify(cleanupInfo));
+    process.exitCode = (failed === 0 && fatal.length === 0 && cleanupInfo.leftoverPids.length === 0) ? 0 : 1;
+    if (cleanupInfo.leftoverPids.length) console.error('WARNING: chrome.exe still running for our temp profile: ' + cleanupInfo.leftoverPids.join(', '));
+  }
+}
+
+main().catch(async (e) => {
+  console.error('Unhandled harness error:', e && e.stack ? e.stack : e);
+  await cleanupChrome();
+  process.exit(1);
+});

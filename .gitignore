@@ -1,0 +1,19 @@
+# Built images, changelogs, hashes and build reports
+/output/
+
+# Stock Mira firmware zip (large, download separately)
+/cache/
+
+# Lane scratch / work dirs
+/.work/
+
+# Headless test captures
+/tests/screenshots/
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# OS junk
+Thumbs.db
+Desktop.ini

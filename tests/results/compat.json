@@ -1,0 +1,14 @@
+{
+  "tool": "compat_check.mjs",
+  "generatedAt": "2026-12-21T08:47:17.624Z",
+  "uiDir": "C:\\Users\\nonmi\\OS3\\projects\\carthing-portrait\\ui",
+  "target": "Chromium 69 (2018)",
+  "filesScanned": [
+    "app.js",
+    "index.html",
+    "style.css"
+  ],
+  "violationCount": 0,
+  "violations": [],
+  "notes": []
+}

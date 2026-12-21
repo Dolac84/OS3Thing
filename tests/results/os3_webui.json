@@ -1,0 +1,56 @@
+{
+  "probedAt": "2026-12-20T22:53:56.554Z",
+  "url": "https://os3.rabbit.tech",
+  "chromium": "Chromium 69 headless (Car Thing engine is Chrome/69.0.3497.128)",
+  "viewport": {
+    "width": 480,
+    "height": 800
+  },
+  "finalUrl": "https://os3.rabbit.tech/sign-up?returnTo=%2F",
+  "title": "OS3",
+  "visibleTextChars": null,
+  "scripts": [
+    "https://os3.rabbit.tech/_nuxt/B7cTosC1.js",
+    "",
+    "",
+    ""
+  ],
+  "exceptions": [
+    {
+      "kind": "exception",
+      "text": "Uncaught",
+      "description": "SyntaxError: Unexpected token ?",
+      "url": "https://os3.rabbit.tech/_nuxt/B7cTosC1.js",
+      "line": 3,
+      "column": 15423
+    }
+  ],
+  "responses": [
+    {
+      "kind": "response",
+      "status": 200,
+      "url": "https://os3.rabbit.tech/sign-up?returnTo=%2F",
+      "mime": "text/html"
+    },
+    {
+      "kind": "response",
+      "status": 200,
+      "url": "https://os3.rabbit.tech/_nuxt/B7cTosC1.js",
+      "mime": "text/javascript"
+    },
+    {
+      "kind": "response",
+      "status": 200,
+      "url": "https://os3.rabbit.tech/_nuxt/entry.Bv40efbx.css",
+      "mime": "text/css"
+    },
+    {
+      "kind": "response",
+      "status": 200,
+      "url": "https://os3.rabbit.tech/cursors/cursor.png",
+      "mime": "image/png"
+    }
+  ],
+  "verdict": "cannot-load",
+  "note": "The OS3 web UI bundle fails to parse in Chromium 69 (SyntaxError: Unexpected token ?); the page stays blank, so it cannot be embedded on the Car Thing. The OS3 card uses the OS3 gateway API instead."
+}

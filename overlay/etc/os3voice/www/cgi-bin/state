@@ -1,0 +1,11 @@
+#!/bin/sh
+# /cgi-bin/state - voice helper state for the OS3 card (busybox httpd CGI).
+ROOT="${OS3VOICE_ROOT:-/var/local/os3voice}"
+printf 'Content-Type: application/json\r\n'
+printf 'Cache-Control: no-store\r\n'
+printf 'Access-Control-Allow-Origin: *\r\n\r\n'
+if [ -f "$ROOT/state.json" ]; then
+  cat "$ROOT/state.json"
+else
+  printf '{"rev":0,"state":"idle","text":"","source":""}\n'
+fi

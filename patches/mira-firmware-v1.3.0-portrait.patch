@@ -1,0 +1,53 @@
+diff --git a/Dockerfile b/Dockerfile
+index 14de437..ce564c9 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -21,6 +21,7 @@ COPY scripts/ /work/scripts/
+ COPY docker-entrypoint.sh build.sh /work/
+ COPY go-librespot-armv6 ui.zip go-librespot-config.yml lp.env iap2-sidecar-armv7 /work/
+ COPY voice-artifacts/ /work/voice-artifacts/
++COPY carthing-ui/ /work/carthing-ui/
+ 
+ WORKDIR /work
+ 
+diff --git a/resources/config/weston.ini b/resources/config/weston.ini
+index ea2fa15..21e7ffc 100644
+--- a/resources/config/weston.ini
++++ b/resources/config/weston.ini
+@@ -17,7 +17,7 @@ path=/usr/libexec/weston-keyboard
+ [output]
+ name=LVDS-1
+ mode=480x800@60
+-transform=90
++transform=normal
+ 
+ [libinput]
+ natural_scroll=true
+diff --git a/scripts/stages/20/25-carthing-ui.sh b/scripts/stages/20/25-carthing-ui.sh
+new file mode 100644
+index 0000000..c90b472
+--- /dev/null
++++ b/scripts/stages/20/25-carthing-ui.sh
+@@ -0,0 +1,22 @@
++#!/bin/sh
++
++# Car Thing portrait dashboard: replace Mira's bundled React UI with our own
++# 480x800 page after 20-mira-ui.sh has installed Mira's (so the mira-ui
++# service and static-web-server stay exactly as they are).
++#
++# Source of the page: $CARTHING_UI_DIR, or ./carthing-ui next to build.sh.
++# In the source build, copy projects/carthing-portrait/ui to that directory.
++# (A stock build with no carthing-ui directory fails loudly here instead of
++# silently shipping Mira's UI in a portrait image.)
++
++UI_DIR="${CARTHING_UI_DIR:-${SAVED_PWD}/carthing-ui}"
++if [ ! -f "$UI_DIR/index.html" ] || [ ! -f "$UI_DIR/app.js" ]; then
++  color_echo "  Stage 20 - carthing-ui: missing ${UI_DIR} (copy projects/carthing-portrait/ui there)" -Red
++  exit 1
++fi
++
++rm -rf "$ROOTFS_PATH"/etc/mira/ui
++mkdir -p "$ROOTFS_PATH"/etc/mira/ui
++cp -a "$UI_DIR"/. "$ROOTFS_PATH"/etc/mira/ui/
++
++color_echo "  carthing-ui installed ($(du -sh "$ROOTFS_PATH"/etc/mira/ui 2>/dev/null | cut -f1))" -Green

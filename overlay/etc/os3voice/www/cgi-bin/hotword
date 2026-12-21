@@ -1,0 +1,110 @@
+#!/bin/sh
+# /cgi-bin/hotword - hotword picker for the OS3 card (busybox httpd CGI).
+#
+#   GET  /cgi-bin/hotword           -> {"ok":true,"current":"<id>","models":[...]}
+#   POST /cgi-bin/hotword?set=<id>  -> writes $ROOT/wake.name ("<id>\n"), returns
+#                                      {"ok":true,"current":"<id>","reboot_required":true}
+#
+# The voice helper (voice.sh) reads $ROOT/wake.name on its next start, so a
+# selection takes effect after a reboot (or a service restart). Nothing here
+# restarts anything. The installed models come from
+# /etc/os3voice/wake/manifest.json; stock hey_mira.tflite is always offered.
+# No request body is read, so the page needs no CORS preflight.
+ROOT="${OS3VOICE_ROOT:-/var/local/os3voice}"
+WAKE_DIR="${OS3VOICE_WAKE_DIR:-/etc/os3voice/wake}"
+MANIFEST="$WAKE_DIR/manifest.json"
+
+json_esc() {
+  printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
+}
+
+headers() {
+  printf 'Content-Type: application/json\r\n'
+  printf 'Cache-Control: no-store\r\n'
+  printf 'Access-Control-Allow-Origin: *\r\n\r\n'
+}
+
+current="hey_mira"
+if [ -f "$ROOT/wake.name" ]; then
+  sel=$(tr -d ' \t\r\n' < "$ROOT/wake.name" | cut -c1-64)
+  case "$sel" in
+    hey_mira) current="hey_mira" ;;
+    *[!a-z0-9_-]*) : ;;
+    *) if [ -f "$WAKE_DIR/$sel.tflite" ]; then current="$sel"; fi ;;
+  esac
+elif [ -f "$ROOT/wake.tflite" ]; then
+  current="custom"
+fi
+
+# --- select: ?set=<id> ------------------------------------------------------
+case "?$QUERY_STRING?" in
+  *set=*)
+    set_id="${QUERY_STRING#*set=}"
+    set_id="${set_id%%&*}"
+    ok=0
+    case "$set_id" in
+      hey_mira) ok=1 ;;
+      ""|*[!a-z0-9_-]*) ok=0 ;;
+      *) [ -f "$WAKE_DIR/$set_id.tflite" ] && ok=1 ;;
+    esac
+    if [ "$ok" = "1" ]; then
+      mkdir -p "$ROOT" 2>/dev/null
+      if printf '%s\n' "$set_id" > "$ROOT/wake.name.tmp" 2>/dev/null \
+          && mv -f "$ROOT/wake.name.tmp" "$ROOT/wake.name" 2>/dev/null \
+          && [ "$(tr -d ' \t\r\n' < "$ROOT/wake.name" 2>/dev/null)" = "$set_id" ]; then
+        headers
+        printf '{"ok":true,"current":"%s","reboot_required":true}\n' "$set_id"
+      else
+        printf 'Status: 500 Internal Server Error\r\n'
+        headers
+        printf '{"ok":false,"error":"could not save the hotword selection"}\n'
+      fi
+    else
+      printf 'Status: 400 Bad Request\r\n'
+      headers
+      printf '{"ok":false,"error":"unknown hotword"}\n'
+    fi
+    exit 0
+    ;;
+esac
+
+# --- list -------------------------------------------------------------------
+headers
+printf '{"ok":true,"current":"%s","models":[' "$(json_esc "$current")"
+printf '{"id":"hey_mira","label":"Hey Mira","file":"hey_mira.tflite","stock":true,"current":%s}' \
+  "$([ "$current" = "hey_mira" ] && echo true || echo false)"
+if [ -f "$MANIFEST" ]; then
+  models=$(awk -v dir="$WAKE_DIR" '
+    { gsub(/\r/, ""); s = s $0 " " }
+    END {
+      gsub(/},[ ]*\{/, "}\n{", s)
+      n = split(s, part, "\n")
+      for (i = 1; i <= n; i++) {
+        if (part[i] !~ /"installed_file"/) continue
+        nm = ""; f = ""; p = ""
+        if (match(part[i], /"name"[ ]*:[ ]*"[^"]*"/)) {
+          nm = substr(part[i], RSTART, RLENGTH); sub(/^.*:[ ]*"/, "", nm); sub(/"$/, "", nm)
+        }
+        if (match(part[i], /"installed_file"[ ]*:[ ]*"[^"]*"/)) {
+          f = substr(part[i], RSTART, RLENGTH); sub(/^.*:[ ]*"/, "", f); sub(/"$/, "", f)
+        }
+        if (match(part[i], /"phrase"[ ]*:[ ]*"[^"]*"/)) {
+          p = substr(part[i], RSTART, RLENGTH); sub(/^.*:[ ]*"/, "", p); sub(/"$/, "", p)
+        }
+        if (nm != "" && f != "") print nm "|" f "|" p
+      }
+    }
+  ' "$MANIFEST" 2>/dev/null)
+  printf '%s\n' "$models" | while IFS='|' read -r id file phrase; do
+    [ -n "$id" ] || continue
+    [ -f "$WAKE_DIR/$file" ] || continue
+    cur=false
+    [ "$id" = "$current" ] && cur=true
+    printf ',{"id":"%s","label":"%s","file":"%s","current":%s}' \
+      "$id" "$(json_esc "$phrase")" "$file" "$cur"
+  done
+fi
+if [ "$current" = "custom" ]; then
+  printf ',{"id":"custom","label":"Custom drop-in","file":"wake.tflite","current":true}'
+fi
+printf ']}\n'

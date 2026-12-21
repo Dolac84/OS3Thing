@@ -1,0 +1,79 @@
+{
+  "source_repo": "https://github.com/fwartner/home-assistant-wakewords-collection",
+  "source_tree": "en/",
+  "format": "openWakeWord TFLite classifier (melspectrogram.tflite + embedding_model.tflite companions are Mira stock)",
+  "default": "stock hey_mira.tflite (not replaced)",
+  "selection": "OS3VOICE_WAKE_MODEL env, else /var/local/os3voice/wake.tflite, else stock hey_mira.tflite",
+  "models": [
+    {
+      "name": "computer",
+      "installed_file": "computer.tflite",
+      "phrase": "Computer / Hey Computer (v2)",
+      "source_repo_path": "en/computer/computer_v2.tflite",
+      "source_url": "https://raw.githubusercontent.com/fwartner/home-assistant-wakewords-collection/main/en/computer/computer_v2.tflite",
+      "bytes": 207512,
+      "sha256": "411db364955bf7b7a13a50d732a8b59c129e2fbe130a54f9eb3c20ca183bc4d0",
+      "tflite_magic": "TFL3"
+    },
+    {
+      "name": "jarvis",
+      "installed_file": "jarvis.tflite",
+      "phrase": "Jarvis / Hey Jarvis (v2)",
+      "source_repo_path": "en/jarvis/jarvis_v2.tflite",
+      "source_url": "https://raw.githubusercontent.com/fwartner/home-assistant-wakewords-collection/main/en/jarvis/jarvis_v2.tflite",
+      "bytes": 207512,
+      "sha256": "cb2102fc9a76d4e02a740760d5ba2060978d766869489000b3565c8c4f8493a5",
+      "tflite_magic": "TFL3"
+    },
+    {
+      "name": "ok_computer",
+      "installed_file": "ok_computer.tflite",
+      "phrase": "OK Computer",
+      "source_repo_path": "en/ok_computer/ok_computer.tflite",
+      "source_url": "https://raw.githubusercontent.com/fwartner/home-assistant-wakewords-collection/main/en/ok_computer/ok_computer.tflite",
+      "bytes": 206380,
+      "sha256": "b22dadba0f1c6ac2549a1336e8938f3e2366b3f43a3e95a622ca897aa5a3477a",
+      "tflite_magic": "TFL3"
+    },
+    {
+      "name": "ok_jarvis",
+      "installed_file": "ok_jarvis.tflite",
+      "phrase": "OK Jarvis",
+      "source_repo_path": "en/ok_jarvis/ok_jarvis.tflite",
+      "source_url": "https://raw.githubusercontent.com/fwartner/home-assistant-wakewords-collection/main/en/ok_jarvis/ok_jarvis.tflite",
+      "bytes": 206380,
+      "sha256": "e38bf1970b4954f3a63e3cec53d866dd068d37d132f20ffc74bc620901cd81c2",
+      "tflite_magic": "TFL3"
+    },
+    {
+      "name": "yo_homie",
+      "installed_file": "yo_homie.tflite",
+      "phrase": "Yo Homie",
+      "source_repo_path": "en/yo_homie/yo_homie.tflite",
+      "source_url": "https://raw.githubusercontent.com/fwartner/home-assistant-wakewords-collection/main/en/yo_homie/yo_homie.tflite",
+      "bytes": 207512,
+      "sha256": "aef45ee0ff55accfde78f88db432a1cf123386f5d3d2acbd58efe2ce4a99c772",
+      "tflite_magic": "TFL3"
+    },
+    {
+      "name": "yo_bitch",
+      "installed_file": "yo_bitch.tflite",
+      "phrase": "Yo Bitch",
+      "source_repo_path": "en/yo_bitch/yo_bitch.tflite",
+      "source_url": "https://raw.githubusercontent.com/fwartner/home-assistant-wakewords-collection/main/en/yo_bitch/yo_bitch.tflite",
+      "bytes": 206380,
+      "sha256": "8d46171d94e9d5afef533d82b7e5f579217a5d755f73f9931458778c080e126a",
+      "tflite_magic": "TFL3"
+    },
+    {
+      "name": "oi_fuckwhit",
+      "installed_file": "oi_fuckwhit.tflite",
+      "phrase": "Oi Fuckwhit (v2)",
+      "source_repo_path": "en/oi_fuckwhit/oi_fuckwhit_v2.tflite",
+      "source_url": "https://raw.githubusercontent.com/fwartner/home-assistant-wakewords-collection/main/en/oi_fuckwhit/oi_fuckwhit_v2.tflite",
+      "bytes": 206748,
+      "sha256": "14c556911cd5f7e7980b2b17c824f1aecdcaaad9b7822873db4c9017633bb8af",
+      "tflite_magic": "TFL3"
+    }
+  ]
+}

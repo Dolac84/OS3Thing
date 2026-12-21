@@ -1,0 +1,87 @@
+#!/bin/sh
+# /cgi-bin/backlight - panel backlight on/off for the power-button veil.
+#
+#   POST /cgi-bin/backlight?state=off  -> saves the current brightness, writes 0
+#   POST /cgi-bin/backlight?state=on   -> restores the saved brightness exactly
+#   GET  /cgi-bin/backlight            -> {"ok":true,"state":"on|off","device":..}
+#
+# The kiosk's Chromium cannot write sysfs, so the page calls this CGI served by
+# busybox httpd on 127.0.0.1:8979 (started by the root-run os3voice service).
+# The backlight device is found under /sys/class/backlight (first directory
+# with a readable+writable brightness file). One saved level is kept in
+# $ROOT/backlight.saved so a wake restores the exact pre-veil value; a repeated
+# "off" never overwrites it with 0. A missing or unwritable device answers
+# 503 and the veil still darkens the page as before. No request body is read,
+# so the page needs no CORS preflight.
+
+ROOT="${OS3VOICE_ROOT:-/var/local/os3voice}"
+SAVED="$ROOT/backlight.saved"
+BL_ROOT="${OS3VOICE_BACKLIGHT_DIR:-/sys/class/backlight}"
+
+headers() {
+  printf 'Content-Type: application/json\r\n'
+  printf 'Cache-Control: no-store\r\n'
+  printf 'Access-Control-Allow-Origin: *\r\n\r\n'
+}
+
+find_bl() {
+  for d in "$BL_ROOT"/*; do
+    [ -d "$d" ] || continue
+    [ -r "$d/brightness" ] || continue
+    [ -w "$d/brightness" ] || continue
+    printf '%s' "$d"
+    return 0
+  done
+  return 1
+}
+
+BL="$(find_bl 2>/dev/null)"
+
+is_num() {
+  case "$1" in ""|*[!0-9]*) return 1 ;; *) return 0 ;; esac
+}
+
+case "?$QUERY_STRING?" in
+  *state=off*|*state=on*)
+    state="${QUERY_STRING#*state=}"
+    state="${state%%&*}"
+    if [ -z "$BL" ]; then
+      printf 'Status: 503 Service Unavailable\r\n'
+      headers
+      printf '{"ok":false,"error":"no writable backlight"}\n'
+      exit 0
+    fi
+    mkdir -p "$ROOT" 2>/dev/null
+    if [ "$state" = "off" ]; then
+      now="$(tr -d ' \t\r\n' < "$BL/brightness" 2>/dev/null)"
+      if [ ! -f "$SAVED" ] && is_num "$now"; then
+        if printf '%s\n' "$now" > "$SAVED.tmp" 2>/dev/null && mv -f "$SAVED.tmp" "$SAVED" 2>/dev/null; then :; fi
+      fi
+      printf '0\n' > "$BL/brightness" 2>/dev/null
+    else
+      prev=""
+      [ -f "$SAVED" ] && prev="$(tr -d ' \t\r\n' < "$SAVED" 2>/dev/null)"
+      if is_num "$prev"; then
+        max="$(tr -d ' \t\r\n' < "$BL/max_brightness" 2>/dev/null)"
+        if is_num "$max" && [ "$prev" -gt "$max" ]; then prev="$max"; fi
+        printf '%s\n' "$prev" > "$BL/brightness" 2>/dev/null
+      fi
+      rm -f "$SAVED" 2>/dev/null
+    fi
+    printf 'Status: 204 No Content\r\n'
+    headers
+    exit 0
+    ;;
+esac
+
+now="$( [ -n "$BL" ] && tr -d ' \t\r\n' < "$BL/brightness" 2>/dev/null )"
+max="$( [ -n "$BL" ] && tr -d ' \t\r\n' < "$BL/max_brightness" 2>/dev/null )"
+headers
+if [ -z "$BL" ]; then
+  printf '{"ok":false,"error":"no writable backlight","state":"unknown"}\n'
+else
+  st="on"
+  [ "$now" = "0" ] && st="off"
+  printf '{"ok":true,"state":"%s","device":"%s","brightness":%s,"max":%s}\n' \
+    "$st" "$(printf '%s' "$BL" | sed 's/"/\\"/g')" "${now:-0}" "${max:-0}"
+fi
