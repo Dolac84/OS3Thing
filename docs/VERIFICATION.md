@@ -536,3 +536,269 @@ in 0.11 s.
 
 NOT verified on hardware: flashing portrait.15; the automatic route refresh
 and reconnect on the real Car Thing against the live OS3 instance.
+
+
+
+# Note on this file's history (2026-12-24)
+
+The entries for portrait.2 through portrait.15 above are the original
+accumulated text, restored verbatim from GitHub `Dolac84/OS3Thing` main commit
+`c528d052c9`. The portrait.16 through portrait.22 entries below were
+reconstructed on 2026-12-24 from the surviving per-build changelogs
+`output/CHANGELOG-1.3.0-portrait.<n>.md` and are marked as reconstructed; the
+portrait.23 entry is the current-state text written after the 2026-12-23
+truncation.
+
+# portrait.16 (clock AM/PM fix; playing-card pages, Settings sheet, panel backlight) verification, reconstructed
+
+(Reconstructed from `output/CHANGELOG-1.3.0-portrait.16.md`; the original entry was lost in the 2026-12-23 truncation.)
+
+Image: `OS3Thing-1.3.0-portrait.16.zip` (507,311,513 bytes)
+SHA-256: `d224195f1dbb3ee60967440d7735ea2de8108aba9688eb14427f9d4e1f7162a1`
+Rootfs (system_a = system_b): `7f0b4c075d4952cf6da739d2a2a13e6d4fe21818ef9f9014cd2c407d9e510ece`
+Rootfs used: 466.7 MiB of 516 MiB. Not flashed. Two consecutive builds produced
+identical bytes.
+
+## Verification
+
+- Two consecutive builds identical: zip SHA `d224195f...7162a1`, rootfs
+  `7f0b4c07...d9e510ece`.
+- `verify_image.py`: 38/38 PASS; e2fsck clean; 466.7 MiB of 516; both slots
+  equal; overlay 10 files @0755; UI tree 5 files; version `v1.3.0-portrait.16`.
+- Page harness (Chromium 69 headless, 480x800): 53/53 PASS. The new clock-layout
+  test (60 checks) uses 12:39 AM and asserts: `.clock-ampm` box inside the
+  `#clock-time` box, same line, right edge <= 480 px; clock line 145 px and
+  button 165 px identical to 24-hour mode; `.clock-sub`, `.sky-strip`,
+  `#bunny`, `#home-np-strip`, `#home-hint` top/bottom identical within 1 px
+  between 24-hour and 12-hour; screensaver 12-hour clock one 132 px line
+  centred 334..466 with the suffix inside and within 480 px.
+- Screenshots re-rendered at 12:39: `home_clock_24h.png`, `home_clock_12h.png`,
+  `screensaver_12h.png` (tests/screenshots, mirrored).
+- Chrome 69 compat scan: PASS. Voice helper: 56/56 PASS. Splash: 19/19 PASS.
+- Not verified on hardware: flashing portrait.16; the 12-hour clock, paged
+  playing card, Settings sheet and panel backlight on the real panel; real
+  `/cgi-bin/backlight` sysfs writes, real `/library/playlists` / `/player/play`
+  and the real Spotify/OS3 flows.
+
+# portrait.17 (vertical playing-card pages (album art + controls, lyrics, playlists); Settings behind Back hold; panel backlight) verification, reconstructed
+
+(Reconstructed from `output/CHANGELOG-1.3.0-portrait.17.md`; the original entry was lost in the 2026-12-23 truncation.)
+
+Image: `OS3Thing-1.3.0-portrait.17.zip` (507,311,077 bytes)
+SHA-256: `d7bd338d4cbc7e70889572ac9aba6ffe05bef9fd62d6f9e51aaed38ec1a68e17`
+Rootfs (system_a = system_b): `cb3a6069ef39957306c3078d8473e5d1e826ad96c4e3464c9a20dcc7aed9f8b4`
+Rootfs used: 466.7 MiB of 516 MiB (49.3 MiB free). Not flashed.
+Two consecutive builds produced identical bytes. `verify_image.py`: 38/38 PASS,
+e2fsck clean.
+Built after `1.3.0-portrait.16` (the 12-hour clock placement build), which had
+already been built from the same shared tree; .17 is the next version and
+carries this feature batch with its own documentation and verification.
+
+## Verification
+
+- Two consecutive builds identical: zip SHA `d7bd338d...a68e17`, rootfs
+  `cb3a6069...d9f8b4`.
+- `verify_image.py`: 38/38 PASS; e2fsck clean; 466.7 MiB of 516; both slots
+  equal; overlay 10 files @0755 (now 5 CGI scripts); UI tree 5 files; version
+  `v1.3.0-portrait.17`.
+- Page harness (Chromium 69 headless, 480x800): 53/53 PASS. New/updated tests:
+  playing-card vertical pages (0 -> 1 -> 2 and back, axis lock, page dots,
+  dial scroll on lyrics and playlists, horizontal swipe still changes card),
+  lyrics highlight + auto-advance + auto-scroll, playlists list/tap
+  `/player/play`/refresh/empty/placeholder/unavailable, vertical page
+  transition (class, keyframes, 220 ms, direction, paused under veil,
+  mid-flight screenshot), Settings long-press Back (short press unchanged,
+  timer without keyup, no swipe/dial/preset route), backlight veil off/wake
+  on/screensaver stays lit.
+- Chrome 69 compat scan: PASS. Voice helper: 56/56 PASS (7 new backlight CGI
+  checks). Splash 19/19.
+- Screenshots (`tests/screenshots/`): `playing.png` (page 0),
+  `playing_lyrics.png`, `playing_lyrics_empty.png`, `playing_playlists.png`,
+  `playing_playlists_unavailable.png`, `settings.png`,
+  `page_transition_frame.png`, `page_transition_settled.png`.
+- Not verified on hardware: flashing portrait.17; vertical swipes, page
+  transitions, lyrics/playlists pages, Settings long press and the panel
+  backlight on the real Car Thing. The live daemon was probed read-only over
+  the tether (`/library/playlists`, `/lyrics/...`, `/observer/status`,
+  `/status`); `/player/play` with a playlist URI and the real sysfs backlight
+  writes were not exercised on the device.
+
+# portrait.18 (performance / code-structure pass: 8 plain scripts, one coalesced poll loop) verification, reconstructed
+
+(Reconstructed from `output/CHANGELOG-1.3.0-portrait.18.md`; the original entry was lost in the 2026-12-23 truncation.)
+
+Image: `OS3Thing-1.3.0-portrait.18.zip` (507,247,903 bytes)
+SHA-256: `e5b09318b560c0d285fae0cfbac47aa99413447cbeeb4efcddec66b2644f23d8`
+Rootfs (system_a = system_b): `b4659c0044d7de7d99a192e7e29285247aa658e6aa8d94c80afc404fcf2ad34b`
+Rootfs used: 466.7 MiB of 516 MiB. Not flashed. Two consecutive builds produced
+identical bytes. `verify_image.py`: 38/38 PASS, e2fsck clean.
+Performance / code-structure pass on the dashboard page only (no Chromium,
+daemon, rootfs base or helper changes). Everything from .17 is unchanged in
+behaviour; the differences are in how `ui/` is organised and timed.
+
+## Verification
+
+- Two consecutive builds identical: zip SHA `e5b09318...644f23d8`, rootfs
+  `b4659c00...cf2ad34b`; `verify_image.py` 38/38 PASS (UI tree = 11 top-level
+  files + Power Grotesk font), e2fsck clean.
+- Page harness: 56/56 PASS (53 before + 3 new):
+  - `structure`: 8 plain scripts in order, no ES modules, retired CSS rules
+    and markup absent, no `is-replying` / `replyPending` / mascot `is-playing`
+    in scripts or CSS, `#bunny` takes only `is-listening` while listening and
+    no retired toggle while playing.
+  - `polls`: 9 s windows - idle 180..330 req/min with observer 30..52 and
+    helper 120..190; listening helper 420..560, total 450..760.
+  - `perf`: DOMContentLoaded < 600 ms, load < 900 ms, DOM nodes 350..480,
+    20-switch average < 25 ms.
+- Chrome 69 compat scan PASS (10 files scanned: 8 parts, index.html,
+  style.css). Voice helper 56/56. Splash 19/19.
+- Not verified on hardware: flashing .18; the real page on the Car Thing
+  (8 script requests over localhost, the single poll loop on the device's
+  Chromium). Nothing on the device was changed or flashed.
+
+# portrait.19 (playing-card page indicators, dial paging, touch scroll, status in Settings, heart fix) verification, reconstructed
+
+(Reconstructed from `output/CHANGELOG-1.3.0-portrait.19.md`; the original entry was lost in the 2026-12-23 truncation.)
+
+Image: `OS3Thing-1.3.0-portrait.19.zip` (507,255,613 bytes)
+SHA-256: `aa76d1100b96e5040beddb60d9bb882edb6c372ae9ab2702c807f3cd89a49c3b`
+Rootfs (system_a = system_b): `5550b683826c1527b02666865b01d5197a9ef03396662a4cf89e89a02e004f66`
+Rootfs used: 466.7 MiB of 516 MiB. Not flashed. Two consecutive builds produced
+identical bytes. `verify_image.py`: 38/38 PASS, e2fsck clean.
+UI-only pass on `ui/` (no Chromium, daemon, rootfs base or helper changes).
+
+## Verification
+
+- Two consecutive builds identical: zip SHA `aa76d110...89a49c3b`, rootfs
+  `5550b683...3dfb298a9`; `verify_image.py` 38/38 PASS, e2fsck clean.
+- Page harness (Chromium 69 headless 480x800): **58/58 PASS**.
+- Chrome 69 compat scan PASS; voice helper 56/56; splash 19/19.
+- Screenshots (headless): `playing_page_dots.png` (vertical dots on the
+  playing card), `settings_status.png` (status section in Settings),
+  `settings_status_offline.png`, `settings.png`, `playing_lyrics.png`,
+  `playing_playlists.png`, `playing.png`.
+- Not verified on hardware: flashing .19; the dial paging, touch scroll /
+  lyrics hold, new page-dot column, Settings status on the real panel; a real
+  Spotify Like write from the device (no real like/unlike was performed).
+
+# portrait.20 (rabbit-tech mascot redraw + accessory states; 12-hour AM/PM baseline; OS3 card text +25%) verification, reconstructed
+
+(Reconstructed from `output/CHANGELOG-1.3.0-portrait.20.md`; the original entry was lost in the 2026-12-23 truncation.)
+
+Image: `OS3Thing-1.3.0-portrait.20.zip` (507,202,831 bytes), SHA-256
+`a0701e62eee3c0252b348317a2f1384b2429bc78239d1c9ceed15b3945518fd0`.
+Rootfs (both slots) `e1587c0016e27dc1d8fa5aca542b319277b0b66345ccea5d50af4bc7e2372118`; 466.75 MiB of 516.
+UI-only pass (`ui/`); version strings (`meta.json`, `/etc/mira/version.txt`).
+Two consecutive builds identical. Not flashed.
+
+## Verification
+
+- `verify_image.py` 38/38; e2fsck clean; both slots equal; 466.75 MiB used.
+- Two consecutive builds identical: zip
+  `a0701e62eee3c0252b348317a2f1384b2429bc78239d1c9ceed15b3945518fd0`, rootfs
+  `e1587c0016e27dc1d8fa5aca542b319277b0b66345ccea5d50af4bc7e2372118`.
+- Page harness 61/61 (new: mascot artwork/doctype, weather mapping + states +
+  no flicker + failure default, music playing/paused/stopped, OS3 query window
+  + priority, listening alongside headphones, AM/PM baseline on home +
+  screensaver, OS3 card font sizes + no horizontal overflow incl. a 190-char
+  word), Chrome 69 compat scan PASS, voice helper 56/56, splash 19/19.
+- Screenshots (headless Chromium 69, 480x800, `tests/screenshots/`):
+  `mascot_default.png`, `mascot_sunny.png`, `mascot_rainy.png`,
+  `mascot_cold.png`, `mascot_snowy.png`, `mascot_windy.png`,
+  `mascot_music_playing.png`, `mascot_music_paused.png`, `mascot_os3_query.png`,
+  `mascot_priority_music_over_weather.png`, `home_mascot.png`,
+  `home_clock_12h.png`, `screensaver_12h.png`, `os3_chat.png`, plus the
+  re-rendered `home_idle.png`, `home_listening.png`, `os3_session.png`,
+  `os3_voice.png`, `os3_scrollbar.png`.
+
+No change to: daemon, rootfs base, helper, wake models, splash, boot, socket
+protocol, heart behaviour, page dots, dial paging.
+
+# portrait.21 (mascot traced from the reference GIF; OS3 card corner mascot; headband layering) verification, reconstructed
+
+(Reconstructed from `output/CHANGELOG-1.3.0-portrait.21.md`; the original entry was lost in the 2026-12-23 truncation.)
+
+Image: `OS3Thing-1.3.0-portrait.21.zip` (507,199,985 bytes), SHA-256
+`c31ad31b85547a6ec9f7b8ad63cb346c0692f3162a0ffb6bd1e47e6c701baa98`.
+Rootfs (both slots) `e7e68355d5df5067abba4a380ef841f1125f862af36447324148cd2ba435c082`;
+466.76 MiB of 516. UI-only pass (`ui/`); version strings (`meta.json`,
+`/etc/mira/version.txt`). Two consecutive builds identical. Not flashed.
+
+## Checks
+
+- `verify_image.py` 38/38; e2fsck clean; both slots equal; 466.76 MiB used.
+- Two consecutive builds identical (zip + rootfs hashes above).
+- Page harness (Chromium 69 headless 480x800) **63/63** - 2 new tests:
+  - mascot silhouette vs the traced reference rows (IoU 0.959 measured, gate
+    >= 0.93; notch open at 22% height; body aspect 0.76);
+  - OS3 card corner mascot: corner box clear of chips / Talk / hint / nav /
+    log at the default chip text and with an over-long chip label, drawn
+    rabbit inside its box, plain while home shows music, query visor on
+    `queryPending`, listening pulses visible + behind the rabbit + hidden
+    again when idle, long scrolled log clear, animations paused off-card,
+    identical path data to the home instance; plus the headphone layer-order
+    assertions in the music test.
+- Chrome 69 compat scan PASS; voice helper 56/56; splash 19/19.
+
+# portrait.22 (mascot design pass (rim-less, measured face, hats over ears); splash re-render; 4th chip; corner fit) verification, reconstructed
+
+(Reconstructed from `output/CHANGELOG-1.3.0-portrait.22.md`; the original entry was lost in the 2026-12-23 truncation.)
+
+Image: `OS3Thing-1.3.0-portrait.22.zip` (507,204,063 bytes), SHA-256
+`5fc5fb040aa0f22eac7e1a4c29beaeb3c3e55926b32b5ba3c6f228a3210a4d63`.
+Rootfs (both slots) `7d231f7e2f0644ac2d454e0b98f30cff3538e9eff9a1bec7c4ef1cb276bb36cd`;
+466.77 MiB of 516. UI + splash pass (`ui/`, `splash/`, `overlay/etc/weston/`),
+version strings (`meta.json`, `/etc/mira/version.txt`). Two consecutive builds
+identical. Not flashed.
+
+## Checks
+
+- `verify_image.py` 38/38; e2fsck clean; both slots equal; 466.77 MiB used.
+- Two consecutive builds identical (hashes above).
+- Page harness (Chromium 69 headless 480x800) **65/65** - new: face
+  proportions vs measured reference, hat layering (paint order + raster
+  no-ear-over-hat); plus rim-less, corner-fit, 4-chip and corner-visitor
+  assertions.
+- Voice helper 56/56; splash 19/19; Chrome 69 compat scan PASS; no leftover
+  processes or ports.
+
+## 1.3.0-portrait.23 verification (hat ear clip: ear bases hidden under the beanie and rain hat)
+
+- `build/build_image.py` x2 -> byte-identical: zip
+  `2d6ab5d3f3a13757fba11fad65bdc0687b18d535e2bea2c4860b3de105c53037`
+  (507,189,659 bytes), rootfs
+  `1752b6435f1015e440c0013432607f22f4a65e1359e23683faadfd422a8e0f92` (both
+  slots), 466.77 MiB of 516.
+- `build/verify_image.py` 38/38 PASS (version 1.3.0-portrait.23 in meta.json
+  and `/etc/mira/version.txt`, e2fsck clean, UI tree matches `ui/`, splash
+  background.png and logo.dump bootup_spotify match `splash/`).
+- Page harness (Chromium 69 headless 480x800) **65/65 PASS** (`mascot hats`
+  extended, count unchanged):
+  - `MASCOT_IOU 0.9591` - silhouette unchanged (gate >= 0.93).
+  - `MASCOT_HAT cold`: clipRef `url("#mascot-hat-clip-cold")` on `.ear-slot`;
+    overlap 40495 px; `earOverHat = 0`; visible ear above crown 19166 px
+    (left 11852 / right 7314); `belowHatLine = 0`; unclipped ear would leave
+    3591 px below the crown line (non-vacuous).
+  - `MASCOT_HAT rainy`: clipRef `url("#mascot-hat-clip-rainy")`; overlap
+    41426 px; `earOverHat = 0`; visible ear 20246 px (12410 / 7836);
+    `belowHatLine = 0`; `rawBelow = 1580`.
+  - `MASCOT_HAT snowy` / `sunny`: clipRef `none`; ears unclipped (63253 px each,
+    both sides); `belowHatLine = 0`; `rawBelow = 0`.
+  - `mascot music`: headphone layer order measured through the `.ear-slot`
+    wrappers (band behind head, head before ear slots, ear-clipped band after
+    ears and before face, left cup behind, right cup after face) - PASS.
+  - Rim-less (`keyParts = 0`, `whiteParts = 0`), face proportions, weather,
+    music, OS3 query, corner mascot, splash render and all other tests PASS.
+- `tests/compat_check.mjs` PASS; `tests/run_voice_helper_test.mjs` 56/56;
+  `splash/check_splash.py` 19/19 (splash uses the default mascot, no hat);
+  `tests/screenshots/boot_splash.png` re-rendered, 480x800.
+- `tests/make_mascot_sheet.py` -> `mascot_vs_reference.png` (1260x1010),
+  `mascot_face_closeup.png` (1180x690) and new `mascot_hats_closeup.png`
+  (1264x1346): cold/beanie, rainy/bucket hat, snowy/ski goggles,
+  sunny/sunglasses, windy/scarf rendered from `#mascot-tpl` at 600x720 beside
+  the matching reference sticker cell.
+- Mirror synced to `C:\Users\nonmi\OS3\carthing-mira-os3\` (zip hash match).
+- Not flashed; not verified on the real panel (hat/ear clipping in hardware
+  Chromium and the animations on the 512 MB device untested).
+
+Earlier builds: see `output/CHANGELOG-1.3.0-portrait.<n>.md` for each build's own checks.

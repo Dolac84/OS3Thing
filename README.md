@@ -23,24 +23,131 @@ Spotify, or mira-thing.
 
 | Item | Value |
 | --- | --- |
-| Image zip | `output/OS3Thing-1.3.0-portrait.15.zip` (507,323,191 bytes) |
-| SHA-256 | `3737c7b0a8d83b44c561d9ce25bd3937b5c2c1771b11220435201afb806e4711` |
-| Flash label (meta.json version) | `1.3.0-portrait.15` |
-| `/etc/mira/version.txt` | `v1.3.0-portrait.15` |
-| Rootfs (system_a = system_b) | 541,065,216 bytes = 516 MiB (the slot cap); **466.65 MiB used**, 49.35 MiB free |
-| Stock rootfs used | 487.09 MiB -> **-20.44 MiB** (Mira's UI and Noto fonts removed, our page + Power Grotesk + voice helper + 7 wake models added) |
-| Rootfs SHA-256 (both slots) | `c00fef60a91dc977278ee9c5760456e7653c8c72bb0def388cce4d3616eafe9e` |
-| Boot splash | 480x800 upright OS3Thing: orange "OS3" (#FF4D06, Power Grotesk) + green "Thing" (#1DB954, Figtree ExtraBold); U-Boot `logo.dump` `bootup_spotify` (RGB565 BMP) + `/etc/weston/background.png` (PNG), both from `splash/` |
+| Image zip | `output/OS3Thing-1.3.0-portrait.23.zip` (507,189,659 bytes) |
+| SHA-256 | `2d6ab5d3f3a13757fba11fad65bdc0687b18d535e2bea2c4860b3de105c53037` |
+| Flash label (meta.json version) | `1.3.0-portrait.23` |
+| `/etc/mira/version.txt` | `v1.3.0-portrait.23` |
+| Rootfs (system_a = system_b) | 541,065,216 bytes = 516 MiB (the slot cap); **466.77 MiB used**, 49.23 MiB free |
+| Stock rootfs used | 487.09 MiB -> **-20.3 MiB** (Mira's UI and Noto fonts removed, our page + Power Grotesk + voice helper + 7 wake models added) |
+| Rootfs SHA-256 (both slots) | `1752b6435f1015e440c0013432607f22f4a65e1359e23683faadfd422a8e0f92` |
+| Boot splash | 480x800 upright OS3Thing: rim-less traced mascot (cream fill + black ink line) + white "OS3" (#FFFFFF, Power Grotesk) + rabbit orange "Thing" (#FF4D06, Figtree ExtraBold); U-Boot `logo.dump` `bootup_spotify` (RGB565 BMP) + `/etc/weston/background.png` (PNG), both from `splash/` |
 | Page font | Power Grotesk Regular bundled in `ui/fonts/`; the page uses it throughout (Inter removed) |
 | Voice stack | Mira's own `oww_wake` + `sherpa_asr_server` + models reused unchanged; daemon voice off; page routes transcripts to Spotify + OS3; 7 wake models in `/etc/os3voice/wake/`; on-device **Wake word** picker writes `/var/local/os3voice/wake.name` and prompts a reboot; default still hey_mira |
-| Built / verified | 2026-12-21 (UTC), Luminox |
+| Built / verified | 2026-12-23 (UTC), Luminox |
 
 Re-running `build\build_image.py` produces the same bytes (two consecutive builds
-gave identical zip SHA `3737c7b0...e4711` and rootfs SHA).
+gave identical zip SHA `2d6ab5d3...053037` and rootfs SHA).
 
-Previous builds (`1.3.0-portrait.1` flashed; `.2`-`.14`) and their sidecars are
-kept in `output/`; `1.3.0-portrait.15` supersedes them. From portrait.9 onward
+Previous builds (`1.3.0-portrait.1` flashed; `.2`-`.22`) and their sidecars are
+kept in `output/`; `1.3.0-portrait.23` supersedes them. From portrait.9 onward
 the image is named `OS3Thing-<version>.zip`; older zips keep their names.
+Every build's full changelog is kept per version in
+`output/CHANGELOG-1.3.0-portrait.<n>.md`.
+
+## What changed in 1.3.0-portrait.23: hat ear clip (ear bases hidden under the beanie and rain hat)
+
+UI-only pass on `ui/` (no Chromium, daemon, rootfs base, helper or splash
+change). Full detail in `output/CHANGELOG-1.3.0-portrait.23.md` and
+`ui/README.md`.
+
+- **Ear bases no longer show under hats** (Dolac, photo of the portrait.22
+  beanie on the device: "you shouldnt be able to see the base of the ears for
+  accessories like hats"). The portrait.22 hats were painted over the ears,
+  but the full ears were still drawn underneath, so the ear base/outline showed
+  beside and below the beanie and rain hat.
+- **Beanie (cold)** crown widened to body x 4.6..99.4 and cuff to x 2.8..101.2
+  (knit + cuff ribs re-spaced, pom at y 10.2); **rain hat (rainy)** crown
+  widened to x 6..98 (accent band follows, brim unchanged).
+- **Ear clip**: each ear now sits in a non-animated `.ear-slot` wrapper; in the
+  `cold` and `rainy` states CSS clips the wrapper to the region above the hat
+  crown curve (`#mascot-hat-clip-cold` / `#mascot-hat-clip-rainy`). The crown is
+  painted after the ears and covers the cut - the crown outline is the
+  silhouette and only the ear tip pokes out above it.
+- **Not clipped**: ski goggles and sunglasses (eye band, clear of the ear
+  bases), scarf (neck), headphones (band in front of ears / behind head, left
+  cup behind, right cup front - unchanged) and the AR visor over one eye.
+- **Checks**: page harness **65/65** (`mascot hats` asserts the wrapper clip
+  id, zero ear fill/ink pixels below the crown line, the ear tip above present
+  on both sides, and that the unclipped ear would have shown ear base); voice
+  helper 56/56; splash 19/19 (default mascot, no hat - still renders); Chrome 69
+  compat PASS; `verify_image.py` 38/38; two identical builds. Screenshots: all
+  `mascot_*` states, `home_mascot`, OS3 corner shots, `mascot_vs_reference.png`,
+  `mascot_face_closeup.png` and the new `mascot_hats_closeup.png` (each
+  hat/head-wear state large beside its matching reference sticker).
+
+## What changed in 1.3.0-portrait.22: mascot design pass (rim-less, measured face, hats over ears); splash; 4th chip; corner fit
+
+Full detail in `output/CHANGELOG-1.3.0-portrait.22.md`, `ui/README.md` and
+`splash/README.md`.
+
+- **Rim-less**: white die-cut keyline removed from page and splash (cream
+  `#EBE8E2` fill + black ink only); house rule for all projects.
+- **Face** sized from the measured reference sticker (slash/hook, 45-degree X,
+  heavier arc; strokes 0.040/0.040/0.044 of head width); silhouette IoU 0.959.
+- **Accessories** redrawn: round sunglasses, bucket rain hat, ribbed knit
+  beanie + pom, ski goggles, scarf, headphones, AR visor.
+- **Hats over the ears**: painted after the ears (portrait.23 adds the ear clip).
+- **OS3 corner**: viewBox `44 -28 268 322` so the ear tips never clip; 4th chip
+  "What's next?" -> "What should I do next?".
+- **Splash**: rim-less mascot; "OS3" white, "Thing" rabbit orange `#FF4D06`.
+
+## What changed in 1.3.0-portrait.21: mascot traced from the reference GIF; OS3 card corner mascot; headband layering
+
+*(Reconstructed from `output/CHANGELOG-1.3.0-portrait.21.md`; the original README entry was lost in the 2026-12-23 truncation.)*
+
+- Mascot redrawn by tracing frame 0 of the reference GIF; silhouette IoU gate >= 0.93.
+- Headphone layering per Dolac's feedback: band behind the head, left cup behind, right cup after the face.
+- OS3 card corner mascot: second instance of the same drawing, fitted inside the card.
+- Checks: page harness 63/63, compat PASS, voice helper 56/56, splash 19/19.
+
+
+## What changed in 1.3.0-portrait.20: rabbit-tech mascot redraw + accessory states; 12-hour AM/PM baseline; OS3 card text +25%
+
+*(Reconstructed from `output/CHANGELOG-1.3.0-portrait.20.md`; the original README entry was lost in the 2026-12-23 truncation.)*
+
+- Home mascot redrawn in rabbit-tech sticker style, with weather / music / OS3-query accessory states (one at a time, with priority).
+- 12-hour clock: AM/PM sits on the numerals' baseline.
+- OS3 card text 25% larger.
+- Checks: page harness 61/61, compat PASS, voice helper 56/56, splash 19/19.
+
+
+## What changed in 1.3.0-portrait.19: playing-card page dots, dial paging, touch scroll, status in Settings, heart fix
+
+*(Reconstructed from `output/CHANGELOG-1.3.0-portrait.19.md`; the original README entry was lost in the 2026-12-23 truncation.)*
+
+- Playing-card page indicators: vertical column at the right edge, centred; normal navigation indicators stay bottom-left, horizontal.
+- Vertical page swipe wraps; dial steps the three vertical pages.
+- Touch scroll on lyrics and playlists; lyrics wait for input release, then reset to the matched song.
+- Status moved into Settings; Liked Songs (heart) fix.
+- Checks: page harness 58/58, verify_image 38/38, compat PASS, voice helper 56/56, splash 19/19.
+
+
+## What changed in 1.3.0-portrait.18: performance / code-structure pass (8 plain scripts, one coalesced poll loop)
+
+*(Reconstructed from `output/CHANGELOG-1.3.0-portrait.18.md`; the original README entry was lost in the 2026-12-23 truncation.)*
+
+- One 3,378-line `app.js` split into 8 plain scripts; one coalesced poll loop; dead code removed.
+- Checks: page harness 56/56, verify_image 38/38, compat PASS, voice helper 56/56, splash 19/19.
+
+
+## What changed in 1.3.0-portrait.17: vertical playing-card pages, Settings behind Back hold, panel backlight
+
+*(Reconstructed from `output/CHANGELOG-1.3.0-portrait.17.md`; the original README entry was lost in the 2026-12-23 truncation.)*
+
+- Spotify / playing card: vertical pages (album art + controls, lyrics, playlists); dial scrolls the current page; the separate lyrics card removed.
+- Settings sheet on a long press of Back; panel backlight off with the power-button veil.
+- Checks: page harness 53/53, verify_image 38/38, compat PASS, voice helper 56/56.
+
+
+## What changed in 1.3.0-portrait.16: clock AM/PM fix; playing-card pages, Settings sheet, panel backlight
+
+*(Reconstructed from `output/CHANGELOG-1.3.0-portrait.16.md`; the original README entry was lost in the 2026-12-23 truncation.)*
+
+- Clock fix: 12-hour AM/PM no longer wraps below the time or pushes the status card behind the rabbit.
+- Also in this build: playing-card pages, Settings sheet on Back hold, panel backlight, licence/attribution files (`LICENSE-MIRA`, `NOTICE`).
+- Checks: page harness 53/53, verify_image 38/38, compat PASS, voice helper 56/56, splash 19/19.
+
+---
 
 ## What changed in 1.3.0-portrait.15: stable OS3 connection (stale route re-resolved, no status flapping)
 
@@ -482,56 +589,21 @@ Details and the verification record are in `docs/CHANGES.md`,
 + Rabbit mascot redrawn to the rabbit.tech mark (white block head, blade ears,
   slash, X eye + arc eye, `#FF4D06` zzz).
 
-## What changes from stock Mira 1.3.0
+---
 
-Four zip entries differ from `mira_firmware_v1.3.0.zip`: `system_a.ext2`,
-`system_b.ext2`, `logo.dump` (only its `bootup_spotify` picture + CRC) and
-`meta.json`. Inside the rootfs:
+## Earlier builds
 
-| Path | Stock 1.3.0 | This image |
-| --- | --- | --- |
-| `/etc/weston/weston.ini` | `transform=90` | `transform=normal` (one-line diff) |
-| `/etc/weston/background.png` | 800x480 landscape "mira" wordmark | 480x800 portrait OS3Thing splash |
-| `/etc/mira/ui/**` | Mira's React UI: 18 files | Our dashboard: 5 files (index.html, app.js, style.css, README.md, fonts/PowerGrotesk-Regular.otf) |
-| `/etc/mira/version.txt` | `v1.3.0` | `v1.3.0-portrait.11` |
-| `/etc/sv/go-librespot/run` | stock | stock + voice-off block (live config on `/dev/data`) |
-| `/etc/sv/os3voice/run` | - | new runit service: `bash /etc/os3voice/voice.sh` |
-| `/etc/sv/os3voice/supervise` | - | new symlink -> `/run/runit/supervise.os3voice` (runit cannot create it on the ro rootfs; without it the service never starts) |
-| `/etc/runit/runsvdir/default/os3voice` | - | new symlink -> `/etc/sv/os3voice` |
-| `/etc/os3voice/voice.sh` | - | voice helper (wake + PTT + ASR + state.json; reads `/var/local/os3voice/wake.name`) |
-| `/etc/os3voice/wake/*.tflite`, `manifest.json` | - | 7 community classifiers + manifest (0644) |
-| `/etc/os3voice/www/cgi-bin/{state,ptt,hotword,os3key}` | - | busybox httpd CGI (CORS `*`); hotword lists/selects the wake model; os3key is the page-side wrapper for the OS3 session token |
-| `/etc/os3voice/keywww/cgi-bin/os3key`, `/etc/os3voice/keywww/os3.ps1` | - | separate httpd on `0.0.0.0:8980`: OS3 token intake over USB (POST from 172.16.42.1) + the Windows handover script |
-| `logo.dump` item `bootup_spotify` (zip entry, `logo` partition) | 800x480 wordmark in a 480x800 buffer, rotated 90 deg | upright 480x800 OS3Thing splash (RGB565 BMP, CRC updated) |
-| `logo.dump` item `burn_mode` | upright portrait "plug in" pictogram | byte-identical to stock |
-| everything else | - | byte-identical (kernel, boot, other partitions, `env.txt`, services, daemon, voice binaries/models, Chromium kiosk, static-web-server) |
-
-## The dashboard page (`ui/`, 480x800, Chromium 69)
-
-Served by the unchanged Mira `mira-ui` service (static-web-server, root
-`/etc/mira/ui`, `http://localhost:80`) into the unchanged Chromium 69 kiosk
-(`--kiosk --app=http://localhost:80`). Everything needed to render is local.
-See `ui/README.md` for all knobs, voice bridge and test seams.
-
-Cards: 1 **home** (clock, weather, sunrise/sunset, mascot, now playing),
-2 **playing**, 3 **lyrics**, 4 **status** (network, tether, daemon, Spotify,
-Bluetooth devices + Pair / manage, sky), 5 **os3** (chat terminal, quick-prompt
-chips + Talk/mic; no text input — the device has no keyboard).
-
-### Controls
-
-| Input | Action |
-| --- | --- |
-| Swipe left / right | next / previous card (wraps 1..5); on the OS3 card swipes stay on the card |
-| Dial (`wheel` `deltaX`) | next / previous card; on the OS3 card scrolls the dialog up/down (24-96 px per event) and never changes cards |
-| Dial + touch/mouse drag on OS3 log | scrolls the dialog; drags on the log never switch cards |
-| Presets `Digit1`-`Digit4` | home / playing / lyrics / status |
-| Dial click (`Enter`) | home or OS3 card -> start mic listening (press again to cancel); playing/lyrics -> play/pause; status -> refresh |
-| Back (`Escape`, button left of the dial) | close reboot prompt, then wake-word picker, then Bluetooth sheet, else home (or wake veil/screensaver); on the OS3 card this is the way off |
-| Power/mute (`KeyM`) | tap: veil; double-tap: screensaver; hold >= 600 ms on OS3 card: start voice |
-| Talk button (`#os3-mic`) | start voice command; while listening/thinking: cancel |
-| Wake word chip (`#hw-open`, OS3 card) | opens the wake-word picker sheet; picking writes `wake.name` via `/cgi-bin/hotword` and shows a reboot prompt (the device is never rebooted by the page) |
-| Wake word (current selection; stock "Hey Mira" default, 7 community models) | sends the transcript to OS3 chat + the local Spotify router; a Spotify command acts on the player and stays on the current card, a chat transcript switches to the OS3 card |
+See `output/CHANGELOG-1.3.0-portrait.<1..22>.md` (each build's own changelog),
+`ui/README.md` (UI history) and `docs/SPEC-dashboard.md` (dashboard spec).
+Highlights: portrait.21 traced mascot + OS3 corner mascot + headband layering;
+portrait.20 rabbit-tech mascot + weather/music/query accessory states;
+.19 playing-card page dots, dial paging, touch scroll, status in Settings,
+heart fixes; .18 page split into 8 plain scripts, one poll loop; .17 vertical
+playing-card pages, Settings on Back hold, panel backlight; .16 12-hour AM/PM
+clock baseline; .15 stable OS3 connection; .14 home clock/temperature taps,
+Like hearts, themed OS3 scrollbar, OS3 swipe, card transitions; .13 OS3 card
+scrolling; .12/11/10 OS3 card, audio, dial fixes; .9-1 the portrait base,
+voice helper, wake models, splash, Bluetooth, cache in `cache/`.
 
 ## Build and reproduce
 
@@ -541,111 +613,73 @@ is `cache\mira_firmware_v1.3.0.zip` (SHA-256 checked).
 
 ```bat
 cd C:\Users\nonmi\OS3\projects\carthing-portrait
-python build\build_image.py             :: rootfs patch + voice helper + wake models + splash + daemon -> output\OS3Thing-1.3.0-portrait.15.zip
+python build\build_image.py             :: rootfs patch + voice helper + wake models + splash + daemon -> output\OS3Thing-1.3.0-portrait.23.zip
 python build\verify_image.py            :: 38 checks on the output zip (all pass)
 python splash\check_splash.py           :: 19 checks on the splash PNG/BMP/logo.dump
 python splash\make_splash.py            :: re-render splash (only if the logo changes)
 node tests\compat_check.mjs             :: Chrome 69 feature scan of ui\ (0 violations)
-node tests\run_page_tests.mjs           :: Chromium 69 headless at 480x800, 42 tests
-node tests\run_voice_helper_test.mjs    :: voice helper + CGI protocol (incl. os3key) vs stub wake/ASR/curl (49 checks)
+node tests\run_page_tests.mjs           :: Chromium 69 headless at 480x800, 65 tests
+python tests\make_mascot_sheet.py       :: mascot_vs_reference / mascot_face_closeup / mascot_hats_closeup sheets
+node tests\run_voice_helper_test.mjs    :: voice helper + CGI protocol (incl. os3key) vs stub wake/ASR/curl (56 checks)
 node tests\probe_os3_webui.mjs          :: Chromium 69 probe of https://os3.rabbit.tech (cannot-load)
 python build\tools\mirror_project.py    :: sync the deliverable mirror (C:\Users\nonmi\OS3\carthing-mira-os3)
 ```
 
+Run `run_page_tests.mjs` before `make_mascot_sheet.py` (the harness clears ad
+hoc screenshots and re-renders the mascot states).
+
 `overlay/` holds every rootfs file this image adds or replaces (weston.ini,
 background.png, version.txt, the rebuilt `/usr/bin/go-librespot` binary,
 go-librespot run script, os3voice service + helper + CGI). `splash/` holds the
-OS3Thing splash source (script, fonts, PNG/BMP/
-logo.dump, README); `build/build_image.py` patches `logo.dump` from
-`splash/bootup_spotify.bmp` and copies `overlay/etc/weston/background.png`.
-`build/tools/dump_stock_run.py` and `build/tools/make_librespot_overlay.py`
-regenerate `overlay/etc/sv/go-librespot/run` from the stock rootfs.
-`patches/mira-firmware-v1.3.0-portrait.patch` is the same change set as a patch
-against upstream v1.3.0 for the full Docker source build (not run here).
+OS3Thing splash source (script, fonts, PNG/BMP/logo.dump, README);
+`build/build_image.py` patches `logo.dump` from `splash/bootup_spotify.bmp` and
+copies `overlay/etc/weston/background.png`. `build/tools/dump_stock_run.py` and
+`build/tools/make_librespot_overlay.py` regenerate `overlay/etc/sv/go-librespot/run`
+from the stock rootfs. `patches/mira-firmware-v1.3.0-portrait.patch` is the same
+change set as a patch against upstream v1.3.0 for the full Docker source build
+(not run here).
 
 ## Verification: what was and was not done on hardware
 
 Verified off-device (all passing):
 
 - `build\verify_image.py`: 38/38 (zip CRC/entries, only 4 entries differ
-  (`logo.dump`, `meta.json`, system slots), both slots equal, e2fsck clean,
-  466.65 MiB of 516, weston.ini one-line diff, background.png 480x800 ==
-  overlay, logo.dump CRC/item table/burn_mode intact, version, udev rule
-  untouched, UI tree = 5 files incl. Power Grotesk only, overlay files hashes +
-  0755, both service symlinks incl. `supervise`, whole-rootfs tree diff).
-- Determinism: two consecutive builds gave the same zip SHA
-  `3737c7b0a8d83b44c561d9ce25bd3937b5c2c1771b11220435201afb806e4711`
-  and rootfs SHA `c00fef60a91dc977278ee9c5760456e7653c8c72bb0def388cce4d3616eafe9e`.
-- Splash: `splash\check_splash.py` 19/19 (480x800 PNG+BMP, RGB565, mascot
-  aspect 0.736 vs vector 0.727, wordmark centred, "OS3" #FF4D06, "Thing"
-  #1DB954, logo.dump valid); Chromium 69 headless 480x800 screenshot
-  `tests/screenshots/boot_splash.png` (weston scale preview) +
-  `boot_splash_compare.png` (portrait.7 vs portrait.8).
-- Page: real Chromium 69.0.3497.0 headless at 480x800, 48/48 tests: live draft
-  rendering, OS3 dial scroll + touch/mouse drag, OS3 dial voice + silence-end,
-  home clock/temp toggles, heart, card transitions, themed scrollbar, and the
-  stable-connection cases (stale-route 503 -> route lookup -> Connected with no
-  Disconnected flicker; helper 503/empty/truncated replies while connected do
-  not tear down the socket; dropped socket shows Reconnecting... and returns),
-  all against a mock voice helper + mock OS3 socket. Compat scan 0.
-- Voice helper: `voice.sh` + both CGI scripts under host bash against stub
-  `oww_wake`/`sherpa_asr_server` speaking the real stdio protocol (wake, PTT
-  threshold-0, second wake after PTT, cancel, rev, clean exit, `wake.name`
-  selection, `/cgi-bin/hotword` list/set/reject, `/cgi-bin/os3key` handover/loopback/route), 49/49.
-- Device probes over the live tether (read-only except temp `/tmp` clips and a
-  pairing probe that was removed afterwards): `sv status os3voice`, `ps`,
-  `runsvdir` stderr, `/etc/sv` layout, `oww_wake` with `jarvis`/`ok_computer`
-  models + RSS + exclusive `hw:0,0`, `bluetoothctl show`, daemon logs, a
-  Windows->Mira LE pairing, `Network1.Connect("nap")` probe, Chromium version.
-- Prior-pass probes: voice processes/RSS, ALSA `hw:0,0` owner, no sound server,
-  runit layout, toolbox.
+  (`logo.dump`, `meta.json`, system_a.ext2, system_b.ext2), both slots equal,
+  e2fsck clean, UI tree matches `ui/`, version strings, overlay/wake files,
+  splash background.png + logo.dump).
+- Two consecutive `build_image.py` runs are byte-identical.
+- `node tests\run_page_tests.mjs`: 65/65 in headless Chromium 69 at 480x800.
+- `node tests\run_voice_helper_test.mjs`: 56/56; `splash\check_splash.py`:
+  19/19; `node tests\compat_check.mjs`: PASS.
+- Details per build in `output/CHANGELOG-1.3.0-portrait.<n>.md`.
 
-NOT verified on hardware yet:
+Never flashed by this project's lanes, and nothing verified on the real panel
+(hat clipping/alignment, transitions, animation cost on the 512 MB device).
 
-- This image booting on the Car Thing (no flash was performed).
-- The boot splash on the real panel: U-Boot showing the new `bootup_spotify`
-  upright, the weston background handoff, and the timing to the dashboard.
-- The real aarch64 voice binaries/models under the helper on the device mic
-  (threshold-0 PTT capture, endpointing, ALSA handover, ~20 s model load, RAM).
-- busybox httpd CGI on device and the page's helper polling.
-- Wake word / Talk with a real gateway key; real OS3 replies; the daemon
-  starting with voice disabled.
-- Physical swipe, real phone pairing, weather, mascot on the panel.
-
-## Flashing (next step, for Dolac)
-
-Not done. Flash `output\OS3Thing-1.3.0-portrait.15.zip` with Terbium
-exactly as before: Car Thing in burn mode (hold buttons 1+4 while plugging in),
-load the zip, confirm the image version shows `1.3.0-portrait.15`, flash, reboot.
-To go back: reflash `output\OS3Thing-1.3.0-portrait.12.zip` or the stock
-`mira_firmware_v1.3.0.zip` (in `cache\`).
-
-After flashing, quick checks: the boot logo is the portrait OS3Thing splash
-with orange "OS3" (#FF4D06) and green "Thing", upright, from power-on through
-weston to the dashboard; the page text is Power Grotesk; swipe between the five
-cards; OS3 card > **Wake word** chip lists Hey Mira + the 7 models, picking one
-shows the reboot prompt (reboot to apply); status card > Pair / manage opens the
-Bluetooth sheet (turn Bluetooth tethering on the phone first, then tap Mira);
-OS3 card > **Talk** and the wake word both start listening (with the voice
-helper now actually running: `sv status os3voice` -> run).
-OS3 card > **Connect OS3** shows `powershell -c "irm http://172.16.42.2:8980/os3.ps1|iex"`:
-with the Car Thing USB-plugged into a computer signed in to the OS3 desktop app,
-run that in PowerShell; the sheet flips to Connected within a couple of seconds.
-
-## Files
+## Project layout
 
 | Path | What |
 | --- | --- |
-| `output/OS3Thing-1.3.0-portrait.15.zip` | the flashable image (same 18-file layout as Mira's zip) |
-| `output/CHANGELOG-1.3.0-portrait.15.md` | short changelog for this build; `.14` and earlier kept alongside |
-| `output/*.sha256`, `build-report.json`, `CHANGES-generated.txt` | hashes, sizes, exact diff of the last build |
-| `ui/` | dashboard source (index.html, style.css, app.js, fonts, README.md) |
-| `overlay/` | rootfs files replaced/added: weston.ini, background.png, version.txt, go-librespot/run, os3voice service + helper + CGI (incl. `keywww` os3key + os3.ps1) |
-| `splash/` | OS3Thing splash: make_splash.py, fonts/, splash-480x800.png, bootup_spotify.bmp, logo.dump, check_splash.py, README.md |
-| `patches/mira-firmware-v1.3.0-portrait.patch` | change set against mira-firmware v1.3.0 |
-| `patches/mira-daemon-bluetooth-tether-after-pair.patch` | mira-daemon change set (agent restart + auto-PAN after pairing); supersedes the `.9` daemon patch |
-| `cache/mira_firmware_v1.3.0.zip` | the stock Mira 1.3.0 release zip |
+| `ui/` | the dashboard page (index.html, style.css, 8 plain scripts, fonts, README) |
+| `splash/` | boot splash generator + rendered PNG/BMP/logo.dump + checks |
+| `overlay/` | files added to the rootfs (weston.ini, background.png, os3voice, go-librespot) |
+| `patches/` | upstream-format source patch |
 | `build/build_image.py`, `build/verify_image.py` | image builder and independent verifier |
-| `tests/` | Chromium 69 harness (40 tests), compat scan, voice helper protocol test (49), OS3 web-UI probe, splash_view.html, results, screenshots (incl. os3_hotword.png, os3_connect.png, os3_session.png, os3_expired.png, home_listening.png, home_mascot.png) |
-| `overlay/etc/os3voice/wake/` | 7 community openWakeWord TFLite classifiers + `manifest.json` (installed to `/etc/os3voice/wake/`) |
-| `docs/` | SPEC-dashboard.md, UPSTREAM.md, CHANGES.md, VERIFICATION.md |
+| `build/tools/` | mirror sync, stock dumps helpers, cygwin e2fsprogs |
+| `tests/` | Chromium 69 page harness, compat scan, voice helper test, mascot sheets, screenshots |
+| `docs/` | SPEC-dashboard, VERIFICATION, CHANGES, UPSTREAM |
+| `output/` | built zips, `.sha256` sidecars, per-build changelogs, build report |
+
+## Note on docs history
+
+On 2026-12-23 an erroneous in-place replace truncated `README.md`,
+`docs/CHANGES.md`, `docs/VERIFICATION.md` and
+`output/CHANGELOG-1.3.0-portrait.23.md` to 0 bytes after the portrait.23 build.
+On 2026-12-24 the history was restored: the `1.3.0-portrait.2`-`1.3.0-portrait.15`
+sections above are the original text from GitHub `Dolac84/OS3Thing` main commit
+`c528d052c9` (the last committed version, from before the loss); the
+`1.3.0-portrait.16`-`1.3.0-portrait.21` entries were reconstructed from the
+surviving per-build changelogs `output/CHANGELOG-1.3.0-portrait.<n>.md` and are
+marked as reconstructed; the `.22`/`.23` entries and the current-state sections
+are the text rewritten after the loss. The per-build changelogs in `output/`
+remain the primary record.

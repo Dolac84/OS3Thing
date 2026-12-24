@@ -918,3 +918,872 @@ two consecutive builds identical. Not flashed.
   Disconnected; helper errors keep Connected + same socket; dropped socket
   Reconnecting... -> Connected; helper down debounced 3 reads then recovers).
   Voice helper 49/49, compat PASS, verify_image 38/38.
+
+
+
+---
+
+Note (2026-12-24): the text above through `1.3.0-portrait.15` is the original
+cumulative history, restored verbatim from GitHub `Dolac84/OS3Thing` main
+commit `c528d052c9` (the last committed version). The `1.3.0-portrait.16`-
+`1.3.0-portrait.23` sections below were rebuilt on 2026-12-24 from the
+surviving per-build changelogs `output/CHANGELOG-1.3.0-portrait.<n>.md`:
+each section is that build's changelog verbatim, with headings demoted one
+level to fit this file.
+
+## 1.3.0-portrait.16 - clock AM/PM fix; playing-card pages, Settings sheet, panel backlight
+
+Image: `OS3Thing-1.3.0-portrait.16.zip` (507,311,513 bytes)
+SHA-256: `d224195f1dbb3ee60967440d7735ea2de8108aba9688eb14427f9d4e1f7162a1`
+Rootfs (system_a = system_b): `7f0b4c075d4952cf6da739d2a2a13e6d4fe21818ef9f9014cd2c407d9e510ece`
+Rootfs used: 466.7 MiB of 516 MiB. Not flashed. Two consecutive builds produced
+identical bytes.
+
+### Clock fix: 12-hour AM/PM no longer drops below the time
+
+Reported from the portrait.14 photo: in 12-hour mode the AM/PM appeared way
+below the time and pushed the status card behind the rabbit.
+
+- Cause: the AM/PM was an inline span inside the shrink-wrapped clock button.
+  With a two-digit 12-hour hour (`12:39 AM`) the line needed ~432 px but the
+  button's content box is 392 px, so the browser wrapped `AM` onto a second
+  line. The clock line grew from 145 px to 290 px and the button from 165 px to
+  310 px, pushing the seconds line, the weather/sunrise/sunset strip, the
+  rabbit, the now-playing strip and the hint down.
+- Fix: `.clock-ampm` is now absolutely positioned at the right edge of
+  `#clock-time` (`left: 100%`, `bottom: 0`, 4 px gap, 0.28em, line-height 1)
+  and `#clock-time` / `#screensaver-time` are `white-space: nowrap;
+  position: relative`. The suffix adds no width or height and never wraps; the
+  numerals stay where 24-hour mode puts them, the clock box keeps the 24-hour
+  height, and nothing below it moves. The screensaver clock follows the same
+  format (`screensaver_12h.png`).
+
+### Also in this build
+
+The shared working tree at build time already carried the next UI batch, so it
+is included and tested here:
+
+- **Playing card pages**: the playing card is vertically paged — page 0 album
+  art + transport + heart, page 1 live lyrics (full synced list), page 2
+  playlists (`GET /library/playlists?limit=500`, tap a row -> `POST
+  /player/play {"uri"}`, Refresh, honest unavailable state). Swipe up/down
+  changes page with a 220 ms slide+fade; a horizontal swipe still changes
+  cards; the dial scrolls the lists on pages 1 and 2. The separate lyrics card
+  is gone (`CARDS` = home, playing, status, os3).
+- **Settings sheet**: holding Back (`Escape`) for 600 ms opens Settings
+  (Bluetooth, Wake word, Connect OS3). A short Back press keeps its old
+  action; swipe, dial and presets never open it.
+- **Panel backlight**: the veil (power-button tap) POSTs
+  `/cgi-bin/backlight?state=off` and wake POSTs `state=on`; the new CGI saves
+  the brightness once, writes 0, and restores the saved level (clamped to
+  max_brightness); the screensaver stays lit; a missing helper/device is
+  ignored.
+- **Licence/attribution**: `LICENSE-MIRA`, `NOTICE` and the README licence
+  section (project docs, not shipped in `/etc/mira/ui`).
+
+### Verification
+
+- Two consecutive builds identical: zip SHA `d224195f...7162a1`, rootfs
+  `7f0b4c07...d9e510ece`.
+- `verify_image.py`: 38/38 PASS; e2fsck clean; 466.7 MiB of 516; both slots
+  equal; overlay 10 files @0755; UI tree 5 files; version `v1.3.0-portrait.16`.
+- Page harness (Chromium 69 headless, 480x800): 53/53 PASS. The new clock-layout
+  test (60 checks) uses 12:39 AM and asserts: `.clock-ampm` box inside the
+  `#clock-time` box, same line, right edge <= 480 px; clock line 145 px and
+  button 165 px identical to 24-hour mode; `.clock-sub`, `.sky-strip`,
+  `#bunny`, `#home-np-strip`, `#home-hint` top/bottom identical within 1 px
+  between 24-hour and 12-hour; screensaver 12-hour clock one 132 px line
+  centred 334..466 with the suffix inside and within 480 px.
+- Screenshots re-rendered at 12:39: `home_clock_24h.png`, `home_clock_12h.png`,
+  `screensaver_12h.png` (tests/screenshots, mirrored).
+- Chrome 69 compat scan: PASS. Voice helper: 56/56 PASS. Splash: 19/19 PASS.
+- Not verified on hardware: flashing portrait.16; the 12-hour clock, paged
+  playing card, Settings sheet and panel backlight on the real panel; real
+  `/cgi-bin/backlight` sysfs writes, real `/library/playlists` / `/player/play`
+  and the real Spotify/OS3 flows.
+
+## 1.3.0-portrait.17 - vertical playing-card pages (album art + controls, lyrics, playlists); Settings behind Back hold; panel backlight
+
+Image: `OS3Thing-1.3.0-portrait.17.zip` (507,311,077 bytes)
+SHA-256: `d7bd338d4cbc7e70889572ac9aba6ffe05bef9fd62d6f9e51aaed38ec1a68e17`
+Rootfs (system_a = system_b): `cb3a6069ef39957306c3078d8473e5d1e826ad96c4e3464c9a20dcc7aed9f8b4`
+Rootfs used: 466.7 MiB of 516 MiB (49.3 MiB free). Not flashed.
+Two consecutive builds produced identical bytes. `verify_image.py`: 38/38 PASS,
+e2fsck clean.
+
+Built after `1.3.0-portrait.16` (the 12-hour clock placement build), which had
+already been built from the same shared tree; .17 is the next version and
+carries this feature batch with its own documentation and verification.
+
+### Spotify / playing card: vertical pages (album art + controls, lyrics, playlists)
+
+- The playing card is now three vertical pages (`#np-pages`, dots
+  `#np-page-dots`): **page 0** album art + progress + transport + heart (as
+  before), **page 1** live lyrics, **page 2** playlists.
+- **Swipe up/down** on the playing card moves between the pages (clamped at
+  the ends; axis locked after 6 px so a horizontal swipe still changes cards).
+  The page change plays the same 220 ms slide + fade as the card change
+  (`npPageNext` from below / `npPagePrev` from above, opacity 0.55 -> 1,
+  28 px, same cubic-bezier), skipped/paused under the veil/screensaver.
+- **Dial wheel** on the playing card scrolls the current page's list (lyrics on
+  page 1, playlists on page 2) with the same 24..96 px step and direction as
+  the OS3 dialog; it no longer changes cards there. Dial press keeps its
+  meaning (play/pause on the playing card).
+- **Lyrics moved**: the separate `lyrics` card is removed (`CARDS` is now
+  home, playing, status, os3; the nav dots and presets follow) and the old
+  3-line snippet on the playing card is gone. Page 1 shows the full synced
+  lyric list: current line highlighted and centred, auto-scrolled when the
+  line advances or when the page is shown, with "Finding lyrics...",
+  "No lyrics for this track" and "Nothing playing" states. Source unchanged:
+  `GET /lyrics/<track_id>?track=&artist=&album=&duration=` on the daemon
+  (verified live: 200 LINE_SYNCED with a real track id).
+
+### Playlists page
+
+- Loads the user's playlists from the daemon: `GET /library/playlists?limit=500`
+  -> `{items:[{uri,name,owner,image_url,track_count}], total, next_offset}`
+  (verified live on the device daemon: 200, 103 playlists, 49 in the default
+  first page). Fetched once at app start, kept in memory, re-fetched by the
+  **Refresh** button.
+- Tapping a row POSTs `/player/play` `{"uri": "<playlist uri>"}` (the daemon's
+  `/player/play` takes `{"uri"}`; playlist URIs are context URIs in
+  go-librespot). Rows are plain divs so a vertical swipe starting on a row
+  still changes page.
+- Empty list: placeholder rows + "No playlists found". Fetch failure: the
+  page stays in the swipe order and shows "Playlists unavailable
+  (player exposes no playlist list)".
+- Text rows only (no remote thumbnail images) to keep the 512 MB device light.
+
+### Settings behind a long press of Back
+
+- Holding Back (`Escape`, the button left of the dial) for 600 ms opens the
+  new `#settings-overlay` sheet: Bluetooth (pair/manage), Wake word, Connect
+  OS3. The hold timer runs on keydown, so it opens even if the device never
+  sends the keyup; keydown repeats are ignored and a fired hold never also
+  runs the short-press action.
+- Short Back keeps its old job: close the reboot prompt / Settings / wake-word
+  picker / Bluetooth sheet / Connect OS3 sheet, else go Home.
+- Settings is not a card: no nav dot, not in `CARDS`, never reachable by
+  swipe, dial or the 1-4 presets. The old direct tap entries on the cards
+  (`#bt-open` on Status, `#hw-open` and `#os3-conn` on OS3) are removed.
+- Home hint updated to "Dial - swipe - 1-4 - Hold back = settings - Press dial
+  to talk".
+
+### Panel backlight off with the power-button veil
+
+- The veil (KeyM tap) now POSTs `/cgi-bin/backlight?state=off` to the voice
+  helper and any wake POSTs `state=on`. The screensaver (big clock) stays lit.
+- New rootfs CGI `etc/os3voice/www/cgi-bin/backlight` (0755, served by the
+  root-run voice helper's busybox httpd on 127.0.0.1:8979): finds a writable
+  `/sys/class/backlight/*/brightness`, saves the current level once in
+  `/var/local/os3voice/backlight.saved`, writes 0; `state=on` restores the
+  saved level (clamped to `max_brightness`) and clears the saved file; GET
+  reports device/brightness; 503 when no writable backlight exists. A repeated
+  "off" never overwrites the saved level with 0. The page ignores failures.
+- No udev/permission change was needed: the helper service runs as root.
+
+### Also in this build
+
+- 12-hour clock AM/PM placement fix (from portrait.16): suffix absolutely
+  positioned at the right edge of `#clock-time`, never wraps.
+- Removed CSS: the old playing-card lyric snippet and the separate lyrics card.
+
+### Verification
+
+- Two consecutive builds identical: zip SHA `d7bd338d...a68e17`, rootfs
+  `cb3a6069...d9f8b4`.
+- `verify_image.py`: 38/38 PASS; e2fsck clean; 466.7 MiB of 516; both slots
+  equal; overlay 10 files @0755 (now 5 CGI scripts); UI tree 5 files; version
+  `v1.3.0-portrait.17`.
+- Page harness (Chromium 69 headless, 480x800): 53/53 PASS. New/updated tests:
+  playing-card vertical pages (0 -> 1 -> 2 and back, axis lock, page dots,
+  dial scroll on lyrics and playlists, horizontal swipe still changes card),
+  lyrics highlight + auto-advance + auto-scroll, playlists list/tap
+  `/player/play`/refresh/empty/placeholder/unavailable, vertical page
+  transition (class, keyframes, 220 ms, direction, paused under veil,
+  mid-flight screenshot), Settings long-press Back (short press unchanged,
+  timer without keyup, no swipe/dial/preset route), backlight veil off/wake
+  on/screensaver stays lit.
+- Chrome 69 compat scan: PASS. Voice helper: 56/56 PASS (7 new backlight CGI
+  checks). Splash 19/19.
+- Screenshots (`tests/screenshots/`): `playing.png` (page 0),
+  `playing_lyrics.png`, `playing_lyrics_empty.png`, `playing_playlists.png`,
+  `playing_playlists_unavailable.png`, `settings.png`,
+  `page_transition_frame.png`, `page_transition_settled.png`.
+- Not verified on hardware: flashing portrait.17; vertical swipes, page
+  transitions, lyrics/playlists pages, Settings long press and the panel
+  backlight on the real Car Thing. The live daemon was probed read-only over
+  the tether (`/library/playlists`, `/lyrics/...`, `/observer/status`,
+  `/status`); `/player/play` with a playlist URI and the real sysfs backlight
+  writes were not exercised on the device.
+
+## 1.3.0-portrait.18 - performance / code-structure pass: 8 plain scripts, one coalesced poll loop
+
+Image: `OS3Thing-1.3.0-portrait.18.zip` (507,247,903 bytes)
+SHA-256: `e5b09318b560c0d285fae0cfbac47aa99413447cbeeb4efcddec66b2644f23d8`
+Rootfs (system_a = system_b): `b4659c0044d7de7d99a192e7e29285247aa658e6aa8d94c80afc404fcf2ad34b`
+Rootfs used: 466.7 MiB of 516 MiB. Not flashed. Two consecutive builds produced
+identical bytes. `verify_image.py`: 38/38 PASS, e2fsck clean.
+
+Performance / code-structure pass on the dashboard page only (no Chromium,
+daemon, rootfs base or helper changes). Everything from .17 is unchanged in
+behaviour; the differences are in how `ui/` is organised and timed.
+
+### Page split: one 3,378-line app.js -> 8 plain scripts
+
+Chromium 69, no bundler, no ES modules. `ui/index.html` loads them in order;
+each is an IIFE that takes a shared namespace (`window.__ct`):
+
+| Part | File | Lines | Content |
+| --- | --- | --- | --- |
+| 1 | `app-core.js` | 527 | config knobs, test seams, state, DOM refs, helpers, poll loop, sun, fallback art |
+| 2 | `app-data.js` | 609 | weather, observer/lyrics polling, playlists, Spotify intent router |
+| 3 | `app-render.js` | 613 | render functions (clock, weather, hearts, home, playing pages, status, overlays) |
+| 4 | `app-sheets.js` | 380 | Bluetooth sheet, wake-word picker, settings sheet |
+| 5 | `app-os3.js` | 657 | OS3 terminal (gateway + session socket, reconnect/backoff, Connect sheet, card render) |
+| 6 | `app-voice.js` | 176 | voice helper poll, transcript delivery, `renderAll`, 250 ms tick |
+| 7 | `app-input.js` | 598 | card switching, dial/key input, swipe, dialog drag, `wireInput` |
+| 8 | `app-main.js` | 115 | `init`, poll-loop registration, `window.__dash` test seam |
+
+Values/functions from an earlier part are aliased once at the top of the later
+part (`var el = CT.el;`); the 10 calls that run forward into a later part go
+through `CT.<name>` at call time (`renderAll`, `renderStatus`, `syncSaved`, ...
+from `app-data.js`; `closeOs3Connect` from `app-sheets.js`; `setCard` from
+`app-voice.js`). `os3Ws` lives on `CT` as a live binding because the socket is
+opened and dropped in `app-os3.js` and read in `app-voice.js`. The old
+`ui/app.js` is gone.
+
+### One coalesced poll loop
+
+The 8 periodic timers (250 ms render tick, 1.5 s `/observer/status`, 5 s
+Bluetooth/auth, 1.5 s Bluetooth-sheet poll, 3 s pairing re-post, 10 min weather,
+400 ms / 120 ms helper `/state`, 30 s OS3 watchdog, 1.5 s Connect OS3 sheet
+poll) are now jobs of one `setTimeout` that sleeps until the nearest job is due
+(`loopAdd` / `loopNudge` / `loopStart` in `app-core.js`). Every job keeps its
+own cadence; opening a sheet nudges its job. The 120 ms listening cadence, the
+reconnect backoff (2 s -> 30 s), the 4 s route-lookup throttle and the helper
+failure debounce are byte-for-byte the .15/.17 rules. One-shot timers
+(reconnect retry, helper re-read, card/page intro, arm-to-forget) stay
+one-shot.
+
+### Dead code removed
+
+- `SWIPE_SLOP_PX` (unused constant).
+- `state.os3.keyState === 'loading'` branches (`Checking...`) - that state was
+  never assigned.
+- `el.os3ConnRow` reference (the element was removed in .17).
+- `state.voice.text` / `state.voice.source` (written, never read).
+- Unused `ELEMENT_IDS` entries `np-empty`, `np-pages`, `np-page-dots`.
+- Retired CSS: `.hotword-pick`, `.hotword-chev`, `.os3-hotword`,
+  `.os3-hotword-cap`, `.section-label-row`.
+- The Bluetooth paired-device click handler moved next to the sheet code
+  (`onBtKnownClick`), so the sheet owns its own state.
+
+Checked and kept on purpose:
+- The portrait.12/13 mascot toggles (`#bunny.is-playing`, `is-replying`,
+  `replyPending`) were already removed in .13 - nothing left to delete; a new
+  test pins that they stay gone. (`is-playing` on `#home-np-strip` and
+  `#np-play` is a live state, not the mascot leftover.)
+- The legacy gateway-key transport (`OS3_GATEWAY_KEY` / `?os3key=`) is a
+  documented test seam, still exercised by the harness's gateway tests, and
+  still wins when a key is set, so it stays.
+
+### Measured (Chromium 69 headless, 480x800, 3 loads each)
+
+| Metric | .17 (one app.js) | .18 (8 parts + one loop) |
+| --- | --- | --- |
+| DOMContentLoaded | 20-22 ms | 20-30 ms |
+| load event | 22-25 ms | 21-33 ms |
+| first paint | 52-55 ms | 30-66 ms |
+| DOM nodes (idle home) | 404 | 413 (+8 script elements) |
+| JS heap (CDP `JSHeapUsedSize`) | 5.10 MB | 5.08 MB |
+| card switch (20 averaged) | 1.15 ms | 1.0 ms |
+| idle main-thread task / 5 s | 234 ms | 230 ms (JS script 3 ms -> 0 ms) |
+| HTTP req/min idle | 247.8 | 248.0 |
+| HTTP req/min listening | 592.0 | 599.9 |
+| HTTP req/min playing | 248.0 | 248.0 |
+| HTTP req/min connected to OS3 | 247.9 | 247.8 |
+
+Breakdown per minute (unchanged): observer 40, Bluetooth + auth 60, helper
+state 148 idle / 500 listening. Load time, heap and card-switch cost are the
+same within noise. Lazy card rendering and render micro-optimisation were
+skipped: JS script time is ~0-3 ms per 5 s idle, so the saving is not
+measurable and it would only add state.
+
+### Verification
+
+- Two consecutive builds identical: zip SHA `e5b09318...644f23d8`, rootfs
+  `b4659c00...cf2ad34b`; `verify_image.py` 38/38 PASS (UI tree = 11 top-level
+  files + Power Grotesk font), e2fsck clean.
+- Page harness: 56/56 PASS (53 before + 3 new):
+  - `structure`: 8 plain scripts in order, no ES modules, retired CSS rules
+    and markup absent, no `is-replying` / `replyPending` / mascot `is-playing`
+    in scripts or CSS, `#bunny` takes only `is-listening` while listening and
+    no retired toggle while playing.
+  - `polls`: 9 s windows - idle 180..330 req/min with observer 30..52 and
+    helper 120..190; listening helper 420..560, total 450..760.
+  - `perf`: DOMContentLoaded < 600 ms, load < 900 ms, DOM nodes 350..480,
+    20-switch average < 25 ms.
+- Chrome 69 compat scan PASS (10 files scanned: 8 parts, index.html,
+  style.css). Voice helper 56/56. Splash 19/19.
+- Not verified on hardware: flashing .18; the real page on the Car Thing
+  (8 script requests over localhost, the single poll loop on the device's
+  Chromium). Nothing on the device was changed or flashed.
+
+## 1.3.0-portrait.19 - playing-card page indicators, dial paging, touch scroll, status in Settings, heart fix
+
+Image: `OS3Thing-1.3.0-portrait.19.zip` (507,255,613 bytes)
+SHA-256: `aa76d1100b96e5040beddb60d9bb882edb6c372ae9ab2702c807f3cd89a49c3b`
+Rootfs (system_a = system_b): `5550b683826c1527b02666865b01d5197a9ef03396662a4cf89e89a02e004f66`
+Rootfs used: 466.7 MiB of 516 MiB. Not flashed. Two consecutive builds produced
+identical bytes. `verify_image.py`: 38/38 PASS, e2fsck clean.
+
+UI-only pass on `ui/` (no Chromium, daemon, rootfs base or helper changes).
+
+### 1. Playing-card page indicators: vertical column, right edge, centred
+
+- `#np-page-dots` is now `flex-direction: column` at `right: 14px; top: 50%;
+  translateY(-50%)` (midpoint y = 400 on the 480x800 panel), `pointer-events:
+  none`, dark glow behind each dot and brighter inactive dots for legibility
+  over all three pages. The active dot is a vertical pill (6 x 16 px).
+- Only on the playing card. The main card nav dots (`#nav`: home / playing /
+  os3) stay exactly as they were: horizontal, bottom-left, above the dial dead
+  band. The old bottom-right placement is gone.
+- Harness: `layout: playing-card page dots ...` checks column direction, order
+  0->1->2 on one x axis, right edge gap 8..24 px, vertical centre at 400, not
+  bottom-right, inactive alpha, active pill, follows page 1, hidden on home.
+
+### 2. Vertical page swipe wraps
+
+- Page swipe on page 0 wraps: swipe down on page 0 -> page 2 (`is-page-prev`,
+  from above), swipe up on page 2 -> page 0 (`is-page-next`, from below):
+  same 220 ms slide+fade as the card transition, `npPagePrev` / `npPageNext`.
+  `setNpPage` wraps modulo 3 instead of clamping.
+- Harness: wrap both ways with class/keyframe/duration assertions.
+
+### 3. Dial steps the playing-card pages
+
+- Dial on the playing card now changes page instead of scrolling: clockwise
+  (`deltaX < 0`) = next page, counter-clockwise = previous, wrapping 0 -> 1 ->
+  2 -> 0 and back, with the card dial's 55 ms / 140 ms reversal debounce and
+  the page transition on the incoming page. Left/right swipe still changes
+  main cards; dial press keeps its meaning; OS3 dial still scrolls the dialog.
+- Harness: dial 0->1 (animation class/keyframe/220 ms), 1->2, 2->0, 0->2, 2->1,
+  1->0, debounce drop, and card stays playing.
+
+### 4. Touch scroll on lyrics and playlists; lyrics wait for release
+
+- Vertical touch/mouse drag on page 1 scrolls the lyric lines; on page 2 it
+  scrolls the playlist list. Neither changes page; horizontal swipe still
+  changes card.
+- Lyrics auto-centre (`scrollLyricToCurrent`) is suppressed while a touch is
+  down on the lyrics page (`setLyricsHold`): a line advance while reading ahead
+  does not yank the list. On release (`endLyricsHold`) it smooth-scrolls back
+  to the matched line (`scrollTo({top, behavior:'smooth'})`, direct fallback).
+- Harness: held drag scrolls; line advances to row 4 while held and scrollTop
+  stays put; release re-centres on the matched line; CDP touch drag scrolls
+  and does not page; playlist list drag scroll down/up; dial on playlists
+  pages instead of scrolling.
+
+### 5. Status moved into Settings
+
+- `CARDS = ['home', 'playing', 'os3']`; status card markup removed, no status
+  nav dot. Presets: **Digit1 home, Digit2 playing, Digit3 os3, Digit4 unused**
+  (auto-repeat ignored). Hints and docs say 1-3. Enter no longer refreshes a
+  status card.
+- The status content (Connection, Bluetooth devices, Sky with location,
+  sunrise, sunset, day length, weather, clock offset, updated time) is a
+  section inside the Settings sheet below the three entries, inside a
+  scrolling themed column (`.settings-scroll`). Opening Settings polls aux at
+  once. Settings stays long-press Back only and is not swipeable.
+- Harness: status rows/state checks run inside `#settings-overlay`; Settings
+  column scrolls; alternate branch states after close/reopen; Settings is not
+  a card; no direct buttons.
+
+### 6. Heart (Liked Songs) fix
+
+What was wrong / found:
+
+- **Hit target**: the mascot svg is 360x300 with `overflow: visible`; its hill
+  ellipse spills over the home now-playing strip and, once the card is
+  settled, was the element hit at the centre of `#home-heart` (harness
+  `elementFromPoint` showed `ellipse < svg#bunny-svg`). A tap meant for the
+  home heart could land on the mascot. Fix: `.bunny-stage { pointer-events:
+  none }`; harness asserts the heart is the hit target at its centre.
+- **Timeout / read-back race**: the POST used the 3 s fetch timeout while the
+  daemon runs a Spotify pathfinder mutation over the tether, and the page
+  re-read once immediately. Now the POST timeout is 8 s, the read-back is
+  retried up to 4 times 450 ms apart while it still shows the old value, and a
+  failed/timed-out POST still triggers one truth read. The daemon's read stays
+  the truth (its POST reply is an echo of the requested value).
+- **Live daemon evidence** (read-only over the USB tether, 172.16.42.2:3678,
+  portrait.18 device): `GET /player/saved?uri=` returned `{"saved":true}` for
+  three real tracks from the Liked Songs collection and `{"saved":false}` for
+  an unsaved/pending URI (plus `{"saved":false}` after the saved:false probe).
+  `POST /player/saved` with the page's exact body `{"uri","saved"}` is
+  accepted (200) and the daemon log shows `liked songs: added/removed <uri>`,
+  but it returned 200 `{"saved":true}` and logged "added" for a nonexistent
+  `spotify:track:0000000000000000000000` while GET right after returned
+  `{"saved":false}`. So the POST response cannot be trusted as proof; a real
+  Like round-trip against Spotify was not performed (it would modify the
+  library). Daemon binary (AArch64 Go 1.27.5) read: `handleApiRequest` handles
+  `get_saved` (`checkTrackSaved` -> `areEntitiesInLibrary`) and `set_saved`
+  (`setTrackSaved` -> CURATE/UNCURATE), request struct
+  `{Uri string "uri"; Saved bool "saved"}`, returns `{"saved":<bool>}`.
+- Harness: `heart: a slow write with lagging read-backs ...` (1.2 s POST,
+  two stale read-backs, heart stays optimistic then ends filled, read retried
+  >= 4 times) plus the original heart test.
+
+### Verification
+
+- Two consecutive builds identical: zip SHA `aa76d110...89a49c3b`, rootfs
+  `5550b683...3dfb298a9`; `verify_image.py` 38/38 PASS, e2fsck clean.
+- Page harness (Chromium 69 headless 480x800): **58/58 PASS**.
+- Chrome 69 compat scan PASS; voice helper 56/56; splash 19/19.
+- Screenshots (headless): `playing_page_dots.png` (vertical dots on the
+  playing card), `settings_status.png` (status section in Settings),
+  `settings_status_offline.png`, `settings.png`, `playing_lyrics.png`,
+  `playing_playlists.png`, `playing.png`.
+- Not verified on hardware: flashing .19; the dial paging, touch scroll /
+  lyrics hold, new page-dot column, Settings status on the real panel; a real
+  Spotify Like write from the device (no real like/unlike was performed).
+
+## 1.3.0-portrait.20 - rabbit-tech mascot redraw + accessory states; 12-hour AM/PM baseline; OS3 card text +25%
+
+Image: `OS3Thing-1.3.0-portrait.20.zip` (507,202,831 bytes), SHA-256
+`a0701e62eee3c0252b348317a2f1384b2429bc78239d1c9ceed15b3945518fd0`.
+Rootfs (both slots) `e1587c0016e27dc1d8fa5aca542b319277b0b66345ccea5d50af4bc7e2372118`; 466.75 MiB of 516.
+UI-only pass (`ui/`); version strings (`meta.json`, `/etc/mira/version.txt`).
+Two consecutive builds identical. Not flashed.
+
+### Home mascot redrawn (rabbit-tech sticker style)
+
+Reference: `OS3\reference\rabbit-tech-mascot\STYLE-GUIDE.md` + the four GIFs.
+The rabbit mascot is rabbit inc.'s character (unofficial reference use, not
+ours). The home-card rabbit is now a head-only die-cut sticker: cream fill
+`#EBE8E2`, black line, thick white outer keyline `#FEFEFE`, two blade ears
+(left leaning, right near upright), rounded wedge head, slash at the left edge
++ X eye + heavier arc eye, no mouth/nose, flat fills only. Authored in a
+240x320 quad (0.75 w:h, ears top ~40%, head lower ~58%) and placed
+`translate(75.6 6) scale(0.87)` in the 360x300 stage SVG; inline SVG only, no
+external asset. The page accent `#ffcf8a` (from `style.css`) is used on the
+accessories only, never on the rabbit; the sleeping zzz is now the accent too
+(was brand orange). The existing idle float (`mascotHop` 2.5 s, 13 px hop, +/-2
+deg sway, ears 2.9/3.4 s) is kept as the default float animation.
+
+White keyline = a twin of every silhouette path (`.mk`, stroke 29 = 9 black +
+2x10 white) painted first in `.key-layer`; the ear-flick key twins reuse the
+exact ear path so they share its fill-box pivot and turn with the ear.
+
+### Accessory states (one at a time) and priority
+
+`#bunny[data-mascot]` = `default | sunny | rainy | cold | snowy | windy |
+music | music-paused | query`, resolved by `mascotState()` (app-render.js) and
+applied by `renderMascot()`. CSS shows only the matching `.acc.a-<state>` set
+(7 sets: 5 weather + music + query). Priority, highest first:
+
+| Priority | State | Trigger | Accessory | Animation |
+| --- | --- | --- | --- | --- |
+| 1 | `query` | OS3 chat.message sent -> final agent reply (or error/close/expire/60 s) | AR eye display over ONE eye (right/arc eye): accent prism frame, dark lens, accent HUD bar/ticks, temple arm + accent module; X eye stays clear | default float (listening speed if listening) |
+| 2 | `music` | track loaded and `is_playing` | over-ear headphones (accent cups, black band over the crest behind the ears) | dance `mascotDance` 0.92 s (ears 1.3/1.5 s), `is-dancing` |
+| 2 | `music-paused` | track loaded, not playing | same headphones | default float (`mascotHop` 2.5 s) |
+| 3 | `sunny` / `rainy` / `cold` / `snowy` / `windy` | weather mapping below | sunglasses / rain hat / knit beanie / ski goggles / scarf | default float |
+| 4 | `default` | nothing matches | none | default float |
+
+- **Weather mapping** (`mascotWeather(w)`, app-data.js) from the current_weather
+  the page already fetches (`weathercode`, temperature C, `is_day`; `wind` is
+  now stored from `windspeed` km/h). Order: snow 71-77, 85, 86 -> `snowy`;
+  rain 51-67, 80-82, 95+ -> `rainy`; temperature < 5 C -> `cold`; wind >= 25 km/h
+  -> `windy`; clear/mainly clear (0 or 1) in daylight -> `sunny`; else
+  `default`. Clear at night is default. No reading, or a failed fetch with no
+  cache -> `default`; a failed refresh keeps the last reading (no flicker); one
+  transition per weather change.
+- **Music**: headphones + dance only while `is_playing`; loaded-but-paused keeps
+  the headphones on the default float; nothing loaded/stopped drops them.
+- **OS3 query**: `state.os3.queryPending` is set in `os3Send()` after the frame
+  is written and cleared on the final agent `chat.message`, an `error` /
+  `closing` / `admission.refused` frame, socket close, `os3CloseSocket()`,
+  `os3Expire()`, and a 60 s safety timer `OS3_QUERY_TIMEOUT_MS`. Drafts keep it
+  set.
+- **Listening pulses** still paint behind the rabbit in every accessory state;
+  `is-listening` speeds the hop to 1.15 s (0.62 s while dancing).
+- The sleeping `zzz` is hidden for `music` and `query`.
+
+### 12-hour clock: AM/PM on the numerals' baseline
+
+Dolac's photo of portrait.19 (12-hour mode) showed AM/PM sitting below the
+bottom of the digits, pinned to the clock box bottom. `.clock-ampm` now uses
+`bottom: 12px` (home: 152 px / line-height 0.96; Power Grotesk numerals
+baseline is 12 px above the box bottom) and `line-height: 0.82` so the suffix's
+box bottom is its own baseline; `#screensaver-time .clock-ampm { bottom: 13px }`
+(132 px / line-height 1). AM/PM sits flush with the bottom of the digits.
+Still out of flow (`left: 100%`): no width/height change, the within-1 px
+24-hour layout comparison still passes.
+
+### OS3 card text +25%
+
+The OS3 card's own text is 1.25x larger (other cards unchanged): log bubbles
+`.os3-msg` 16.9 px (13.5), `.os3-msg.sys` 15 px (12), `.os3-note` 15.6 px (12.5)
+with mono `code` 14.4 px (11.5), `.os3-chip` 15 px (12, 38 px tall), `#os3-mic`
+16.25 px (13, 44 px tall), `.os3-voice-hint` 14.4 px (11.5), `#os3-status`
+15 px (12), `.card-os3 .eyebrow` 14.4 px (11.5). Line-heights stay proportional;
+long unbroken words wrap (`overflow-wrap/word-break: break-word`); the log
+remains the only scroller with the same dial/touch scroll and themed 6 px
+scrollbar; bubbles stay inside the card and the 480 px panel.
+
+### Verification
+
+- `verify_image.py` 38/38; e2fsck clean; both slots equal; 466.75 MiB used.
+- Two consecutive builds identical: zip
+  `a0701e62eee3c0252b348317a2f1384b2429bc78239d1c9ceed15b3945518fd0`, rootfs
+  `e1587c0016e27dc1d8fa5aca542b319277b0b66345ccea5d50af4bc7e2372118`.
+- Page harness 61/61 (new: mascot artwork/doctype, weather mapping + states +
+  no flicker + failure default, music playing/paused/stopped, OS3 query window
+  + priority, listening alongside headphones, AM/PM baseline on home +
+  screensaver, OS3 card font sizes + no horizontal overflow incl. a 190-char
+  word), Chrome 69 compat scan PASS, voice helper 56/56, splash 19/19.
+- Screenshots (headless Chromium 69, 480x800, `tests/screenshots/`):
+  `mascot_default.png`, `mascot_sunny.png`, `mascot_rainy.png`,
+  `mascot_cold.png`, `mascot_snowy.png`, `mascot_windy.png`,
+  `mascot_music_playing.png`, `mascot_music_paused.png`, `mascot_os3_query.png`,
+  `mascot_priority_music_over_weather.png`, `home_mascot.png`,
+  `home_clock_12h.png`, `screensaver_12h.png`, `os3_chat.png`, plus the
+  re-rendered `home_idle.png`, `home_listening.png`, `os3_session.png`,
+  `os3_voice.png`, `os3_scrollbar.png`.
+
+No change to: daemon, rootfs base, helper, wake models, splash, boot, socket
+protocol, heart behaviour, page dots, dial paging.
+
+### Unverified on hardware
+
+Not flashed. The mascot states, the AM/PM alignment and the larger OS3 text are
+verified off-device in headless Chromium 69 at 480x800 only; their look on the
+real 480x800 panel (and the real weather/playing/query transitions over the
+tether) is unverified until flashed. The 60 s query-window safety timer was not
+waited out in a test (code path only; the reply/error/close clears were tested).
+
+## 1.3.0-portrait.21 - mascot redrawn from the reference GIF frame; OS3 card corner mascot; headband layering
+
+Image: `OS3Thing-1.3.0-portrait.21.zip` (507,199,985 bytes), SHA-256
+`c31ad31b85547a6ec9f7b8ad63cb346c0692f3162a0ffb6bd1e47e6c701baa98`.
+Rootfs (both slots) `e7e68355d5df5067abba4a380ef841f1125f862af36447324148cd2ba435c082`;
+466.76 MiB of 516. UI-only pass (`ui/`); version strings (`meta.json`,
+`/etc/mira/version.txt`). Two consecutive builds identical. Not flashed.
+
+### Mascot redrawn by tracing the reference GIF frame 0
+
+Dolac rejected the portrait.20 art (blunt wedge head, two fat slab ears, face
+stuck on). The new rabbit is traced from frame 0 of
+`rabbit_r1_playful_animated.gif` (middle sticker), isolated as the rabbit body
+(cream fill + black line, keyline excluded), cropped to its bounding box and
+normalised to a 103x135 body space (matches the canonical favicon mark,
+aspect 0.763):
+
+- head: vertical sides at x 4.5 / 102.7, peaked ridge between the ears at
+  y ~41 (crotch at 30.7% height), top-left shoulder sloping down to the left
+  side, 45-degree slot line under the right ear out to the right side,
+  chamfered bottom corners with a flat bottom at y 135;
+- ears: tapered blades - left leans 25 deg from vertical with a rounded base
+  sitting on the head's shoulder; right has a vertical inner edge and an outer
+  edge flaring from x 68 at the top to 99.6, with a 45-degree cut base;
+- face: slash at the left edge (curved tick), X eye, heavier arc eye; no
+  mouth/nose; face sits on the left half of the head (3/4 view);
+- line 4 units (of 103 body width), face 3 / 3.5, white die-cut keyline 4
+  outside; flat fills only, accent `#ffcf8a` on accessories only.
+
+Path coordinates are the traced line-centre outline (trace inset by half the
+4-unit line: `x' = x * 0.9626 + 1.93`); the body group is placed
+`translate(75.59 8.19) scale(2.0272)` in the 360x300 stage (same on-screen
+footprint as before, ~201x264 px). Overlaying the drawn outline on the traced
+frame gives **silhouette IoU 0.961** (bbox-normalised, 103x135); the
+portrait.20 wedge scores 0.874 on the same measure and the new harness test
+requires `>= 0.93`.
+
+The state machine is unchanged: query > music (playing / paused) > weather
+(sunny / rainy / cold / snowy / windy) > default, the weather mapping, the
+query window, the 60 s cap, listening pulses behind the rabbit, the idle
+float and dance all keep working. Accessories were redrawn for the new head:
+sunglasses, rain hat (crown + accent band behind the ears, brim in front),
+knit beanie (accent crown + cream ribbed cuff), ski goggles, scarf (wrap +
+knot + tail), over-ear headphones, AR one-eye display over the arc eye with
+temple arm + accent module.
+
+### Headphone layering (Dolac's feedback)
+
+The headband crosses the ears in FRONT of them but goes BEHIND the head: a
+copy is painted before the head (the opaque cream head, its ink line and the
+face strokes cover it, so the band never crosses the face or eye), and a
+second copy clipped to the two ear silhouettes is painted after the ears. The
+left cup now sits behind the head's left edge (only its outer crescent shows,
+as in the reference headset sticker); the right cup stays in front. A harness
+assertion checks the layer order (band before head; ear-clipped band after
+the ears; left cup before head; right cup after face).
+
+### OS3 card corner mascot (second instance of the same drawing)
+
+One drawing, two instances: the rabbit artwork now lives once in
+`#mascot-tpl` (a 0x0 inline svg in `index.html`) and `buildMascot()`
+(app-render.js, called once from init) clones it into the home stage
+(`#bunny-svg`) and into a new corner box on the OS3 card (`#os3-mascot`),
+then drops the template from the DOM. Both instances carry identical path
+data (asserted by the harness).
+
+The corner box sits at `right: 26px; bottom: 74px`, sized by the CSS variable
+`--os3-mascot-w` (104 px, svg viewBox 56 -6 252 298 -> 104x123 px; the drawn
+rabbit is ~84 px wide inside it). It is right of the chip rows and the Talk
+row, below the log (and its themed scrollbar) and above the nav dots; the
+chips and voice row reserve the same width (`margin-right: calc(var(
+--os3-mascot-w) + 14px)`, so the default chip layout is unchanged) and long
+chip labels wrap/ellipsize instead of running into it.
+
+States are OS3-only: the same AR one-eye display while `state.os3.queryPending`
+is set (`os3MascotState()`), listening pulses behind the rabbit while the
+voice helper listens (`is-listening` mirrored by `renderVoice()`), otherwise
+the plain rabbit (no weather/music accessory on this instance). The pulses
+use the same 2.1 s ring but scaled to the corner box (`pulseRingCorner`) so
+they stay inside the clipped svg. Animations run only while the OS3 card is
+the visible card (`body[data-card="os3"]`; the rule pauses them otherwise and
+the hidden card already stops them).
+
+### Checks
+
+- `verify_image.py` 38/38; e2fsck clean; both slots equal; 466.76 MiB used.
+- Two consecutive builds identical (zip + rootfs hashes above).
+- Page harness (Chromium 69 headless 480x800) **63/63** - 2 new tests:
+  - mascot silhouette vs the traced reference rows (IoU 0.959 measured, gate
+    >= 0.93; notch open at 22% height; body aspect 0.76);
+  - OS3 card corner mascot: corner box clear of chips / Talk / hint / nav /
+    log at the default chip text and with an over-long chip label, drawn
+    rabbit inside its box, plain while home shows music, query visor on
+    `queryPending`, listening pulses visible + behind the rabbit + hidden
+    again when idle, long scrolled log clear, animations paused off-card,
+    identical path data to the home instance; plus the headphone layer-order
+    assertions in the music test.
+- Chrome 69 compat scan PASS; voice helper 56/56; splash 19/19.
+
+### Screenshots (`tests/screenshots/`, 480x800)
+
+`mascot_default.png`, `mascot_sunny.png`, `mascot_rainy.png`,
+`mascot_cold.png`, `mascot_snowy.png`, `mascot_windy.png`,
+`mascot_music_playing.png`, `mascot_music_paused.png`, `mascot_os3_query.png`,
+`mascot_priority_music_over_weather.png`, `home_mascot.png`,
+`mascot_vs_reference.png` (side-by-side sheet: reference GIF frame 0, new
+default, all accessory states and the OS3 corner states), `os3_mascot.png`,
+`os3_mascot_query.png`, `os3_mascot_listening.png`, `os3_mascot_long_log.png`.
+
+### Unverified on hardware
+
+Not flashed. The new drawing, its accessory states, the headphone layering and
+the OS3 corner mascot are verified in headless Chromium 69 at 480x800 only,
+not on the real panel; real weather / playing / query transitions and the
+animation cost on the 512 MB device are untested.
+
+## 1.3.0-portrait.22 - mascot design pass (rim-less, measured face, hats over ears); splash re-render; 4th chip; corner fit
+
+Image: `OS3Thing-1.3.0-portrait.22.zip` (507,204,063 bytes), SHA-256
+`5fc5fb040aa0f22eac7e1a4c29beaeb3c3e55926b32b5ba3c6f228a3210a4d63`.
+Rootfs (both slots) `7d231f7e2f0644ac2d454e0b98f30cff3538e9eff9a1bec7c4ef1cb276bb36cd`;
+466.77 MiB of 516. UI + splash pass (`ui/`, `splash/`, `overlay/etc/weston/`),
+version strings (`meta.json`, `/etc/mira/version.txt`). Two consecutive builds
+identical. Not flashed.
+
+### What was goofy in portrait.21, and what changed
+
+portrait.21 got the silhouette right (IoU 0.961) but the face and accessories
+were guessed, not measured:
+
+| Portrait.21 problem | Portrait.22 fix |
+| --- | --- |
+| Arc eye huge: 0.24 of head width, low, thick semicircle | Arc eye 0.150 of head width (reference 0.150), x 0.333..0.487, y 0.661..0.780, stroke 4.2; asymmetric - right end sweeps lower like the sticker |
+| X eye a stubby rotated cross (11 units wide x 14 tall, arms at ~25/30 deg) | Clean 45-degree X, ink 0.146..0.256 x 0.651..0.782, stroke 3.8 |
+| Slash a long diagonal running along the left outline (y 84.5..97.4) | Short reference hook at the left edge: ink x 0.045..0.134, y 0.526..0.607, stroke 3.8 |
+| White die-cut keyline / sticker rim - loud, cut-out look (Dolac: rim-less everywhere) | No keyline: flat cream #EBE8E2 fill + black ink line only, page and splash |
+| Hats sat behind the ears (beanie crown/pom tucked behind, ears through the dome) | Rain hat, beanie, goggles, sunglasses painted AFTER the ears; ear tips poke out above the hat |
+| Accessories oversized/awkward (wide floppy brim, bullseye headphone cups, visor off-centre) | Round sunglasses on the eye band; bucket rain hat (dome + accent band + brim); ribbed knit beanie with pom; ski goggles; scarf; headphones with a cup highlight; AR visor centred on the arc eye |
+| OS3 corner box clipped the ear tips at the top of the hop | Padded viewBox `44 -28 268 322` (104x125 px box): whole silhouette incl. ears stays inside through the float |
+| Only 3 suggestion chips | 4th chip: "What's next?" -> sends "What should I do next?" as a chat.message (same handler/voice as the other three) |
+
+### Face: measured from the reference sticker
+
+Frame 0, middle sticker of `rabbit_r1_playful_animated.gif`; head box
+x 10.6..110.7 px, y 48..143.5 px (100.1 x 95.5 px). Ink box (stroke included)
+as a fraction of the head box:
+
+| Mark | Reference | Drawn (harness measurement) | Stroke / head width |
+| --- | --- | --- | --- |
+| slash/hook | x 0.044..0.134, y 0.524..0.607 | x 0.045..0.134, y 0.526..0.607 | 0.040 (ref 0.040) |
+| X eye | x 0.154..0.254, y 0.649..0.785 | x 0.146..0.256, y 0.651..0.782 | 0.040 (ref 0.040) |
+| arc eye | x 0.334..0.484, y 0.660..0.764 | x 0.333..0.487, y 0.661..0.780 | 0.044 (ref 0.044, heavier) |
+
+Tolerance 0.02 of the head box on every edge; the harness also gates the arc
+as the heavier stroke, the X aspect (1.0-1.45) and the arc width (~1.2-1.7x
+the X). Body-space paths: slash `M 12.4 93.6 ...` sw 3.8; X
+`M 22.0 102.2 L 28.6 110.2` / `M 28.6 102.2 L 22.0 110.2` sw 3.8; arc
+`M 39.8 106.2 ... 50.2 109.8` sw 4.2. Silhouette (head + ears) unchanged:
+**IoU 0.959** vs the traced frame (gate >= 0.93).
+
+### Rim-less (house style, all projects)
+
+No key layer, no `.mk` twins, no white stroke/fill in `.bunny-body`; harness
+asserts `keyParts === 0` and `whiteParts === 0` on both instances. The shared
+reference `OS3/reference/rabbit-tech-mascot/STYLE-GUIDE.md` (plus its
+README/REPORT) now states the rim-less rule for every current and future
+project, noting the GIFs still show rabbit inc.'s white rim (shapes, faces,
+accessory placement and animation are still cribbed from them).
+CategoryHopper 2.3.x still carries the rim - its own follow-up, not this lane.
+
+### Splash
+
+`splash/make_splash.py` draws the rim-less traced mascot (cream fill + black
+ink, face strokes 3.8/3.8/3.8/4.2, 226 px wide). Wordmark colours swapped:
+**"OS3" white `#FFFFFF`**, **"Thing" rabbit.tech orange `#FF4D06`**; the
+wordmark ink box is centred on x=240. `splash/splash-480x800.png`,
+`bootup_spotify.bmp` and `logo.dump` regenerated; overlay
+`etc/weston/background.png` updated. `check_splash.py` 19/19.
+
+### OS3 card corner + 4th chip
+
+- `#os3-mascot-svg` viewBox `44 -28 268 322` (was `56 -6 252 298`): the drawn
+  rabbit sits inside the 104x125 px box with slack above for the hop; harness
+  measures the artwork at `translateY(-13px) rotate(2.2deg)` in plain, query
+  and listening states and asserts it stays inside `#os3-mascot` and the
+  480x800 viewport.
+- 4th chip "What's next?" (`data-prompt` "What should I do next?") - a plain
+  `chat.message` send, same `.os3-prompts` handler, same voice as the plan /
+  updates / tasks chips. Harness asserts 4 chips, the labels/prompts and that
+  tapping the 4th sends its prompt, shows it in the log and turns the corner
+  mascot to query until the reply lands.
+
+### Checks
+
+- `verify_image.py` 38/38; e2fsck clean; both slots equal; 466.77 MiB used.
+- Two consecutive builds identical (hashes above).
+- Page harness (Chromium 69 headless 480x800) **65/65** - new: face
+  proportions vs measured reference, hat layering (paint order + raster
+  no-ear-over-hat); plus rim-less, corner-fit, 4-chip and corner-visitor
+  assertions.
+- Voice helper 56/56; splash 19/19; Chrome 69 compat scan PASS; no leftover
+  processes or ports.
+
+### Screenshots (`tests/screenshots/`, 480x800)
+
+`mascot_default.png`, `mascot_sunny.png`, `mascot_rainy.png`,
+`mascot_cold.png`, `mascot_snowy.png`, `mascot_windy.png`,
+`mascot_music_playing.png`, `mascot_music_paused.png`, `mascot_os3_query.png`,
+`mascot_priority_music_over_weather.png`, `home_mascot.png`,
+`mascot_vs_reference.png` (reference frame 0 beside the default and all nine
+states + OS3 corner states), `mascot_face_closeup.png` (reference face beside
+the drawn face, head box matched at 430 px), `os3_mascot.png`,
+`os3_mascot_query.png`, `os3_mascot_listening.png`, `os3_mascot_long_log.png`,
+`boot_splash.png`.
+
+### Unverified on hardware
+
+Not flashed. Everything is verified in headless Chromium 69 at 480x800 (and
+the splash in `check_splash.py` / the Chromium render of its fixture), not on
+the real panel: real weather / playing / query transitions, the new hat
+layering on hardware, and animation cost on the 512 MB device are untested.
+CategoryHopper's rim removal is not done here.
+
+## 1.3.0-portrait.23 - hat ear clip (ear bases hidden under the beanie and rain hat)
+
+Image: `OS3Thing-1.3.0-portrait.23.zip` (507,189,659 bytes), SHA-256
+`2d6ab5d3f3a13757fba11fad65bdc0687b18d535e2bea2c4860b3de105c53037`.
+Rootfs (both slots) `1752b6435f1015e440c0013432607f22f4a65e1359e23683faadfd422a8e0f92`;
+466.77 MiB of 516. UI-only pass (`ui/index.html`, `ui/style.css`), tests,
+version strings (`meta.json`, `/etc/mira/version.txt`). Two consecutive builds
+identical. Not flashed.
+
+### What was off in portrait.22
+
+Dolac, after seeing portrait.22 on the device: "The fixed accessory work is
+better, but its still a bit off, you shouldnt be able to see the base of the
+ears for accessories like hats."
+
+Portrait.22 painted the hats after the ears, but the full ears were still drawn
+underneath: the ear outline and base showed beside and below the beanie crown
+and cuff and the rain-hat crown, so the ear read as passing through the hat.
+
+In the reference stickers (beanie, bucket hat, cap, top hat) only the ear tip
+pokes out above the hat; the ear below the hat line is not drawn and the hat's
+own outline is the silhouette there.
+
+### What changed
+
+| State | Change |
+| --- | --- |
+| cold - knit beanie | Crown widened to body x 4.6..99.4 (apex y 18.6), cuff x 2.8..101.2 (y 53.6..67.2), pom at (52, 10.2) r 8.2, 6 knit ribs + 7 cuff ribs re-spaced. Ears clipped to the region above the crown curve (#mascot-hat-clip-cold) |
+| rainy - bucket hat | Crown widened to x 6..98 (apex y 20.5), accent band x 6..98 (y 52..60), brim unchanged (x 3..101). Ears clipped above the crown curve (#mascot-hat-clip-rainy) |
+| snowy - ski goggles | Unchanged: sits on the eye band, clear of the ear bases - ears not clipped |
+| sunny - sunglasses | Unchanged: eye band, clear of the ear bases - ears not clipped |
+| windy - scarf | Unchanged: neck wrap, clear of the ears - ears not clipped |
+| music / music-paused | Unchanged: band in front of ears / behind head, left cup behind, right cup front |
+| query | Unchanged: AR visor over one eye |
+| default | Unchanged: no accessory, silhouette IoU 0.959 |
+
+How the ear clip works:
+
+- Each ear is wrapped in a non-animated `<g class="ear-slot">` around the
+  animated `.ear.ear-l` / `.ear.ear-r` group. The flick animation still runs on
+  the inner group, so the cut stays locked to the hat.
+- Two clipPaths in `#bunny-svg` defs are the region ABOVE each hat's crown
+  curve (the crown path continued horizontally at its base):
+  `#mascot-hat-clip-cold` (beanie crown `M 4.6 62 C 4.6 37 22 20 52 18.6
+  C 82 20 99.4 37 99.4 62`, base y 62) and `#mascot-hat-clip-rainy`
+  (rain-hat crown `M 6 60 C 6 35 22 21.5 52 20.5 C 82 21.5 98 35 98 60`,
+  base y 60).
+- CSS clips the wrapper only in those states:
+  `.mascot-root[data-mascot="cold"] .ear-slot { clip-path: url(#mascot-hat-clip-cold); }`
+  and `rainy` / `#mascot-hat-clip-rainy`. The crown is painted after the ears
+  and covers the cut, so the crown outline is the silhouette and only the ear
+  tip pokes out above it.
+- Rim-less is untouched (no white keyline). Splash unchanged (default mascot,
+  no hat) and still renders (19/19).
+
+### Tests
+
+- `tests/run_page_tests.mjs` `mascot hats` extended (page harness 65/65):
+  for cold and rainy it reads the `.ear-slot` computed clip (expects
+  `mascot-hat-clip-<state>`), rasterises the clipped ears and hat fills at 4x
+  and asserts:
+  - `belowHatLine = 0`: no visible ear fill or ink pixel below the crown's top
+    curve outside the hat;
+  - the ear tip above the crown is still drawn (`visEar > 800` px, both sides
+    `> 200` px);
+  - non-vacuous: the unclipped ear would leave `rawBelow > 500` px below the
+    crown line (cold 3591, rainy 1580).
+  snowy / sunny assert no clip. Paint order (`hat group > .ear-slot[1]`) and
+  `earOverHat = 0` are kept.
+- `mascot music`: headphone paint order now measured through the `.ear-slot`
+  wrappers; all other assertions unchanged.
+- `tests/make_mascot_sheet.py` adds `mascot_hats_closeup.png`: cold, rainy,
+  snowy, sunny and windy rendered from `#mascot-tpl` at 600x720 (own CSS +
+  defs) beside the matching reference sticker cell; the existing
+  `mascot_vs_reference.png` and `mascot_face_closeup.png` are re-rendered.
+
+### Checks
+
+- `verify_image.py` 38/38; e2fsck clean; both slots equal; 466.77 MiB used.
+- Two consecutive builds identical (hashes above).
+- Page harness (Chromium 69 headless 480x800) **65/65**; `MASCOT_IOU 0.9591`.
+- Voice helper 56/56; splash 19/19; Chrome 69 compat PASS; no leftover
+  processes or ports.
+- Mirror synced to `C:\Users\nonmi\OS3\carthing-mira-os3\`.
+
+### Screenshots (`tests/screenshots/`, 480x800)
+
+`mascot_default.png`, `mascot_sunny.png`, `mascot_rainy.png`,
+`mascot_cold.png`, `mascot_snowy.png`, `mascot_windy.png`,
+`mascot_music_playing.png`, `mascot_music_paused.png`, `mascot_os3_query.png`,
+`mascot_priority_music_over_weather.png`, `home_mascot.png`,
+`os3_mascot.png`, `os3_mascot_query.png`, `os3_mascot_listening.png`,
+`os3_mascot_long_log.png`, `boot_splash.png`, and the sheets
+`mascot_vs_reference.png`, `mascot_face_closeup.png`, and the new
+`mascot_hats_closeup.png` (each hat/head-wear state beside its reference).
+
+### Unverified on hardware
+
+Not flashed. Everything is verified in headless Chromium 69 at 480x800 (and the
+splash in `check_splash.py`), not on the real panel: the ear clip in the
+device's Chromium, the hat alignments on the panel, and animation cost on the
+512 MB device are untested.
