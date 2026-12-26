@@ -1,18 +1,20 @@
 #!/usr/bin/env node
 /*
- * OS3Thing portrait.25 - headless preview of the animated boot splash.
+ * OS3Thing portrait.26 - headless preview of the boot splash wordmark fill.
  *
  * Loads the real ui/ page in headless Chromium 69 at 480x800, freezes the
- * #boot-splash CSS animations at 8 timestamps across the 1.4 s loop (negative
- * animation-delay + paused) and saves each frame. tests/make_boot_splash_gif.py
- * assembles the frames into screencast GIFs.
+ * #boot-splash CSS animations at 8 timestamps across the 1.25 s wordmark fill
+ * (negative animation-delay + paused) and saves each frame: frame-00 is the
+ * empty outline at t=0, in-between frames are partial fills, frame-07 is the
+ * full fill at t=1250 ms. The rabbit keeps its 1.4 s loop across the capture.
+ * tests/make_boot_splash_gif.py assembles the frames into a GIF.
  *
  * The splash's own 1250 ms auto-dismiss timer is suppressed for the capture
  * only (setTimeout with delay 1250 is skipped) so all 8 frames come from the
  * one live overlay.
  *
  * Usage: node tests/run_boot_splash_preview.mjs [--chrome <exe>]
- * Output: tests/screenshots/boot_splash_anim/frame-00.png .. frame-07.png
+ * Output: tests/screenshots/boot_splash_fill/frame-00.png .. frame-07.png
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,13 +27,13 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TESTS_DIR = __dirname;
 const UI_DIR = path.resolve(TESTS_DIR, '..', 'ui');
-const OUT_DIR = path.join(TESTS_DIR, 'screenshots', 'boot_splash_anim');
+const OUT_DIR = path.join(TESTS_DIR, 'screenshots', 'boot_splash_fill');
 const DEFAULT_CHROME = 'C:\\Users\\nonmi\\.os3\\sandbox\\agent_1e310c25c33e49169eda2baf64ba81b6\\chromium69\\chrome-win32\\chrome.exe';
 const argv = process.argv.slice(2);
 const argVal = (flag, def) => { const i = argv.indexOf(flag); return i >= 0 && argv[i + 1] ? argv[i + 1] : def; };
 const CHROME = argVal('--chrome', process.env.CHROME69 || DEFAULT_CHROME);
 
-const W = 480, H = 800, FRAMES = 8, PERIOD_MS = 1400;
+const W = 480, H = 800, FRAMES = 8, FILL_MS = 1250;
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'application/javascript', '.png': 'image/png', '.otf': 'font/otf', '.ttf': 'font/ttf' };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -127,8 +129,14 @@ async function main() {
       if (ready) break;
       await sleep(100);
     }
+    // wait for the fill layer's image too
+    for (let i = 0; i < 60; i++) {
+      const ready2 = await evalJs("(function(){var b=document.querySelector('#boot-splash .bs-fill-img');return !!(b&&b.complete&&b.naturalWidth===480);})()");
+      if (ready2) break;
+      await sleep(100);
+    }
     for (let i = 0; i < FRAMES; i++) {
-      const ms = Math.round(i * PERIOD_MS / FRAMES);
+      const ms = Math.round(i * FILL_MS / (FRAMES - 1));
       await evalJs(`(function(){
         var st = document.getElementById('bs-preview-style');
         if (!st) { st = document.createElement('style'); st.id = 'bs-preview-style'; document.head.appendChild(st); }

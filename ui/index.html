@@ -11,11 +11,15 @@
 <!-- portrait.25: animated boot splash. U-Boot and weston show the still splash
      bitmap (splash/bootup_spotify.bmp, /etc/weston/background.png) before
      Chromium starts; this overlay is the same picture the moment the page
-     paints (splash-bg.png = that bitmap's background + wordmark, no rabbit),
-     with the rabbit as SVG so it can bop, wiggle its ears and blink. app-main.js
-     fades it out after one short loop. Same paths as #mascot-tpl below. -->
+     paints, with the rabbit as SVG so it can bop, wiggle its ears and blink.
+     portrait.26: the wordmark starts hollow (splash-outline.png = background +
+     outline-only letters) and the filled wordmark (splash-bg.png) is wiped over
+     it left to right, timed to the splash's own 1.25 s lifetime (the page has
+     no real boot-progress signal; see ui/README.md). app-main.js fades it out
+     after one short pass. Same paths as #mascot-tpl below. -->
 <div id="boot-splash" aria-hidden="true">
-  <img class="bs-bg" src="splash-bg.png" width="480" height="800" alt="">
+  <img class="bs-bg" src="splash-outline.png" width="480" height="800" alt="">
+  <div class="bs-fill"><img class="bs-fill-img" src="splash-bg.png" width="480" height="800" alt=""></div>
   <svg class="bs-rabbit" viewBox="0 0 480 800" width="480" height="800" focusable="false">
     <g class="bs-bop">
       <g class="bs-sway">

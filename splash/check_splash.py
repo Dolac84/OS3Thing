@@ -25,7 +25,7 @@ import struct
 import sys
 import zlib
 
-from PIL import Image
+from PIL import Image, ImageChops, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(HERE)
@@ -158,6 +158,54 @@ def main():
           all(wm.getpixel((x, y)) == px[x, y] for y in range(500, 800) for x in range(480)))
     check("ui/splash-bg.png == splash/splash-wordmark-480x800.png",
           os.path.isfile(ui_bg) and sha(open(ui_bg, "rb").read()) == sha(open(wm_path, "rb").read()))
+
+    # ---- portrait.26: hollow wordmark for the fill start state ----
+    ol_path = os.path.join(HERE, "splash-outline-480x800.png")
+    ui_ol = os.path.join(PROJECT, "ui", "splash-outline.png")
+    ol = Image.open(ol_path).convert("RGB")
+    check("outline PNG is 480x800 on #121212",
+          ol.size == (480, 800) and ol.getpixel((0, 0)) == (0x12, 0x12, 0x12)
+          and ol.getpixel((479, 799)) == (0x12, 0x12, 0x12))
+    check("ui/splash-outline.png == splash/splash-outline-480x800.png",
+          os.path.isfile(ui_ol) and sha(open(ui_ol, "rb").read()) == sha(open(ol_path, "rb").read()))
+
+    def _mask(im):
+        m = Image.new("L", (480, 800), 0)
+        p, q = im.load(), m.load()
+        for yy in range(480, 720):
+            for xx in range(480):
+                if p[xx, yy] != (0x12, 0x12, 0x12):
+                    q[xx, yy] = 255
+        return m
+
+    fill_mask, ol_mask = _mask(wm), _mask(ol)
+    ol_n = sum(1 for v in ol_mask.getdata() if v)
+    olpx = ol.load()
+    # hollow: glyph interiors (fill eroded 2 px) must be mostly background in the
+    # outline image; only the stroke band may carry ink there
+    inner = fill_mask.filter(ImageFilter.MinFilter(5))
+    inner_n = sum(1 for v in inner.getdata() if v)
+    dark_in = sum(1 for yy in range(480, 720) for xx in range(480)
+                  if inner.getpixel((xx, yy)) and max(olpx[xx, yy]) < 45)
+    check("outline letters are hollow (glyph interiors left at #121212)",
+          ol_n > 5000 and dark_in > inner_n * 0.25,
+          "%d/%d interior px still background, outline %d px" % (dark_in, inner_n, ol_n))
+    # the outline sits on the filled wordmark's contour: dilating the outline by
+    # 4 px must cover the contour band of the fill
+    contour = ImageChops.subtract(fill_mask, fill_mask.filter(ImageFilter.MinFilter(13)))
+    covered = ImageChops.multiply(contour, ol_mask.filter(ImageFilter.MaxFilter(9)))
+    contour_n = sum(1 for v in contour.getdata() if v)
+    covered_n = sum(1 for v in covered.getdata() if v)
+    check("outline traces the filled wordmark contour (dilated outline covers the edge)",
+          contour_n > 0 and covered_n >= contour_n * 0.95,
+          "%d/%d contour px covered" % (covered_n, contour_n))
+    white_ol = sum(1 for yy in range(480, 720) for xx in range(480)
+                   if olpx[xx, yy][0] > 180 and olpx[xx, yy][1] > 180 and olpx[xx, yy][2] > 180)
+    orange_ol = sum(1 for yy in range(480, 720) for xx in range(480)
+                    if olpx[xx, yy][0] > 180 and olpx[xx, yy][1] > 40 and olpx[xx, yy][1] < 150
+                    and olpx[xx, yy][2] < 90)
+    check("outline keeps the colours: white 'OS3' and orange 'Thing'",
+          white_ol > 200 and orange_ol > 200, "white %d px, orange %d px" % (white_ol, orange_ol))
 
     # ---- logo.dump ----
     logo = open(logo_path, "rb").read()

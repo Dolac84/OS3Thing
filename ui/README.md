@@ -776,26 +776,44 @@ with a NOAA-style sunrise equation (no network). Weather cache key:
   `?offline=1` test pages; without it offline pages never contact the helper).
 - `window.__dash = { card, setCard, state, place, weatherUrl, loadWeather, toggleTempUnit, formatTemp, toggleClockFormat, clockMarkup, toggleSaved, syncSaved, fetchSaved, savedState, os3Send, openBt, closeBt, openHotwords, closeHotwords, loadHotwords, pickHotword, hotwordSay, hotwordCurrent, closeRebootPrompt, voiceStart, voiceCancel, voicePoll, voiceCtl, voiceParseSpotify, voiceRunSpotify, openOs3Connect, closeOs3Connect, os3SessionRefresh, os3JwtExp, setNpPage, stepNpPage, loadPlaylists, playPlaylist, openSettings, closeSettings }`. `npPage` is on `state`.
 
-## Animated boot splash (portrait.25)
+## Animated boot splash (portrait.25, wordmark fill portrait.26)
 
 The Car Thing's U-Boot/weston boot splash is a still bitmap (`splash/`); the
 first thing this page can animate is its own load. `#boot-splash` in
-`index.html` is the same picture as the still splash: `splash-bg.png` (the
-splash bitmap's background + wordmark, no rabbit) plus the rabbit as SVG using
-the `#mascot-tpl` paths, placed at the bitmap's geometry (`translate(125.963
-178.254) scale(2.20874)` = 226 px wide, top y=180, centred on x=240).
+`index.html` is the same picture as the still splash: the background + wordmark
+with no rabbit (`splash-outline.png` at start, `splash-bg.png` for the fill)
+plus the rabbit as SVG using the `#mascot-tpl` paths, placed at the bitmap's
+geometry (`translate(125.963 178.254) scale(2.20874)` = 226 px wide, top y=180,
+centred on x=240).
 
+- **Wordmark fill (portrait.26).** The base picture is `splash-outline.png`
+  (same background and wordmark layout, letters hollow: white `#FFFFFF` "OS3",
+  orange `#FF4D06` "Thing"). Over it sits `.bs-fill` (overflow-hidden clip,
+  left 54 px = the wordmark's ink box) containing `.bs-fill-img`
+  (`splash-bg.png`, the filled wordmark, shifted 54 px left). The clip's width
+  animates 0 -> 372 px over 1.25 s (`bsWordFill`, linear, forwards), so the
+  fill starts on the first glyph and reaches full at the same moment the splash
+  dismisses.
+- **Timed, not a boot signal.** The page has no real boot-progress signal: it
+  cannot know how far U-Boot/kernel/weston are, and its own init (daemon poll,
+  weather, playlists) is the dashboard already running underneath. So the fill
+  is an honest timed wipe across the splash's own 1250 ms lifetime
+  (`SPLASH_MIN_MS`), not a progress meter claiming to know boot state. An
+  early key/wheel/tap dismisses it at whatever fill point it has reached.
 - `style.css`: `.bs-bop` (11 px bop), `.bs-ear-l` / `.bs-ear-r` (ear flops),
   `.bs-sway` (1.4 deg) and `.bs-eye` (arc-eye blink), all on a 1.4 s loop.
   Cream `#EBE8E2` fill + black ink, no hats (the splash art has none).
 - `app-main.js`: `armBootSplash()` / `dismissBootSplash()` fade the overlay out
   after 1250 ms (`SPLASH_MIN_MS`) or on the first key / wheel / pointerdown,
   remove the node after 300 ms, and expose `window.__dash.bootSplash()` ->
-  `{present, dismissed}` for tests. The dashboard runs underneath the whole
+  `{present, dismissed, progress}` for tests (`progress` is elapsed/1250,
+  clamped 0..1, 1 once dismissed). The dashboard runs underneath the whole
   time, so nothing waits on the animation.
 - Headless preview: `node tests/run_boot_splash_preview.mjs` (8 frames at
-  480x800, `tests/screenshots/boot_splash_anim/`), then
-  `python tests/make_boot_splash_gif.py` -> `tests/screenshots/boot_splash_anim.gif`.
+  480x800 across the 1.25 s fill, `tests/screenshots/boot_splash_fill/`), then
+  `python tests/make_boot_splash_gif.py` ->
+  `tests/screenshots/boot_splash_fill.gif` (frame 00 empty outline, frame 07
+  full fill).
 
 ## Chrome 69 notes
 
