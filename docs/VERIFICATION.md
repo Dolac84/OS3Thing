@@ -835,3 +835,36 @@ frame 05 the arc eye blinked to a line.
 Not verified: how the still-to-animated hand-off looks on the real panel
 (U-Boot BMP -> weston PNG -> Chromium overlay), and per-frame animation cost on
 the 512 MB device. Not flashed.
+
+# portrait.26 (boot splash wordmark fill) verification, 2026-12-26 UTC
+
+Built on Luminox from `origin/main` (`8e13c3d`). Output:
+`OS3Thing-1.3.0-portrait.26.zip`, 507,153,489 bytes, SHA-256
+`ffd785b4f0f0cdda0566b4f4afa6d0ba1e40e312d719ff908087ffba3e79fa8c`; rootfs
+`a0501b208fff2e3a103f9af7c2825bcd9b1030dc47c15a3036a2a7ccda776a8e`; 466.84 MiB
+used of 516.
+
+| Check | Result |
+| --- | --- |
+| `build/build_image.py` x2 | identical zip SHA-256 `ffd785b4...79fa8c`, rootfs SHA-256 `a0501b20...776a8e` |
+| `build/verify_image.py` | 38/38 PASS (13 top-level UI files incl. new `splash-outline.png`; version = `1.3.0-portrait.26`) |
+| `splash/check_splash.py` | 27/27 PASS (+5: outline 480x800 on #121212; byte-identical to `ui/splash-outline.png`; hollow glyph interiors 5106/9878 px background; traces the filled contour 12968/12968; white/orange colours) |
+| `tests/compat_check.mjs` | PASS, 0 violations (Chrome 69) |
+| `tests/run_page_tests.mjs` | 67/67 PASS, 0 fatal; `boot splash` test 37 checks |
+| Headless preview | `tests/run_boot_splash_preview.mjs` (Chromium 69 headless, 480x800): 8 frames at 0..1250 ms; `tests/make_boot_splash_gif.py` -> `boot_splash_fill.gif`, 112,590 bytes |
+| process cleanup | Chrome tree killed by PID, temp profile removed; no leftover process or port |
+
+What the `boot splash` test proves (headless Chromium 69, 480x800): the overlay
+is present at page load, base picture `splash-outline.png` loaded 480x800, fill
+layer `splash-bg.png` loaded, `.bs-fill` carries `bsWordFill` at 1.25 s linear
+forwards; freezing the clip at 0 / 625 / 1250 ms gives widths 0 / ~186 / 372 px
+(prefill outline only, half fill, full fill); `bootSplash().progress` is in
+0..1 while up and 1 at dismissal; the rabbit transform/animation checks and the
+auto-dismiss + first-key dismissal from portrait.25 are unchanged.
+
+What the preview frames show: frame 00 hollow wordmark outline, frame 03 "OS3"
+filled and "Thing" partly filled, frame 07 full solid wordmark; rabbit bops
+across the sequence.
+
+Not verified on hardware: the outline-to-fill look on the real 480x800 panel
+and its cost on the 512 MB device. Not flashed.

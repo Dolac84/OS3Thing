@@ -1993,6 +1993,27 @@ body.is-veiled #bunny-svg * { animation-play-state: paused; }
 #boot-splash .bs-bg,
 #boot-splash .bs-rabbit { position: absolute; left: 0; top: 0; display: block; }
 
+/* portrait.26: wordmark fill. The base picture has hollow letters; this clip
+   grows left to right over 1.25 s (the splash's own lifetime) revealing the
+   filled wordmark underneath. It starts at the wordmark's ink box (x=54, 372 px
+   wide) so the fill begins on the first glyph and ends on the last. Timed, not
+   tied to a boot signal - the page has none (ui/README.md). width-keyed so
+   Chrome 69 needs nothing newer than a plain keyframe animation. */
+#boot-splash .bs-fill {
+  position: absolute;
+  left: 54px;
+  top: 0;
+  width: 0;
+  height: 800px;
+  overflow: hidden;
+  animation: bsWordFill 1.25s linear forwards;
+}
+#boot-splash .bs-fill-img { position: absolute; left: -54px; top: 0; display: block; }
+@keyframes bsWordFill {
+  from { width: 0; }
+  to { width: 372px; }
+}
+
 .bs-shape { fill: #ebe8e2; stroke: #000; stroke-width: 4; stroke-linejoin: round; }
 .bs-face { fill: none; stroke: #000; stroke-linecap: round; stroke-linejoin: round; }
 

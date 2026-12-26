@@ -1837,3 +1837,42 @@ zip `OS3Thing-1.3.0-portrait.25.zip` (507,176,427 bytes), SHA-256
   `tests/make_boot_splash_gif.py` -> `tests/screenshots/boot_splash_anim/`
   (8 PNG frames at 480x800) and `tests/screenshots/boot_splash_anim.gif`.
 - Not flashed; not verified on the real panel.
+
+## 1.3.0-portrait.26 - wordmark outline fills during the boot splash
+
+UI pass + splash source (`ui/index.html`, `ui/style.css`, `ui/app-main.js`,
+`ui/splash-outline.png`, `splash/make_splash.py`, `splash/check_splash.py`,
+`splash/splash-outline-480x800.png`). Output zip
+`OS3Thing-1.3.0-portrait.26.zip` (507,153,489 bytes), SHA-256
+`ffd785b4f0f0cdda0566b4f4afa6d0ba1e40e312d719ff908087ffba3e79fa8c`; rootfs
+(both slots) `a0501b208fff2e3a103f9af7c2825bcd9b1030dc47c15a3036a2a7ccda776a8e`.
+
+- **Hollow wordmark asset.** `splash/make_splash.py` gained
+  `render_outline()` + a shared `wordmark_layout()` (so outline and fill
+  register pixel for pixel). `splash-outline-480x800.png` is the same #121212
+  splash with the wordmark drawn as a contour band only (~3.3 px stroke, no
+  fill; white "OS3", #FF4D06 "Thing"); copied to `ui/splash-outline.png`.
+- **Fill layer.** `#boot-splash` now paints `splash-outline.png` as its base
+  and a `.bs-fill` clip (overflow hidden, left 54 px = wordmark ink box) holding
+  `splash-bg.png`. Its width animates 0 -> 372 px over 1.25 s (`bsWordFill`,
+  linear, forwards) so the filled wordmark wipes left to right over the hollow
+  letters; rabbit animations from portrait.25 unchanged.
+- **Sync: timed, not a boot signal.** The page has no real boot-progress
+  signal - it cannot see U-Boot/kernel/weston stages, and its own init is the
+  dashboard already running underneath. So the fill is an honest timed wipe
+  across the splash's own 1250 ms lifetime (`SPLASH_MIN_MS`), not a progress
+  meter claiming to know boot state. Early key/wheel/tap still dismisses at
+  whatever fill point it reached. `bootSplash()` now also returns `progress`
+  (0..1, 1 once dismissed).
+- **Dismissal timing unchanged**: 1250 ms after init or first input, 300 ms
+  fade; boot never waits on the splash.
+- Tests: page harness 67/67 (boot splash test now 37 checks: outline/fill
+  assets, `bsWordFill` 1.25 s linear forwards, frozen clip widths 0 / ~186 /
+  372 at 0 / 625 / 1250 ms, seam progress); `check_splash.py` 27/27 (+5:
+  outline size/bg, byte-identical to `ui/splash-outline.png`, hollow glyph
+  interiors, traces the fill contour, colours); `verify_image.py` 38/38 (13
+  top-level UI files; version = 1.3.0-portrait.26); compat PASS; two builds
+  identical. Headless preview: 8 frames 480x800 in
+  `tests/screenshots/boot_splash_fill/` (frame 00 empty outline -> 07 full) and
+  `tests/screenshots/boot_splash_fill.gif` (112,590 bytes).
+- Not flashed; not verified on the real panel.

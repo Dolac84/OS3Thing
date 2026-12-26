@@ -88,3 +88,13 @@ the rabbit as animated SVG, so boot continues from the still frame into the
 same picture (see `ui/README.md`, "Animated boot splash"). `check_splash.py`
 verifies the wordmark-only PNG matches the full splash below y=500 and is
 byte-identical to `ui/splash-bg.png`.
+
+portrait.26: `make_splash.py` also writes `splash-outline-480x800.png` - the
+same picture with the wordmark drawn as a hollow contour band (stroke ~3.3 px,
+no fill; `OUTLINE_R = 5` at 3x, band = dilate(r) - erode(r) on the same glyph
+masks) - copied to `ui/splash-outline.png`. The page starts on that outline and
+wipes `splash-bg.png` over it (1.25 s, timed to the splash's own lifetime), so
+the wordmark fills from hollow to solid as boot proceeds. `check_splash.py`
+verifies the outline is 480x800 on `#121212`, hollow inside the glyphs, traces
+the filled wordmark contour, keeps white "OS3" / orange "Thing", and matches
+`ui/splash-outline.png` byte for byte.

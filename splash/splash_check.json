@@ -76,6 +76,31 @@
       "detail": ""
     },
     {
+      "name": "outline PNG is 480x800 on #121212",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "ui/splash-outline.png == splash/splash-outline-480x800.png",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "outline letters are hollow (glyph interiors left at #121212)",
+      "ok": true,
+      "detail": "5106/9878 interior px still background, outline 16905 px"
+    },
+    {
+      "name": "outline traces the filled wordmark contour (dilated outline covers the edge)",
+      "ok": true,
+      "detail": "12968/12968 contour px covered"
+    },
+    {
+      "name": "outline keeps the colours: white 'OS3' and orange 'Thing'",
+      "ok": true,
+      "detail": "white 3417 px, orange 3361 px"
+    },
+    {
       "name": "logo.dump has the 2 stock items (bootup_spotify, burn_mode)",
       "ok": true,
       "detail": "['bootup_spotify', 'burn_mode']"
@@ -111,7 +136,7 @@
       "detail": ""
     }
   ],
-  "passed": 22,
+  "passed": 27,
   "failed": 0,
   "metrics": {
     "mascot_bbox": [

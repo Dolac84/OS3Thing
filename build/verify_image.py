@@ -35,7 +35,7 @@ import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(HERE)
-OUT_VERSION = "1.3.0-portrait.25"
+OUT_VERSION = "1.3.0-portrait.26"
 # portrait.9 onward: the saved naming rule wants the image called OS3Thing
 OUT_NAME = "OS3Thing-%s.zip" % OUT_VERSION
 STOCK_VERSION = "1.3.0"
@@ -114,7 +114,9 @@ UI_JS_FILES = ["app-core.js", "app-data.js", "app-render.js", "app-sheets.js",
                "app-os3.js", "app-voice.js", "app-input.js", "app-main.js"]
 # portrait.25: splash-bg.png is the boot splash wordmark (no rabbit) behind the
 # page's animated boot splash; src is splash/splash-wordmark-480x800.png.
-UI_ASSET_FILES = ["splash-bg.png"]
+# portrait.26: splash-outline.png is that wordmark hollow (fill start state),
+# src is splash/splash-outline-480x800.png.
+UI_ASSET_FILES = ["splash-bg.png", "splash-outline.png"]
 UI_TOP_FILES = ["index.html", "style.css", "README.md"] + UI_JS_FILES + UI_ASSET_FILES
 
 
@@ -427,7 +429,7 @@ def main():
             check("all UI files are 0644 root:root; /etc/mira/ui and fonts/ are 0755 dirs",
                   files_ok and dirs_ok)
 
-            check("UI tree has exactly our 12 top-level files (index, style, README, 8 app parts, splash-bg.png) + fonts/ (Power Grotesk), no stock JS/Noto",
+            check("UI tree has exactly our 13 top-level files (index, style, README, 8 app parts, splash-bg.png, splash-outline.png) + fonts/ (Power Grotesk), no stock JS/Noto",
                   set(modes) == set(UI_TOP_FILES) | {"fonts"}
                   and set(modes_fonts) == set(UI_FONT_FILES),
                   str(sorted(modes_fonts)))

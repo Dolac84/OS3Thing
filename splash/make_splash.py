@@ -48,7 +48,7 @@ import struct
 import sys
 import zlib
 
-from PIL import Image, ImageChops, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONTS = os.path.join(HERE, "fonts")
@@ -208,6 +208,71 @@ def cap_size(path, text, target_cap, axes=None):
     return int(round(target_cap * 200.0 / (bb[3] - bb[1])))
 
 
+def wordmark_layout():
+    """Fonts, x, baseline and widths for the wordmark, optically centred on 240.
+
+    Glyph side bearings are not symmetric between "O" and "g", so the ink box
+    is measured and shifted to centre on x=240. Shared by render() and
+    render_outline() so the filled and hollow wordmarks sit pixel-identical.
+    """
+    pg_path = os.path.join(FONTS, "PowerGrotesk-Regular.otf")
+    fig_path = os.path.join(FONTS, "Figtree[wght].ttf")
+    size_pg = cap_size(pg_path, "OS3", WORD_CAP * SS)
+    size_fig = cap_size(fig_path, "T", WORD_CAP * SS, axes=[800])
+    fp = ImageFont.truetype(pg_path, size_pg)
+    ff = ImageFont.truetype(fig_path, size_fig)
+    ff.set_variation_by_axes([800])
+
+    scratch = Image.new("RGB", (W * SS, H * SS), BG)
+    sd = ImageDraw.Draw(scratch)
+    w_p = sd.textlength("OS3", font=fp)
+    w_f = sd.textlength("Thing", font=ff)
+    gap = WORD_GAP * SS
+    x = (W * SS - (w_p + gap + w_f)) / 2.0
+    base = WORD_BASELINE * SS
+    sd.text((x, base), "OS3", font=fp, fill=WHITE, anchor="ls")
+    sd.text((x + w_p + gap, base), "Thing", font=ff, fill=ORANGE, anchor="ls")
+    bb = ImageChops.difference(scratch, Image.new("RGB", (W * SS, H * SS), BG)).getbbox()
+    if bb:
+        x += int(round(W * SS / 2.0 - (bb[0] + bb[2]) / 2.0))
+    return fp, ff, x, base, w_p, gap
+
+
+# portrait.26: outline band radius at 3x (2*5 px band = ~3.3 px on the 480px page)
+OUTLINE_R = 5
+
+
+def _wordmark_mask(text, font, x, base):
+    """Binarised glyph mask (255 inside the letter) at 3x supersampling."""
+    m = Image.new("L", (W * SS, H * SS), 0)
+    ImageDraw.Draw(m).text((x, base), text, font=font, fill=255, anchor="ls")
+    return m.point(lambda v: 255 if v >= 128 else 0)
+
+
+def _outline_band(mask, r):
+    """Hollow contour: dilate by r minus erode by r (a band centred on the edge)."""
+    k = 2 * r + 1
+    return ImageChops.subtract(mask.filter(ImageFilter.MaxFilter(k)),
+                               mask.filter(ImageFilter.MinFilter(k)))
+
+
+def render_outline():
+    """Return the 480x800 RGB splash with the wordmark drawn as outline only.
+
+    portrait.26: the page's boot splash starts on this picture (hollow letters,
+    no fill) and wipes the filled wordmark (splash-bg.png) over it as boot
+    proceeds. Same layout, fonts and colours as render(); only the glyph fill is
+    replaced by its contour band, so the two layers register pixel for pixel.
+    """
+    fp, ff, x, base, w_p, gap = wordmark_layout()
+    os3 = _outline_band(_wordmark_mask("OS3", fp, x, base), OUTLINE_R)
+    thing = _outline_band(_wordmark_mask("Thing", ff, x + w_p + gap, base), OUTLINE_R)
+    img = Image.new("RGB", (W * SS, H * SS), BG)
+    img.paste(Image.new("RGB", (W * SS, H * SS), WHITE), (0, 0), os3)
+    img.paste(Image.new("RGB", (W * SS, H * SS), ORANGE), (0, 0), thing)
+    return img.resize((W, H), Image.LANCZOS)
+
+
 def render(with_mascot=True):
     """Return the 480x800 RGB splash image.
 
@@ -222,29 +287,7 @@ def render(with_mascot=True):
     if with_mascot:
         draw_mascot(img, W * SS / 2.0, MASCOT_TOP * SS, MASCOT_W * SS)
 
-    pg_path = os.path.join(FONTS, "PowerGrotesk-Regular.otf")
-    fig_path = os.path.join(FONTS, "Figtree[wght].ttf")
-    size_pg = cap_size(pg_path, "OS3", WORD_CAP * SS)
-    size_fig = cap_size(fig_path, "T", WORD_CAP * SS, axes=[800])
-    fp = ImageFont.truetype(pg_path, size_pg)
-    ff = ImageFont.truetype(fig_path, size_fig)
-    ff.set_variation_by_axes([800])
-
-    w_p = dr.textlength("OS3", font=fp)
-    w_f = dr.textlength("Thing", font=ff)
-    gap = WORD_GAP * SS
-    total = w_p + gap + w_f
-    x = (W * SS - total) / 2.0
-    base = WORD_BASELINE * SS
-    # centre the INK box of the wordmark (glyph side bearings are not symmetric
-    # between "O" and "g"), so the wordmark is optically centred on 240
-    scratch = Image.new("RGB", img.size, BG)
-    sd = ImageDraw.Draw(scratch)
-    sd.text((x, base), "OS3", font=fp, fill=WHITE, anchor="ls")
-    sd.text((x + w_p + gap, base), "Thing", font=ff, fill=ORANGE, anchor="ls")
-    bb = ImageChops.difference(scratch, Image.new("RGB", img.size, BG)).getbbox()
-    if bb:
-        x += int(round(W * SS / 2.0 - (bb[0] + bb[2]) / 2.0))
+    fp, ff, x, base, w_p, gap = wordmark_layout()
     # portrait.22: "OS3" is white, "Thing" is rabbit.tech orange #FF4D06
     dr.text((x, base), "OS3", font=fp, fill=WHITE, anchor="ls")
     dr.text((x + w_p + gap, base), "Thing", font=ff, fill=ORANGE, anchor="ls")
@@ -319,6 +362,13 @@ def main():
     wm = render(with_mascot=False)
     wm_path = os.path.join(a.out_dir, "splash-wordmark-480x800.png")
     wm.save(wm_path, optimize=True)
+
+    # portrait.26: the same picture with hollow (outline-only) wordmark; copied
+    # to ui/splash-outline.png. The page starts on this, then wipes splash-bg.png
+    # over it as the fill.
+    ol = render_outline()
+    ol_path = os.path.join(a.out_dir, "splash-outline-480x800.png")
+    ol.save(ol_path, optimize=True)
 
     # stock BMP header (first 138 bytes) from Mira 1.3.0's logo.dump
     stock_dump = None

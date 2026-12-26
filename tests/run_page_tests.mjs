@@ -1559,28 +1559,53 @@ test('load: page renders at 480x800 with the full DOM contract ids', async (A) =
   A.ok(await evalJs(visibleExpr('#bunny')), '#bunny visible on home');
 });
 
-// --- 01b: portrait.25 animated boot splash ---------------------------------
+// --- 01b: portrait.25/26 animated boot splash + wordmark fill --------------
 
-test('boot splash: overlay shows the splash art, animates the rabbit, and dismisses itself', async (A) => {
+test('boot splash: outline wordmark fills over the splash lifetime, then dismisses itself', async (A) => {
   await cdp.send('Page.navigate', { url: pageUrl });
   const t0 = Date.now();
-  await waitFor('boot splash overlay + bg image present', () => evalJs(`(function(){
+  await waitFor('boot splash overlay + outline + fill images present', () => evalJs(`(function(){
     var s = document.getElementById('boot-splash');
     if (!s) return false;
     var bg = s.querySelector('.bs-bg');
-    return !!(bg && bg.complete && bg.naturalWidth === 480 && bg.naturalHeight === 800);
+    var fi = s.querySelector('.bs-fill-img');
+    return !!(bg && bg.complete && bg.naturalWidth === 480 && bg.naturalHeight === 800
+      && fi && fi.complete && fi.naturalWidth === 480 && fi.naturalHeight === 800);
   })()`), 4000, 10);
   const info = await evalJs(`(function(){
     var s = document.getElementById('boot-splash');
     var r = s.getBoundingClientRect();
     var g = s.querySelector('.bs-rabbit > .bs-bop > .bs-sway > g');
     var st = getComputedStyle;
+    var fill = s.querySelector('.bs-fill');
+    // freeze the one-shot fill animation at a given offset: restart it, then
+    // pause with a negative delay (Chrome 69 has no Element.getAnimations())
+    function widthAt(ms) {
+      fill.style.animation = 'none';
+      void fill.offsetWidth;
+      fill.style.animation = '';
+      fill.style.animationPlayState = 'paused';
+      fill.style.animationDelay = (-ms) + 'ms';
+      void fill.offsetWidth;
+      return Math.round(fill.getBoundingClientRect().width * 10) / 10;
+    }
+    var sizes = { start: widthAt(0), mid: widthAt(625), end: widthAt(1250) };
+    fill.style.animation = '';
+    fill.style.animationPlayState = '';
+    fill.style.animationDelay = '';
     return {
       present: !!s,
       rect: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
       bgColor: st(s).backgroundColor,
       zIndex: st(s).zIndex,
+      bgSrc: s.querySelector('.bs-bg').getAttribute('src'),
       bgLoaded: (function(){ var b = s.querySelector('.bs-bg'); return !!(b && b.complete && b.naturalWidth === 480); })(),
+      fillSrc: s.querySelector('.bs-fill-img').getAttribute('src'),
+      fillName: st(fill).animationName,
+      fillDur: st(fill).animationDuration,
+      fillTiming: st(fill).animationTimingFunction,
+      fillMode: st(fill).animationFillMode,
+      fillSizes: sizes,
       transform: g ? g.getAttribute('transform') : '',
       shapes: s.querySelectorAll('.bs-shape').length,
       ears: s.querySelectorAll('.bs-ear').length,
@@ -1591,14 +1616,24 @@ test('boot splash: overlay shows the splash art, animates the rabbit, and dismis
       earR: st(s.querySelector('.bs-ear-r')).animationName,
       blink: st(s.querySelector('.bs-eye')).animationName,
       blinkDur: st(s.querySelector('.bs-eye')).animationDuration,
-      seam: !!(window.__dash && window.__dash.bootSplash && window.__dash.bootSplash().present)
+      seam: !!(window.__dash && window.__dash.bootSplash && window.__dash.bootSplash().present),
+      seamProgress: window.__dash && window.__dash.bootSplash ? window.__dash.bootSplash().progress : -1
     };
   })()`);
   A.eq(info.present, true, 'boot splash overlay is in the DOM');
   A.eq(info.rect.join(','), '0,0,480,800', 'overlay covers the 480x800 panel');
   A.eq(info.bgColor, 'rgb(18, 18, 18)', 'overlay background is #121212 (same as the still splash)');
   A.eq(Number(info.zIndex) >= 1000, true, 'overlay sits above the dashboard (z-index ' + info.zIndex + ')');
-  A.eq(info.bgLoaded, true, 'splash-bg.png (wordmark, no rabbit) loaded at 480x800');
+  A.eq(info.bgSrc, 'splash-outline.png', 'base picture is splash-outline.png (hollow wordmark)');
+  A.eq(info.bgLoaded, true, 'splash-outline.png loaded at 480x800');
+  A.eq(info.fillSrc, 'splash-bg.png', 'fill layer is splash-bg.png (filled wordmark)');
+  A.eq(info.fillName, 'bsWordFill', 'wordmark fill animation is applied to the clip layer');
+  A.eq(info.fillDur, '1.25s', 'fill runs for the splash lifetime (1.25 s)');
+  A.eq(info.fillTiming, 'linear', 'fill advances linearly');
+  A.eq(info.fillMode, 'forwards', 'fill stays full at the end (not reset)');
+  A.eq(info.fillSizes.start, 0, 'prefill: clip width 0 at t=0 (empty outline only)');
+  A.ok(info.fillSizes.mid >= 176 && info.fillSizes.mid <= 196, 'mid-progress: clip is ~half of the 372 px wordmark at 625 ms (' + info.fillSizes.mid + ' px)');
+  A.eq(info.fillSizes.end, 372, 'full fill: clip reaches the wordmark ink width (372 px) at 1250 ms');
   A.eq(info.transform, 'translate(125.963 178.254) scale(2.20874)', 'rabbit placed at the still splash geometry (226 px wide, top y=180)');
   A.eq(info.shapes, 3, 'two ears + head as cream/ink shapes');
   A.eq(info.ears, 2, 'two independently animated ears');
@@ -1610,6 +1645,7 @@ test('boot splash: overlay shows the splash art, animates the rabbit, and dismis
   A.eq(info.blink, 'bsBlink', 'arc-eye blink animation is applied');
   A.eq(info.blinkDur, '1.4s', 'blink loop shares the 1.4 s cycle');
   A.eq(info.seam, true, 'window.__dash.bootSplash() seam reports the overlay present');
+  A.ok(info.seamProgress >= 0 && info.seamProgress <= 1, 'bootSplash().progress is in 0..1 while up (' + info.seamProgress + ')');
 
   await shot(A, 'boot_splash_anim', 'screen');
 
@@ -1618,6 +1654,7 @@ test('boot splash: overlay shows the splash art, animates the rabbit, and dismis
   A.ok(elapsed >= 1100 && elapsed <= 4500, 'overlay stayed for one short pass then faded out (' + elapsed + ' ms since navigate)');
   A.eq(await evalJs("window.__dash.bootSplash().present"), false, 'overlay node is gone; dashboard is in front');
   A.eq(await evalJs("window.__dash.bootSplash().dismissed"), true, 'bootSplash seam reports dismissed');
+  A.eq(await evalJs("window.__dash.bootSplash().progress"), 1, 'bootSplash seam reports progress 1 at dismissal');
 
   // early dismissal: the first key press takes the splash away before its timer
   await cdp.send('Page.navigate', { url: pageUrl });

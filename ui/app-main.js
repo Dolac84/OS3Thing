@@ -34,12 +34,22 @@
 
   // index.html paints #boot-splash over the dashboard; the still picture it
   // matches is what U-Boot and weston show before Chromium starts. The overlay
-  // loops its rabbit animation until dismissed: after one short pass
-  // (SPLASH_MIN_MS, so boot time never waits on it) or on the first tap, key
-  // or wheel. Fade is 280 ms, then the node is removed.
+  // loops its rabbit animation and wipes the wordmark fill across it, then
+  // dismisses after one short pass (SPLASH_MIN_MS, so boot time never waits on
+  // it) or on the first tap, key or wheel. Fade is 280 ms, then the node is
+  // removed. The wordmark fill is timed to this same 1250 ms: the page has no
+  // real boot-progress signal (see ui/README.md).
   var SPLASH_MIN_MS = 1250;
   var SPLASH_FADE_MS = 300;
   var splashOff = false;
+  var splashStart = 0;
+
+  function splashProgress() {
+    if (splashOff) return 1;
+    if (!splashStart) return 0;
+    var p = (Date.now() - splashStart) / SPLASH_MIN_MS;
+    return p < 0 ? 0 : (p > 1 ? 1 : p);
+  }
 
   function dismissBootSplash() {
     if (splashOff) return;
@@ -58,6 +68,7 @@
   function armBootSplash() {
     if (!document.getElementById('boot-splash')) return;
     splashOff = false;
+    splashStart = Date.now();
     document.addEventListener('keydown', dismissBootSplash, true);
     document.addEventListener('wheel', dismissBootSplash, true);
     document.addEventListener('pointerdown', dismissBootSplash, true);
@@ -105,7 +116,8 @@
       loadPlaylists: loadPlaylists, playPlaylist: playPlaylist,
       openSettings: openSettings, closeSettings: closeSettings,
       bootSplash: function () {
-        return { present: !!document.getElementById('boot-splash'), dismissed: splashOff };
+        return { present: !!document.getElementById('boot-splash'), dismissed: splashOff,
+                 progress: Math.round(splashProgress() * 1000) / 1000 };
       }
     };
 
