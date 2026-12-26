@@ -353,6 +353,21 @@
     return names;
   }
 
+  // WinThing ticker (portrait.28): #home-nowplaying sits in a .np-strip-tick
+  // clip box. In the WinThing skin a text wider than the box scrolls (CSS
+  // animation on the text + a ::after copy via data-tick, so textContent stays
+  // exactly the plain string the tests read); when it fits, it lies still.
+  // Mira ignores the .is-tick class entirely (its CSS keeps the ellipsis).
+  function updateHomeTicker() {
+    var node = el.homeNowplaying;
+    var host = node && node.parentNode;
+    if (!node || !host || !host.classList) return;
+    var text = node.textContent || '';
+    setAttr(node, 'data-tick', text);
+    var over = node.scrollWidth > host.clientWidth + 2;
+    setClass(host, 'is-tick', over);
+  }
+
   function renderHome() {
     renderMascot();
     var t = state.track;
@@ -363,6 +378,7 @@
     } else {
       setText(el.homeNowplaying, state.message ? state.message : 'Nothing playing');
     }
+    updateHomeTicker();
   }
 
   function setArt(src) {
@@ -393,6 +409,7 @@
       setText(el.npElapsed, '0:00');
       setText(el.npDuration, '0:00');
       setClass(el.npPlay, 'is-playing', false);
+      setClass(el.npSpectrum, 'is-playing', false);
       setAttr(el.npPlay, 'aria-label', 'Play');
       renderNpLyrics();
       renderNpPlaylists();
@@ -410,6 +427,7 @@
     setText(el.npElapsed, fmtTime(pos));
     setText(el.npDuration, fmtTime(dur));
     setClass(el.npPlay, 'is-playing', !!t.isPlaying);
+    setClass(el.npSpectrum, 'is-playing', !!t.isPlaying);
     setAttr(el.npPlay, 'aria-label', t.isPlaying ? 'Pause' : 'Play');
     renderNpLyrics();
     renderNpPlaylists();

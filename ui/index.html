@@ -411,7 +411,7 @@
         <svg class="note-ic" viewBox="0 0 24 24" width="16" height="16"><path d="M9 18.2a2.6 2.6 0 1 1-1.6-2.4V6.2l10-2.4v10.9a2.6 2.6 0 1 1-1.6-2.4V8.1L9 9.7z" fill="currentColor"/></svg>
         <span class="eq"><i></i><i></i><i></i></span>
       </span>
-      <span id="home-nowplaying" class="np-strip-text">Nothing playing</span>
+      <span class="np-strip-tick"><span id="home-nowplaying" class="np-strip-text">Nothing playing</span></span>
       <button id="home-heart" class="heart-btn heart-home" type="button" aria-label="Like this song" hidden>
         <svg class="heart-ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
           <path class="heart-path" d="M12 20.6 4.4 13a5 5 0 0 1 7.1-7l.5.5.5-.5a5 5 0 0 1 7.1 7z"/>
@@ -444,6 +444,10 @@
             <div id="np-artist" class="np-artist">—</div>
             <div id="np-album" class="np-album"></div>
           </div>
+          <!-- WinThing (portrait.28): 19-bar state display. Hidden in Mira;
+               in WinThing it bounces while playing and lies flat when paused
+               (an activity indicator, not an audio analyser). -->
+          <div id="np-spectrum" class="np-spectrum" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
           <div class="progress-wrap">
             <div class="progress-track"><div id="np-progress-fill" class="progress-fill"></div></div>
             <div class="progress-times">
@@ -634,6 +638,13 @@
   <div class="sheet-body">
     <div class="settings-scroll">
       <div class="panel settings-list">
+        <button id="settings-theme" class="settings-row" type="button" aria-label="Theme: WinThing. Tap to switch to Mira OS3">
+          <span class="settings-row-main">
+            <span id="settings-theme-name" class="settings-row-name">Theme: WinThing</span>
+            <span id="settings-theme-sub" class="settings-row-sub">Tap to switch to Mira OS3</span>
+          </span>
+          <svg class="settings-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
         <button id="settings-bt" class="settings-row" type="button">
           <span class="settings-row-main">
             <span class="settings-row-name">Bluetooth</span>

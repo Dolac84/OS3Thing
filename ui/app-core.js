@@ -121,6 +121,10 @@
   // Persisted home-card choices (same localStorage convention as the weather cache).
   var TEMP_UNIT_KEY = 'carthing.tempUnit.v1';   // 'F' | 'C'
   var CLOCK_24H_KEY = 'carthing.clock24.v1';    // '1' | '0'
+  // Theme picker (Settings, long-press Back): 'winthing' (Winamp skin, default)
+  // or 'mira' (the original night-sky look). Same localStorage convention.
+  var THEME_KEY = 'carthing.theme.v1';          // 'winthing' | 'mira'
+  var THEME_DEFAULT = 'winthing';
   var CARD_TRANSITION_MS = 220;                 // keep in step with style.css cardEnter*
 
   // ---------------------------------------------------------------------------
@@ -191,6 +195,7 @@
     weatherState: 'idle',       // idle | loading | ok | error
     tempUnit: 'F',              // 'F' | 'C' (persisted, carthing.tempUnit.v1)
     clock24: true,              // 24-hour clock (persisted, carthing.clock24.v1)
+    theme: THEME_DEFAULT,       // 'winthing' | 'mira' (persisted, carthing.theme.v1)
     online: true,
     veil: false,
     screensaver: false,
@@ -235,14 +240,15 @@
     'clock-toggle', 'home-heart', 'np-heart',
     'home-nowplaying', 'home-np-strip', 'home-hint', 'bunny', 'bunny-svg',
     'card-home', 'card-playing', 'card-os3',
-    'np-art', 'np-title', 'np-artist', 'np-album', 'np-progress-fill', 'np-elapsed',
+    'np-art', 'np-title', 'np-artist', 'np-album', 'np-spectrum', 'np-progress-fill', 'np-elapsed',
     'np-duration', 'np-play', 'np-prev', 'np-next', 'np-device',
     'np-empty-title', 'np-empty-sub',
     'np-lyrics-track', 'np-lyrics-scroll', 'np-lyrics-lines', 'np-lyrics-empty',
     'np-lyrics-empty-title', 'np-lyrics-empty-sub',
     'np-playlists-refresh', 'np-playlists-scroll', 'np-playlists-list',
     'np-playlists-empty', 'np-playlists-empty-title', 'np-playlists-empty-sub', 'np-playlists-msg',
-    'settings-overlay', 'settings-close', 'settings-bt', 'settings-hw', 'settings-os3',
+    'settings-overlay', 'settings-close', 'settings-theme', 'settings-theme-name', 'settings-theme-sub',
+    'settings-bt', 'settings-hw', 'settings-os3',
     'status-network', 'status-btnet', 'status-daemon', 'status-auth', 'status-btdevices',
     'status-location', 'status-sunrise', 'status-sunset', 'status-daylength',
     'status-weather', 'status-offset', 'status-updated',
@@ -525,7 +531,8 @@
   CT.MASCOT_COLD_C = MASCOT_COLD_C; CT.MASCOT_WINDY_KMH = MASCOT_WINDY_KMH; CT.OS3_QUERY_TIMEOUT_MS = OS3_QUERY_TIMEOUT_MS;
   CT.PLACE = PLACE; CT.POLL_BT_OPEN_MS = POLL_BT_OPEN_MS; CT.POLL_OBSERVER_MS = POLL_OBSERVER_MS; CT.POLL_STATUS_MS = POLL_STATUS_MS;
   CT.POSITION_CAP_MS = POSITION_CAP_MS; CT.RAD = RAD; CT.SWIPE_AXIS_RATIO = SWIPE_AXIS_RATIO; CT.SWIPE_CLICK_GUARD_MS = SWIPE_CLICK_GUARD_MS;
-  CT.SWIPE_MAX_MS = SWIPE_MAX_MS; CT.SWIPE_MIN_PX = SWIPE_MIN_PX; CT.TEMP_UNIT_KEY = TEMP_UNIT_KEY; CT.TICK_MS = TICK_MS;
+  CT.SWIPE_MAX_MS = SWIPE_MAX_MS; CT.SWIPE_MIN_PX = SWIPE_MIN_PX; CT.TEMP_UNIT_KEY = TEMP_UNIT_KEY; CT.THEME_DEFAULT = THEME_DEFAULT;
+  CT.THEME_KEY = THEME_KEY; CT.TICK_MS = TICK_MS;
   CT.VOICE_CTL = VOICE_CTL; CT.VOICE_POLL_ACTIVE_MS = VOICE_POLL_ACTIVE_MS; CT.VOICE_POLL_MS = VOICE_POLL_MS; CT.WEATHER_API = WEATHER_API;
   CT.WEATHER_CACHE_KEY = WEATHER_CACHE_KEY; CT.WEATHER_REFRESH_MS = WEATHER_REFRESH_MS; CT.WEATHER_RETRY_MIN_MS = WEATHER_RETRY_MIN_MS; CT.WEATHER_TIMEOUT_MS = WEATHER_TIMEOUT_MS;
   CT.apiBase = apiBase; CT.cacheElements = cacheElements; CT.clockMs = clockMs; CT.currentSun = currentSun;

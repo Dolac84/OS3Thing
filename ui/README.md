@@ -87,9 +87,42 @@ Overlays: `#veil` (black screen, any input wakes; the panel backlight is
 blanked through `/cgi-bin/backlight?state=off` and restored on wake),
 `#screensaver` (big clock only, backlight stays lit), the `#bt-overlay`
 Bluetooth sheet, the `#settings-overlay` Settings sheet (long-press Back is
-the only way in: Bluetooth, Wake word, Connect OS3), `#hw-overlay` the
+the only way in: Theme, Bluetooth, Wake word, Connect OS3), `#hw-overlay` the
 wake-word picker sheet and `#hw-reboot` the reboot prompt shown after selecting
 a wake word.
+
+### Themes (portrait.28)
+
+Two full skins, switched live from the Settings sheet's first row
+(`#settings-theme`, "Theme: WinThing / Mira OS3" + "Tap to switch to ...").
+No reload: the row toggles a class on `<body>` and the skin is theme-scoped
+CSS in `style.css`.
+
+- **WinThing** (default, `body.theme-winthing`) - the Winamp-classic skin:
+  darkened grey bevel chrome (face `#2a2a2e`, highlight `#444`, shadow `#111`),
+  navy window interior `#14142a`, black LCD panels `#000`, green LCD text
+  `#3dff6e` and square bevel buttons on every card and sheet. Home: green LCD
+  clock, black LCD weather strip, black now-playing strip whose title ticker
+  scrolls when it overflows (`.np-strip-tick.is-tick`). Playing: stacked title
+  bars, art bezel, black meta LCD, 19-bar state strip (`#np-spectrum`: bounces
+  while playing, flat when paused - an activity indicator, not an analyser),
+  green seek bar, bevel transport, lyrics/playlists pages, blue selection bar.
+  OS3: status LCD header, black log with white agent rows (green left rule) and
+  blue user rows, bevel chips and Talk. All sheets + the screensaver clock get
+  the same treatment; nav/page dots become LED squares. The mascot (cream +
+  black ink), `#veil` and `#boot-splash` are untouched, `--accent` stays
+  `#ffcf8a` for the rabbit's accessories, and font sizes / touch targets /
+  layout geometry are unchanged.
+- **Mira OS3** (`body.theme-mira`) - the original night-sky look, kept whole;
+  the base sheet above these theme blocks is its CSS, so the class needs no
+  rules of its own.
+
+The choice persists in `localStorage` key `carthing.theme.v1` (`'winthing'` |
+`'mira'`); with no key stored the page defaults to WinThing. The JS lives in
+`app-core.js` (`THEME_KEY`/`THEME_DEFAULT`, `state.theme`), `app-sheets.js`
+(`applyTheme`, `setTheme`, `toggleTheme`, `renderThemeSetting`),
+`app-input.js` (row click) and `app-main.js` (applied in `init` before the first
+render; `window.__dash.setTheme/toggleTheme/theme()` test seam).
 
 ### The rabbit mascot
 
@@ -837,6 +870,19 @@ centred on x=240).
   `tests/screenshots/boot_splash_fill.gif` (real-time per-frame durations:
   frame 00 empty outline, frame 06 hit/apex, frame 09 squashed with burst,
   frame 13 settled).
+
+## Themes: test coverage (portrait.28)
+
+The page harness theme test asserts the WinThing default class and pinned
+colours (green LCD, navy interior, darkened bevel face, black OS3 log), the
+spectrum strip armed while playing / flat when paused, the ticker on a long
+title vs still on a short one, the Settings theme row (long-press Back), a live
+switch to Mira OS3 with Mira's pinned colours restored, that both themes skin
+all three cards + all five sheets + the screensaver + nav dots, and that the
+choice survives a reload in both directions. The two harness helpers that
+legitimately depended on the Mira skin were made theme-aware: the screenshot
+richness floor (60 unique colours for the flat WinThing palette, 80 for Mira)
+and the OS3 scrollbar thumb pixel check (green in WinThing, warm in Mira).
 
 ## Chrome 69 notes
 

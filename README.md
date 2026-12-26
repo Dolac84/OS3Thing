@@ -23,26 +23,66 @@ Spotify, or mira-thing.
 
 | Item | Value |
 | --- | --- |
-| Image zip | `output/OS3Thing-1.3.0-portrait.27.zip` (507,141,391 bytes) |
-| SHA-256 | `07a875d0779fbcaa1ca460ec4a51ded7b53afda79018ee68eaac6ab6190a5849` |
-| Flash label (meta.json version) | `1.3.0-portrait.27` |
-| `/etc/mira/version.txt` | `v1.3.0-portrait.27` |
-| Rootfs (system_a = system_b) | 541,065,216 bytes = 516 MiB (the slot cap); **466.84 MiB used**, 49.16 MiB free |
-| Stock rootfs used | 487.09 MiB -> **-20.3 MiB** (Mira's UI and Noto fonts removed, our page + Power Grotesk + voice helper + 7 wake models added) |
-| Rootfs SHA-256 (both slots) | `e79aaedb9dcf0fe1f7d452b7b7b4936ef67e81fe6b279da73e3f55d8b26e0a68` |
+| Image zip | `output/OS3Thing-1.3.0-portrait.28.zip` (507,078,433 bytes) |
+| SHA-256 | `6a4756febba8cd8056d62af56bba6dd68e15be8848246f0a0db6abf3efd88195` |
+| Flash label (meta.json version) | `1.3.0-portrait.28` |
+| `/etc/mira/version.txt` | `v1.3.0-portrait.28` |
+| Rootfs (system_a = system_b) | 541,065,216 bytes = 516 MiB (the slot cap); **466.87 MiB used**, 49.13 MiB free |
+| Stock rootfs used | 487.09 MiB -> **-20.2 MiB** (Mira's UI and Noto fonts removed, our page + Power Grotesk + voice helper + 7 wake models added) |
+| Rootfs SHA-256 (both slots) | `94a985535847ffd2cae37969f59e5f47ae5a1efe9acbc12ea09865615c3dd09a` |
+| Theme | **WinThing** (default): Winamp-classic skin - darkened grey bevel chrome, navy interior, black LCD panels, green LCD text - or **Mira OS3** (the original night-sky look), switched live in Settings (long-press Back), saved in `localStorage` `carthing.theme.v1` |
 | Boot splash | 480x800 upright OS3Thing: rim-less traced mascot (cream fill + black ink line) + white "OS3" (#FFFFFF, Power Grotesk) + rabbit orange "Thing" (#FF4D06, Figtree ExtraBold); U-Boot `logo.dump` `bootup_spotify` (RGB565 BMP) + `/etc/weston/background.png` (PNG) are still (portrait.25/26/27: the page then continues the same picture as an animated overlay whose wordmark starts hollow and fills, then the rabbit stamps into the background with a medium burst on the hit, see below) |
 | Page font | Power Grotesk Regular bundled in `ui/fonts/`; the page uses it throughout (Inter removed) |
 | Voice stack | Mira's own `oww_wake` + `sherpa_asr_server` + models reused unchanged; daemon voice off; page routes transcripts to Spotify + OS3; 7 wake models in `/etc/os3voice/wake/`; on-device **Wake word** picker writes `/var/local/os3voice/wake.name` and prompts a reboot; default still hey_mira |
 | Built / verified | 2026-12-26 (UTC), Luminox |
 
 Re-running `build\build_image.py` produces the same bytes (two consecutive builds
-gave identical zip SHA `07a875d0...0a5849` and rootfs SHA).
+gave identical zip SHA `6a4756fe...d88195` and rootfs SHA).
 
-Previous builds (`1.3.0-portrait.1` flashed; `.2`-`.26`) and their sidecars are
-kept in `output/`; `1.3.0-portrait.27` supersedes them. From portrait.9 onward
+Previous builds (`1.3.0-portrait.1` flashed; `.2`-`.27`) and their sidecars are
+kept in `output/`; `1.3.0-portrait.28` supersedes them. From portrait.9 onward
 the image is named `OS3Thing-<version>.zip`; older zips keep their names.
 Every build's full changelog is kept per version in
 `output/CHANGELOG-1.3.0-portrait.<n>.md`.
+
+## What changed in 1.3.0-portrait.28: WinThing skin across all screens + theme switcher
+
+The Winamp-classic "WinThing" skin now covers every screen as the default theme,
+its grey chrome is darkened toward dark mode, and a **Theme** row in Settings
+(long-press Back) switches live between **WinThing** and the original **Mira OS3**
+look. Full detail in `output/CHANGELOG-1.3.0-portrait.28.md`.
+
+- **Skin scope (`ui/style.css` `body.theme-winthing`).** Full skin on home,
+  playing pages 0/1/2, OS3, Settings and the Bluetooth / wake-word picker /
+  reboot prompt / Connect OS3 sheets; light pass on the screensaver (green
+  clock) and nav/page dots (LED squares). Darkened bevel chrome: face `#2a2a2e`,
+  highlight `#444`, shadow `#111`; navy interior `#14142a`, black LCD panels
+  `#000`, green LCD accent `#3dff6e`. Mascot artwork (cream + black ink),
+  `#veil` and `#boot-splash` untouched; font sizes, touch targets and layout
+  geometry unchanged.
+- **State-driven bits (`ui/index.html`, `ui/app-render.js`).** `#np-spectrum`
+  19-bar strip: bounces while playing, flat when paused (activity indicator, not
+  an analyser). `#home-nowplaying` gets a marquee ticker when the title/artist
+  overflows (`.np-strip-tick.is-tick`, `data-tick` + `::after` copy so
+  `textContent` stays the plain string); still when it fits.
+- **Theme switcher (`ui/app-core.js`, `app-sheets.js`, `app-input.js`,
+  `app-main.js`, `index.html`).** Settings row `#settings-theme` ("Theme:
+  WinThing" / "Tap to switch to Mira OS3"); toggles the `body.theme-*` class
+  live (no reload), persists in `localStorage` `carthing.theme.v1`, defaults to
+  WinThing when unset, survives a reload/reboot. `window.__dash.setTheme /
+  toggleTheme / theme()` seam.
+- **Tests.** Page harness **68/68** (new 122-check theme test: default class,
+  pinned colours per screen, spectrum playing/paused, ticker, Settings row and
+  live switch, both themes on all cards + 5 sheets + screensaver, persistence
+  across reload in both directions); screenshot richness threshold is now
+  theme-aware (60 for the flat WinThing palette, 80 for Mira); the OS3 scrollbar
+  thumb pixel check accepts green in WinThing, warm in Mira. `verify_image.py`
+  38/38; `check_splash.py` 27/27; compat PASS; two builds identical.
+- **Headless previews** (Chromium 69, 480x800): `winthing-home.png`,
+  `winthing-playing.png`, `winthing-playlist.png`, `winthing-os3.png`,
+  `winthing-settings.png` in `C:\Users\nonmi\OS3\os3thing-winamp-skin\`.
+- **Not verified**: WinThing look, ticker/spectrum animation cost and contrast
+  on the real 480x800 panel / 512 MB device (not flashed).
 
 ## What changed in 1.3.0-portrait.27: rabbit stamps and bursts on the splash hit
 
@@ -736,12 +776,12 @@ is `cache\mira_firmware_v1.3.0.zip` (SHA-256 checked).
 
 ```bat
 cd C:\Users\nonmi\OS3\projects\carthing-portrait
-python build\build_image.py             :: rootfs patch + voice helper + wake models + splash + daemon -> output\OS3Thing-1.3.0-portrait.27.zip
+python build\build_image.py             :: rootfs patch + voice helper + wake models + splash + daemon -> output\OS3Thing-1.3.0-portrait.28.zip
 python build\verify_image.py            :: 38 checks on the output zip (all pass)
 python splash\check_splash.py           :: 27 checks on the splash PNG/BMP/logo.dump (+ wordmark-only and outline PNGs)
 python splash\make_splash.py            :: re-render splash + splash-wordmark-480x800.png + splash-outline-480x800.png (copy to ui/splash-bg.png, ui/splash-outline.png)
 node tests\compat_check.mjs             :: Chrome 69 feature scan of ui\ (0 violations)
-node tests\run_page_tests.mjs           :: Chromium 69 headless at 480x800, 67 tests
+node tests\run_page_tests.mjs           :: Chromium 69 headless at 480x800, 68 tests (incl. themes)
 node tests\run_boot_splash_preview.mjs  :: headless 480x800 frames of fill -> stamp -> burst (boot_splash_fill/frame-00..13.png, t=0..1700 ms)
 python tests\make_boot_splash_gif.py    :: assemble those frames -> tests\screenshots\boot_splash_fill.gif
 python tests\make_mascot_sheet.py       :: mascot_vs_reference / mascot_face_closeup / mascot_hats_closeup sheets
@@ -773,8 +813,10 @@ Verified off-device (all passing):
   e2fsck clean, UI tree matches `ui/`, version strings, overlay/wake files,
   splash background.png + logo.dump).
 - Two consecutive `build_image.py` runs are byte-identical.
-- `node tests\run_page_tests.mjs`: 67/67 in headless Chromium 69 at 480x800
-  (boot splash test 79 checks, including the portrait.27 stamp/burst).
+- `node tests\run_page_tests.mjs`: 68/68 in headless Chromium 69 at 480x800
+  (boot splash test 79 checks, portrait.27 stamp/burst; themes test 122 checks:
+  WinThing default skin, spectrum/ticker, Settings row + live switch, both
+  themes on all screens, persistence across reload).
 - `node tests\run_voice_helper_test.mjs`: 56/56; `splash\check_splash.py`:
   27/27; `node tests\compat_check.mjs`: PASS.
 - Details per build in `output/CHANGELOG-1.3.0-portrait.<n>.md`.
