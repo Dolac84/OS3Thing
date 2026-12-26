@@ -18,6 +18,7 @@
   var setHidden = CT.setHidden; var startPairMode = CT.startPairMode; var state = CT.state; var stepNpPage = CT.stepNpPage;
   var endLyricsHold = CT.endLyricsHold; var setLyricsHold = CT.setLyricsHold;
   var stopPairMode = CT.stopPairMode; var toggleClockFormat = CT.toggleClockFormat; var toggleSaved = CT.toggleSaved; var toggleTempUnit = CT.toggleTempUnit;
+  var toggleTheme = CT.toggleTheme;
   var voiceCancel = CT.voiceCancel; var voiceStart = CT.voiceStart; var voiceToggle = CT.voiceToggle;
 
 
@@ -558,8 +559,9 @@
       });
     }
 
-    // Settings sheet (long-press Back only) and its three entries
+    // Settings sheet (long-press Back only) and its entries
     if (el.settingsClose) el.settingsClose.addEventListener('click', function () { closeSettings(); });
+    if (el.settingsTheme) el.settingsTheme.addEventListener('click', function () { toggleTheme(); });
     if (el.settingsBt) el.settingsBt.addEventListener('click', function () { closeSettings(); openBt(); });
     if (el.settingsHw) el.settingsHw.addEventListener('click', function () { closeSettings(); openHotwords(); });
     if (el.settingsOs3) el.settingsOs3.addEventListener('click', function () { closeSettings(); openOs3Connect(); });

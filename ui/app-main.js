@@ -26,6 +26,7 @@
   var voiceCadence = CT.voiceCadence; var voiceCancel = CT.voiceCancel; var voiceCtl = CT.voiceCtl; var voiceEnabled = CT.voiceEnabled;
   var voiceParseSpotify = CT.voiceParseSpotify; var voicePoll = CT.voicePoll; var voiceRunSpotify = CT.voiceRunSpotify; var voiceStart = CT.voiceStart;
   var weatherUrl = CT.weatherUrl; var wireInput = CT.wireInput;
+  var applyTheme = CT.applyTheme; var initialTheme = CT.initialTheme; var setTheme = CT.setTheme; var toggleTheme = CT.toggleTheme;
 
 
   // ---------------------------------------------------------------------------
@@ -94,6 +95,9 @@
     state.online = navigator.onLine !== false;
     state.tempUnit = prefRead(TEMP_UNIT_KEY, 'F') === 'C' ? 'C' : 'F';
     state.clock24 = prefRead(CLOCK_24H_KEY, '1') !== '0';
+    // portrait.28: theme class on <body> before the first dashboard render
+    // (default WinThing; the long-press Back Settings row switches it live).
+    applyTheme(initialTheme());
 
     if (el.clockLocation) setText(el.clockLocation, PLACE.name);
     if (el.statusLocation) setText(el.statusLocation, PLACE.name);
@@ -124,6 +128,8 @@
       setNpPage: setNpPage, stepNpPage: stepNpPage,
       loadPlaylists: loadPlaylists, playPlaylist: playPlaylist,
       openSettings: openSettings, closeSettings: closeSettings,
+      setTheme: setTheme, toggleTheme: toggleTheme,
+      theme: function () { return state.theme; },
       bootSplash: function () {
         var elapsed = splashElapsed();
         return { present: !!document.getElementById('boot-splash'), dismissed: splashOff,

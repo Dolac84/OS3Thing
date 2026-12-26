@@ -253,6 +253,24 @@ function countAccentPixels(buf, rect) {
   return n;
 }
 
+// Count green LCD pixels (the WinThing scrollbar thumb: rgba(61,255,110,0.55)
+// over the dark track) inside a rectangle of a decoded screenshot.
+function countGreenPixels(buf, rect) {
+  const d = decodePngPixels(buf);
+  if (!d || d.unsupported) return 0;
+  const x0 = Math.max(0, Math.floor(rect.x)), y0 = Math.max(0, Math.floor(rect.y));
+  const x1 = Math.min(d.width, Math.ceil(rect.x + rect.w)), y1 = Math.min(d.height, Math.ceil(rect.y + rect.h));
+  let n = 0;
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const o = (y * d.width + x) * d.bpp;
+      const r = d.pixels[o], g = d.pixels[o + 1], b = d.pixels[o + 2];
+      if (g >= 100 && g - r >= 50 && g - b >= 40) n++;
+    }
+  }
+  return n;
+}
+
 // Fraction of sampled pixels whose luma differs by more than 8 between two
 // 480x800 screenshots (used to show a mid-transition frame is not the settled card).
 function diffPngFrac(bufA, bufB) {
@@ -1415,7 +1433,12 @@ async function shot(A, name, kind = 'screen', opts = {}) {
       A.ok(stats.brightFrac > 0.005 && stats.brightFrac < 0.35, `${name}.png shows only the clock (bright pixel share)`, r2(stats.brightFrac, 4), '0.005..0.35');
       A.ok(stats.uniqueColors >= 15, `${name}.png clock glyphs rendered (unique colours >= 15)`, stats.uniqueColors, '>= 15');
     } else {
-      A.ok(stats.uniqueColors >= 80, `${name}.png has rich rendered content (unique colours >= 80)`, stats.uniqueColors, '>= 80');
+      // portrait.28: the WinThing skin is a flat dark-grey/black/green palette
+      // (no soft night-sky gradients), so its flat screens legitimately carry
+      // fewer unique colours than the Mira sky. Mira keeps the original 80.
+      const themeWin = await evalJs("document.body.classList.contains('theme-winthing')");
+      const minColours = themeWin ? 60 : 80;
+      A.ok(stats.uniqueColors >= minColours, `${name}.png has rich rendered content (unique colours >= ${minColours})`, stats.uniqueColors, '>= ' + minColours);
       A.ok(stats.brightFrac > 0.002, `${name}.png has bright pixels (text/art present)`, r2(stats.brightFrac, 4), '> 0.002');
       A.ok(stats.meanLuma > 12, `${name}.png is not a near-black frame (mean luma > 12)`, r2(stats.meanLuma, 1), '> 12');
     }
@@ -3894,8 +3917,10 @@ test('os3 dialog: dial wheel scrolls the log and stays on os3; touch + mouse dra
     return { x: Math.round(r.right - 6), y: Math.round(r.top) + 2, w: 6, h: Math.round(r.height) - 4, scrollTop: L.scrollTop, right: Math.round(r.right) };
   })()`);
   A.ok(sbRect.scrollTop > 0, 'dialog is scrolled mid-way for the scrollbar screenshot', sbRect);
-  const sbAccent = countAccentPixels(sbBuf, sbRect);
-  A.ok(sbAccent >= 40, 'headless screenshot shows the accent scrollbar thumb inside the dialog (accent pixels in the 6 px column)', { sbAccent, rect: sbRect });
+  // portrait.28: the WinThing skin's thumb is green; Mira's stays warm accent.
+  const sbThemeWin = await evalJs("document.body.classList.contains('theme-winthing')");
+  const sbAccent = sbThemeWin ? countGreenPixels(sbBuf, sbRect) : countAccentPixels(sbBuf, sbRect);
+  A.ok(sbAccent >= 40, 'headless screenshot shows the themed scrollbar thumb inside the dialog (thumb pixels in the 6 px column)', { sbAccent, theme: sbThemeWin ? 'winthing' : 'mira', rect: sbRect });
   await evalJs('(function(){ var L=document.getElementById("os3-log"); L.scrollTop = L.scrollHeight; return true; })()');
   await sleep(80);
 
@@ -5757,6 +5782,199 @@ test('perf: load time, DOM size and card-switch cost stay light', async (A) => {
   A.ok(m.nodes > 350 && m.nodes < 640, 'DOM node count stays light (< 640 with both mascot instances: ' + m.nodes + ')', m.nodes);
   A.eq(await evalJs('!!document.getElementById("mascot-tpl")'), false, 'the #mascot-tpl source is removed from the DOM after cloning');
   A.ok(sw > 0 && sw < 25, 'card switch (20 switches averaged) under 25 ms (' + (Math.round(sw * 1000) / 1000) + ' ms)', sw);
+});
+
+// --- 28: themes (portrait.28 WinThing skin + Mira OS3 switcher) -------------
+
+test('themes: WinThing default skin, Mira OS3 selectable in Settings, live switch, persists across reload, every screen follows', async (A) => {
+  mock.voiceState = { rev: 0, state: 'idle', text: '', source: '' };
+  mockSetActive(trackA(), 45000);
+  await evalJs("(function(){ try { localStorage.removeItem('carthing.theme.v1'); } catch (e) {} return true; })()");
+  await reloadPage(pageUrl);
+  await waitFor('home clock rendered', () => evalJs("(function(){ var n=document.getElementById('clock-time'); return !!(n && n.textContent && n.textContent.length); })()"), 4000, 50);
+
+  // 1. Fresh state: WinThing is the default skin (no stored key yet).
+  const def = await evalJs(`(function(){
+    var cs = function(sel, prop){ var n=document.querySelector(sel); return n ? getComputedStyle(n)[prop] : null; };
+    return {
+      themeWin: document.body.classList.contains('theme-winthing'),
+      themeMira: document.body.classList.contains('theme-mira'),
+      stateTheme: window.__dash.theme(),
+      stored: localStorage.getItem('carthing.theme.v1'),
+      clock: cs('#clock-time', 'color'),
+      homeBg: cs('#card-home', 'backgroundColor'),
+      homeTopBg: cs('.home-top', 'backgroundColor'),
+      homeTopBorderT: cs('.home-top', 'borderTopColor'),
+      homeTopBorderB: cs('.home-top', 'borderBottomColor'),
+      sky: cs('#sky', 'display'),
+      npTitle: cs('#np-title', 'color'),
+      spectrum: cs('#np-spectrum', 'display'),
+      progressFill: cs('#np-progress-fill', 'backgroundColor'),
+      os3Eyebrow: cs('#card-os3 .eyebrow', 'color'),
+      os3LogBg: cs('#os3-log', 'backgroundColor'),
+      settingsBg: cs('#settings-overlay', 'backgroundColor'),
+      screenColor: cs('#screensaver-time', 'color'),
+      navOn: cs('.nav-dot.is-active', 'backgroundColor'),
+      pulseStroke: cs('.pulse', 'stroke'),
+      headFill: cs('.m-head', 'fill')
+    };
+  })()`);
+  A.eq(def.themeWin, true, 'fresh page defaults to the WinThing theme class on <body>');
+  A.eq(def.themeMira, false, 'Mira theme class is absent by default');
+  A.eq(def.stateTheme, 'winthing', 'state.theme defaults to winthing');
+  A.eq(def.stored, null, 'default theme is not written until the user picks one');
+  A.eq(def.clock, 'rgb(61, 255, 110)', 'WinThing: home clock is green LCD');
+  A.eq(def.homeBg, 'rgb(20, 20, 42)', 'WinThing: card interior is navy #14142a');
+  A.eq(def.homeTopBg, 'rgb(42, 42, 46)', 'WinThing: top bar is dark-grey bevel chrome #2a2a2e');
+  A.eq(def.homeTopBorderT, 'rgb(68, 68, 68)', 'WinThing: bevel top highlight is #444');
+  A.eq(def.homeTopBorderB, 'rgb(17, 17, 17)', 'WinThing: bevel bottom shadow is #111');
+  A.eq(def.sky, 'none', 'WinThing: page-level night sky is hidden (navy window interior)');
+  A.eq(def.npTitle, 'rgb(61, 255, 110)', 'WinThing: playing meta title is green LCD');
+  A.eq(def.spectrum, 'flex', 'WinThing: 19-bar spectrum strip is shown');
+  A.eq(def.progressFill, 'rgb(61, 255, 110)', 'WinThing: seek bar fill is green');
+  A.eq(def.os3Eyebrow, 'rgb(61, 255, 110)', 'WinThing: OS3 status header is green');
+  A.eq(def.os3LogBg, 'rgb(0, 0, 0)', 'WinThing: OS3 log is a black LCD panel');
+  A.eq(def.settingsBg, 'rgb(20, 20, 42)', 'WinThing: sheets use the navy interior');
+  A.eq(def.screenColor, 'rgb(61, 255, 110)', 'WinThing: screensaver clock is green');
+  A.eq(def.navOn, 'rgb(61, 255, 110)', 'WinThing: active nav dot is green LED');
+  A.eq(def.pulseStroke, 'rgb(255, 207, 138)', 'WinThing: mascot pulse rings keep the rabbit accent (mascot untouched)');
+  A.eq(def.headFill, 'rgb(235, 232, 226)', 'WinThing: mascot head stays cream #EBE8E2');
+  await shot(A, 'winthing_home');
+
+  // 2. Spectrum strip is state-driven: bounces while playing, flat when paused.
+  await tap('Digit2'); await sleep(320);
+  await expectCard(A, 'playing');
+  await waitFor('track playing', () => evalJs("!!(window.__dash.state.track && window.__dash.state.track.isPlaying)"), 3000, 40);
+  let spec = await evalJs(`(function(){ var s=document.getElementById('np-spectrum'); var bar=s.querySelector('i'); var cs=getComputedStyle(bar); return { cls:s.className, anim:cs.animationName, state:cs.animationPlayState, n:s.querySelectorAll('i').length }; })()`);
+  A.eq(spec.n, 19, 'WinThing: spectrum strip has 19 bars');
+  A.ok(spec.cls.indexOf('is-playing') !== -1, 'WinThing: spectrum is armed while playing', spec);
+  A.eq(spec.anim, 'waSpec', 'WinThing: spectrum bars bounce (waSpec animation) while playing');
+  A.eq(spec.state, 'running', 'WinThing: spectrum animation is running while playing');
+  await shot(A, 'winthing_playing');
+
+  mockSetActive(Object.assign({}, trackA(), { is_playing: false }), 45000);
+  await syncObserver();
+  await waitFor('paused state applied', () => evalJs('window.__dash.state.track && window.__dash.state.track.isPlaying === false'), 3000, 40);
+  await sleep(80);
+  spec = await evalJs(`(function(){ var s=document.getElementById('np-spectrum'); var bar=s.querySelector('i'); var cs=getComputedStyle(bar); return { cls:s.className, anim:cs.animationName, transform:cs.transform }; })()`);
+  A.ok(spec.cls.indexOf('is-playing') === -1, 'WinThing: spectrum drops is-playing when paused', spec);
+  A.eq(spec.anim, 'none', 'WinThing: spectrum bars do not animate while paused');
+  A.ok(/0\.12/.test(spec.transform), 'WinThing: spectrum bars lie flat (scaleY 0.12) while paused', spec.transform);
+  mockSetActive(trackA(), 45000);
+  await syncObserver();
+  await waitFor('playing again', () => evalJs('window.__dash.state.track && window.__dash.state.track.isPlaying'), 3000, 40);
+
+  // 3. Home now-playing ticker: scrolls a long title, still when it fits, and
+  //    textContent stays the plain "title - artist" string (the copy is ::after).
+  await tap('Digit1'); await sleep(160);
+  await expectCard(A, 'home');
+  const longName = 'This Is A Very Long Track Name That Cannot Possibly Fit In The Now Playing Strip';
+  mockSetActive(Object.assign({}, trackA(), { name: longName }), 45000);
+  await syncObserver();
+  await waitForText('#home-nowplaying', longName + ' - M83', 4000);
+  const tick = await evalJs(`(function(){
+    var host=document.querySelector('.np-strip-tick'); var t=document.getElementById('home-nowplaying'); var cs=getComputedStyle(t);
+    return { isTick: host.classList.contains('is-tick'), anim: cs.animationName, texts: t.textContent, data: t.getAttribute('data-tick'), sw: t.scrollWidth, cw: host.clientWidth };
+  })()`);
+  A.eq(tick.isTick, true, 'WinThing: a long title arms the ticker');
+  A.eq(tick.anim, 'waTicker', 'WinThing: ticker text scrolls (waTicker)');
+  A.eq(tick.texts, longName + ' - M83', 'WinThing: ticker textContent stays the plain title - artist string');
+  A.eq(tick.data, longName + ' - M83', 'WinThing: data-tick carries the same string for the ::after copy');
+  A.ok(tick.sw > tick.cw + 2, 'WinThing: long title really is wider than the strip', tick);
+  mockSetActive(trackA(), 45000);
+  await syncObserver();
+  await waitForText('#home-nowplaying', 'Midnight City - M83', 4000);
+  const tickOff = await evalJs("document.querySelector('.np-strip-tick').classList.contains('is-tick')");
+  A.eq(tickOff, false, 'WinThing: a short title does not scroll (no is-tick)');
+
+  // 4. Theme row in Settings (long-press Back), reachable under WinThing, live switch.
+  await keyDown('Escape'); await sleep(700);
+  A.eq(await isVisible('#settings-overlay'), true, 'long-press Back opens Settings under WinThing');
+  await keyUp('Escape'); await sleep(80);
+  A.eq(await isVisible('#settings-theme'), true, 'theme row is visible in Settings');
+  A.eq(await textOf('#settings-theme-name'), 'Theme: WinThing', 'Settings shows the current theme label');
+  A.eq(await textOf('#settings-theme-sub'), 'Tap to switch to Mira OS3', 'theme row says what the next tap does');
+  await shot(A, 'winthing_settings');
+  await clickSelector('#settings-theme');
+  await sleep(420); // let the nav-dot background-color transition (250 ms) settle
+  const afterClick = await evalJs(`(function(){
+    var cs=function(sel,prop){ var n=document.querySelector(sel); return n?getComputedStyle(n)[prop]:null; };
+    return { win:document.body.classList.contains('theme-winthing'), mira:document.body.classList.contains('theme-mira'),
+      stored:localStorage.getItem('carthing.theme.v1'), name:document.getElementById('settings-theme-name').textContent,
+      clock:cs('#clock-time','color'), homeBg:cs('#card-home','backgroundColor'),
+      homeTop:cs('.home-top','backgroundColor'), sky:cs('#sky','display'),
+      eyebrow:cs('#card-os3 .eyebrow','color'), spectrum:cs('#np-spectrum','display'),
+      sheetBgImg:cs('#settings-overlay','backgroundImage'), sheetBg:cs('#settings-overlay','backgroundColor'),
+      navOn:cs('.nav-dot.is-active','backgroundColor'), screenColor:cs('#screensaver-time','color') };
+  })()`);
+  A.eq(afterClick.mira, true, 'tapping the row switches to Mira OS3 (live, no reload)');
+  A.eq(afterClick.win, false, 'WinThing class is removed on switch');
+  A.eq(afterClick.stored, 'mira', 'chosen theme persisted in localStorage carthing.theme.v1');
+  A.eq(afterClick.name, 'Theme: Mira OS3', 'Settings label follows the theme');
+  A.eq(afterClick.clock, 'rgb(251, 245, 232)', 'Mira: home clock returns to cream #fbf5e8');
+  A.eq(afterClick.homeBg, 'rgba(0, 0, 0, 0)', 'Mira: cards return to transparent over the night sky');
+  A.eq(afterClick.homeTop, 'rgba(0, 0, 0, 0)', 'Mira: no grey title bar');
+  A.eq(afterClick.sky, 'block', 'Mira: page-level night sky is back');
+  A.eq(afterClick.eyebrow, 'rgb(255, 207, 138)', 'Mira: OS3 eyebrow returns to the warm accent');
+  A.eq(afterClick.spectrum, 'none', 'Mira: the WinThing spectrum strip is hidden');
+  A.ok(/linear-gradient/.test(afterClick.sheetBgImg), 'Mira: sheets return to the night-sky gradient', afterClick.sheetBgImg);
+  A.eq(afterClick.sheetBg, 'rgba(0, 0, 0, 0)', 'Mira: sheet has no solid navy fill');
+  A.eq(afterClick.navOn, 'rgb(255, 207, 138)', 'Mira: active nav dot returns to warm accent');
+  A.eq(afterClick.screenColor, 'rgb(251, 245, 232)', 'Mira: screensaver clock returns to cream');
+  await shot(A, 'mira_settings');
+  await tap('Escape'); await sleep(120);
+  A.eq(await isVisible('#settings-overlay'), false, 'short Escape closes Settings');
+
+  // 5. Both themes skin every screen (cards + all five sheets + screensaver).
+  //    Sampled one theme at a time, after the 250 ms nav-dot colour transition.
+  const styleSnap = `(function(t){
+    var cs=function(sel,prop){ var n=document.querySelector(sel); return n?getComputedStyle(n)[prop]:null; };
+    return { body:document.body.classList.contains('theme-'+t),
+      homeBg:cs('#card-home','backgroundColor'), playingBg:cs('#card-playing','backgroundColor'), os3Bg:cs('#card-os3','backgroundColor'),
+      clock:cs('#clock-time','color'), eyebrow:cs('#card-os3 .eyebrow','color'), npTitle:cs('#np-title','color'),
+      spectrum:cs('#np-spectrum','display'), settings:cs('#settings-overlay','backgroundColor'), bt:cs('#bt-overlay','backgroundColor'),
+      hw:cs('#hw-overlay','backgroundColor'), reboot:cs('#hw-reboot','backgroundColor'), os3c:cs('#os3c-overlay','backgroundColor'),
+      screen:cs('#screensaver-time','color'), navOn:cs('.nav-dot.is-active','backgroundColor'), sky:cs('#sky','display') };
+  })`;
+  await evalJs("window.__dash.setTheme('winthing')");
+  await sleep(420);
+  const winSnap = await evalJs(styleSnap + "('winthing')");
+  await evalJs("window.__dash.setTheme('mira')");
+  await sleep(420);
+  const miraSnap = await evalJs(styleSnap + "('mira')");
+  const perTheme = { winthing: winSnap, mira: miraSnap };
+  for (const prop of ['homeBg','playingBg','os3Bg','clock','eyebrow','npTitle','spectrum','settings','bt','hw','reboot','os3c','screen','navOn','sky']) {
+    A.ok(perTheme.winthing[prop] !== perTheme.mira[prop], 'both themes skin every screen: ' + prop + ' differs between WinThing and Mira', { win: perTheme.winthing[prop], mira: perTheme.mira[prop] });
+  }
+  A.eq(perTheme.winthing.body, true, 'WinThing: cards + sheets carry the WinThing look');
+  A.eq(perTheme.mira.body, true, 'Mira: cards + sheets carry the Mira look');
+  for (const sheet of ['settings','bt','hw','reboot','os3c']) A.eq(perTheme.winthing[sheet], 'rgb(20, 20, 42)', 'WinThing: ' + sheet + ' sheet interior is navy');
+  for (const card of ['homeBg','playingBg','os3Bg']) A.eq(perTheme.winthing[card], 'rgb(20, 20, 42)', 'WinThing: ' + card + ' is navy interior');
+  for (const card of ['homeBg','playingBg','os3Bg']) A.eq(perTheme.mira[card], 'rgba(0, 0, 0, 0)', 'Mira: ' + card + ' is transparent over the sky');
+
+  // 6. Persists across a reload (Mira), and the row is reachable under Mira too.
+  await reloadPage(pageUrl);
+  await waitFor('theme after reload', () => evalJs("document.body.classList.contains('theme-mira')"), 4000, 50);
+  A.eq(await evalJs('window.__dash.theme()'), 'mira', 'Mira survives a reload (persisted theme)');
+  A.eq(await evalJs("document.getElementById('settings-theme-name').textContent"), 'Theme: Mira OS3', 'settings label shows Mira after reload');
+  await keyDown('Escape'); await sleep(700); await keyUp('Escape'); await sleep(80);
+  A.eq(await isVisible('#settings-theme'), true, 'theme row reachable under the Mira theme too');
+  await clickSelector('#settings-theme'); await sleep(120);
+  A.eq(await evalJs("document.body.classList.contains('theme-winthing')"), true, 'switching back to WinThing is live');
+  A.eq(await evalJs("localStorage.getItem('carthing.theme.v1')"), 'winthing', 'WinThing choice persisted');
+  A.eq(await textOf('#settings-theme-name'), 'Theme: WinThing', 'settings label shows WinThing again');
+  await tap('Escape'); await sleep(120);
+
+  // 7. Persists across a reload (WinThing).
+  await reloadPage(pageUrl);
+  await waitFor('theme after reload', () => evalJs("document.body.classList.contains('theme-winthing')"), 4000, 50);
+  A.eq(await evalJs('window.__dash.theme()'), 'winthing', 'WinThing survives a reload (persisted theme)');
+  A.eq(await evalJs("document.getElementById('settings-theme-name').textContent"), 'Theme: WinThing', 'settings label shows WinThing after reload');
+
+  // Clean default for any later runs.
+  await evalJs("(function(){ try { localStorage.removeItem('carthing.theme.v1'); } catch (e) {} return true; })()");
+  mockSetActive(trackA(), 45000);
+  await reloadPage(pageUrl);
 });
 
 // ===========================================================================

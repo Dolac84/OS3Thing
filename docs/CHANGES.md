@@ -1912,3 +1912,59 @@ version strings (`meta.json`, `/etc/mira/version.txt`). Output zip
   (t=0..1700 ms, fill -> stamp -> burst) and `tests/screenshots/boot_splash_fill.gif`
   (real-time frame durations, 197,386 bytes).
 - Not flashed; not verified on the real panel.
+
+## 1.3.0-portrait.28 - WinThing (Winamp-classic) skin across all screens + theme switcher
+
+UI pass (`ui/index.html`, `ui/style.css`, `ui/app-core.js`, `ui/app-sheets.js`,
+`ui/app-render.js`, `ui/app-input.js`, `ui/app-main.js`), tests, docs, version
+strings (`meta.json`, `/etc/mira/version.txt`). Output zip
+`OS3Thing-1.3.0-portrait.28.zip` (507,078,433 bytes), SHA-256
+`6a4756febba8cd8056d62af56bba6dd68e15be8848246f0a0db6abf3efd88195`; rootfs
+(both slots) `94a985535847ffd2cae37969f59e5f47ae5a1efe9acbc12ea09865615c3dd09a`;
+466.87 MiB used of 516.
+
+- **WinThing skin (`ui/style.css`, `body.theme-winthing`).** Winamp-classic skin
+  on all screens as the default theme: dark-grey bevel chrome (face `#2a2a2e`,
+  highlight `#444`, shadow `#111`), navy interior `#14142a`, black LCD panels
+  `#000`, green LCD accent `#3dff6e`, square bevel buttons.
+  - Home: green LCD clock on black LCD, black LCD weather strip, black
+    now-playing strip with a green ticker; mascot night-sky scene untouched.
+  - Playing pages 0/1/2: bevel title bars, art bezel, black meta LCD,
+    19-bar `#np-spectrum` strip (bounces while playing, flat when paused; an
+    activity indicator, not an analyser), green seek bar, bevel transport,
+    lyrics (green current-line bar), playlists (black LCD list, blue
+    selection, green scrollbar).
+  - OS3: status LCD header, black log with white agent rows (green left rule)
+    and blue user rows, bevel chips + Talk; corner mascot untouched.
+  - Settings + Bluetooth / wake-word picker / reboot prompt / Connect OS3
+    sheets: navy winamp window frame + bevel title bar, black LCD panels.
+  - Light pass: screensaver clock green, nav/page dots bevel LED squares.
+  - Untouched: mascot artwork (cream `#EBE8E2` + black ink; `--accent` stays
+    `#ffcf8a`), `#veil`, `#boot-splash`, wordmark; font sizes, 44 px touch
+    targets and pinned geometry unchanged.
+- **State-driven bits (`ui/index.html`, `ui/app-render.js`).** `#np-spectrum`
+  19 bars (`is-playing` class set from track.isPlaying); `#home-nowplaying`
+  wrapped in `.np-strip-tick` and gets a marquee (`.is-tick`, `waTicker`,
+  `data-tick` + `::after` copy) only when the title/artist overflows; textContent
+  stays the plain string. Mira keeps the ellipsis.
+- **Theme switcher (`ui/app-core.js`, `app-sheets.js`, `app-input.js`,
+  `app-main.js`, `index.html`).** Settings (long-press Back) first row
+  `#settings-theme`: visible "Theme: WinThing" / "Tap to switch to Mira OS3"
+  label; tap toggles `body.theme-winthing` <-> `body.theme-mira` live (no
+  reload); persisted in `localStorage` `carthing.theme.v1` (survives reload /
+  reboot); default WinThing when unset; works under either theme.
+  `window.__dash.setTheme/toggleTheme/theme()` seam.
+- **Tests.** Page harness **68/68**: new themes test (122 checks: WinThing
+  default class + pinned colours; spectrum playing/paused; ticker long/short;
+  Settings row + live switch; both themes on all 3 cards, 5 sheets, screensaver
+  and nav dots; persistence across reload both ways; mascot accent untouched).
+  Updates where the skin legitimately changed the pinned expectation: generic
+  screenshot richness floor is theme-aware (60 unique colours WinThing, 80
+  Mira) and the OS3 scrollbar thumb pixel check accepts green in WinThing.
+  `verify_image.py` 38/38; `check_splash.py` 27/27; compat PASS; two builds
+  byte-identical.
+- **Headless previews** (Chromium 69, 480x800): `winthing-home.png`,
+  `winthing-playing.png`, `winthing-playlist.png`, `winthing-os3.png`,
+  `winthing-settings.png` in `C:\Users\nonmi\OS3\os3thing-winamp-skin\`; the
+  design-pass mock CSS was darkened to the same palette.
+- Not flashed; look, animation cost and contrast not verified on the real panel.

@@ -907,3 +907,41 @@ settled. The GIF uses real-time per-frame durations (197,386 bytes).
 
 Not verified on hardware: the stamp/burst look on the real 480x800 panel and
 their cost on the 512 MB device. Not flashed.
+
+# portrait.28 (WinThing skin + theme switcher) verification, 2026-12-26 UTC
+
+Built on Luminox from `origin/main` (`5bfc44e`). Output:
+`OS3Thing-1.3.0-portrait.28.zip`, 507,078,433 bytes, SHA-256
+`6a4756febba8cd8056d62af56bba6dd68e15be8848246f0a0db6abf3efd88195`; rootfs
+`94a985535847ffd2cae37969f59e5f47ae5a1efe9acbc12ea09865615c3dd09a`; 466.87 MiB
+used of 516.
+
+| Check | Result |
+| --- | --- |
+| `build/build_image.py` x2 | identical zip SHA-256 `6a4756fe...d88195`, rootfs SHA-256 `94a98553...d09a` |
+| `build/verify_image.py` | 38/38 PASS (14 UI files; version = `1.3.0-portrait.28`) |
+| `splash/check_splash.py` | 27/27 PASS (splash assets unchanged) |
+| `tests/compat_check.mjs` | PASS, 0 violations (Chrome 69) |
+| `tests/run_page_tests.mjs` | 68/68 PASS, 0 fatal; themes test 122 checks |
+| Headless previews | 480x800 Chromium 69: winthing-home / playing / playlist / os3 / settings PNGs |
+| process cleanup | Chrome tree killed by PID, temp profile removed; no leftover process or port |
+
+What the themes test proves (headless Chromium 69, 480x800): fresh state puts
+`body.theme-winthing` on the page (state.theme=winthing, no stored key) with the
+pinned WinThing values - clock `rgb(61,255,110)`, card interior `rgb(20,20,42)`,
+top bar `rgb(42,42,46)`, bevel highlight `rgb(68,68,68)` / shadow `rgb(17,17,17)`,
+OS3 eyebrow green, OS3 log `rgb(0,0,0)`, spectrum `display:flex`, screensaver
+clock green, active nav dot green, mascot pulse stroke and head fill unchanged.
+The 19-bar spectrum animates (`waSpec`) while playing and is class-flat
+(`scaleY 0.12`, no animation) when paused. A long title arms the ticker
+(`is-tick`, `waTicker`, data-tick) while a short title does not; textContent stays
+the plain "title - artist". Long-press Back opens Settings under WinThing; the
+`#settings-theme` row reads "Theme: WinThing / Tap to switch to Mira OS3"; a tap
+switches live to Mira with Mira's pinned values back (cream clock, transparent
+cards, night-sky gradient sheets, sky block, spectrum hidden, warm nav dot) and
+writes `carthing.theme.v1 = mira`; both themes are asserted different on all
+three cards, all five sheets (`settings`, `bt`, `hw`, `reboot`, `os3c`),
+screensaver and nav dots; the choice survives a reload in both directions.
+
+Not verified on hardware: WinThing colours/contrast on the real 480x800 panel,
+and the ticker/spectrum animation cost on the 512 MB device. Not flashed.

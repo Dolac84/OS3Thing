@@ -10,8 +10,9 @@
   var BT_PAIR_GRACE_MS = CT.BT_PAIR_GRACE_MS; var FETCH_TIMEOUT_MS = CT.FETCH_TIMEOUT_MS; var POLL_BT_OPEN_MS = CT.POLL_BT_OPEN_MS; var apiBase = CT.apiBase;
   var btDeviceLabel = CT.btDeviceLabel; var btDeviceState = CT.btDeviceState; var el = CT.el; var escapeHtml = CT.escapeHtml;
   var fetchWithTimeout = CT.fetchWithTimeout; var knownList = CT.knownList; var loopNudge = CT.loopNudge; var pollAux = CT.pollAux;
-  var setAttr = CT.setAttr; var setClass = CT.setClass; var setHidden = CT.setHidden; var setText = CT.setText;
-  var state = CT.state; var voiceCtl = CT.voiceCtl; var voiceEnabled = CT.voiceEnabled;
+  var prefRead = CT.prefRead; var prefWrite = CT.prefWrite; var setAttr = CT.setAttr; var setClass = CT.setClass;
+  var setHidden = CT.setHidden; var setText = CT.setText; var state = CT.state;
+  var THEME_DEFAULT = CT.THEME_DEFAULT; var THEME_KEY = CT.THEME_KEY; var voiceCtl = CT.voiceCtl; var voiceEnabled = CT.voiceEnabled;
 
   // Functions in later parts: resolved through CT at call time
   function closeOs3Connect() { return CT.closeOs3Connect.apply(null, arguments); }
@@ -314,6 +315,58 @@
   function renderSettings() {
     if (!el.settingsOverlay) return;
     setHidden(el.settingsOverlay, !state.settingsOpen);
+    renderThemeSetting();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Theme (portrait.28). Two full skins, switched from the Settings sheet:
+  //   'winthing' - the dark-grey Winamp-classic skin (default)
+  //   'mira'     - the original night-sky Mira OS3 look, kept whole
+  // The skin itself is CSS scoped on body.theme-winthing / body.theme-mira;
+  // this just owns the class, the saved choice (carthing.theme.v1, survives a
+  // reload/reboot) and the visible Settings label. Applied live, no reload.
+  // ---------------------------------------------------------------------------
+
+  function themeLabel(theme) {
+    return theme === 'mira' ? 'Mira OS3' : 'WinThing';
+  }
+
+  function normalizeTheme(theme) {
+    return theme === 'mira' ? 'mira' : 'winthing';
+  }
+
+  function renderThemeSetting() {
+    var cur = normalizeTheme(state.theme);
+    var other = cur === 'mira' ? 'WinThing' : 'Mira OS3';
+    setText(el.settingsThemeName, 'Theme: ' + themeLabel(cur));
+    setText(el.settingsThemeSub, 'Tap to switch to ' + other);
+    setAttr(el.settingsTheme, 'aria-label', 'Theme: ' + themeLabel(cur) + '. Tap to switch to ' + other);
+  }
+
+  // Applies the skin class to <body> (also used once at init before the first
+  // dashboard render). Never writes storage: setTheme() does that.
+  function applyTheme(theme) {
+    state.theme = normalizeTheme(theme);
+    var b = document.body;
+    if (b && b.classList) {
+      b.classList.remove('theme-winthing', 'theme-mira');
+      b.classList.add('theme-' + state.theme);
+    }
+    renderThemeSetting();
+  }
+
+  function setTheme(theme) {
+    applyTheme(theme);
+    prefWrite(THEME_KEY, state.theme);
+  }
+
+  function toggleTheme() {
+    setTheme(state.theme === 'mira' ? 'winthing' : 'mira');
+  }
+
+  function initialTheme() {
+    var v = prefRead(THEME_KEY, THEME_DEFAULT);
+    return normalizeTheme(v);
   }
 
   function openSettings() {
@@ -379,4 +432,5 @@
   CT.renderBtSheet = renderBtSheet; CT.renderHotwordControl = renderHotwordControl; CT.renderHotwordSheet = renderHotwordSheet; CT.renderRebootPrompt = renderRebootPrompt;
   CT.renderSettings = renderSettings; CT.schedulePairOff = schedulePairOff; CT.setBtMsg = setBtMsg; CT.setHwMsg = setHwMsg;
   CT.startDiscTimer = startDiscTimer; CT.startPairMode = startPairMode; CT.stopPairMode = stopPairMode;
+  CT.applyTheme = applyTheme; CT.initialTheme = initialTheme; CT.setTheme = setTheme; CT.toggleTheme = toggleTheme;
 })(window.__ct = window.__ct || {});
