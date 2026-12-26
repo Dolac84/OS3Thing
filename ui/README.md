@@ -776,7 +776,7 @@ with a NOAA-style sunrise equation (no network). Weather cache key:
   `?offline=1` test pages; without it offline pages never contact the helper).
 - `window.__dash = { card, setCard, state, place, weatherUrl, loadWeather, toggleTempUnit, formatTemp, toggleClockFormat, clockMarkup, toggleSaved, syncSaved, fetchSaved, savedState, os3Send, openBt, closeBt, openHotwords, closeHotwords, loadHotwords, pickHotword, hotwordSay, hotwordCurrent, closeRebootPrompt, voiceStart, voiceCancel, voicePoll, voiceCtl, voiceParseSpotify, voiceRunSpotify, openOs3Connect, closeOs3Connect, os3SessionRefresh, os3JwtExp, setNpPage, stepNpPage, loadPlaylists, playPlaylist, openSettings, closeSettings }`. `npPage` is on `state`.
 
-## Animated boot splash (portrait.25, wordmark fill portrait.26)
+## Animated boot splash (portrait.25, wordmark fill portrait.26, stamp + burst portrait.27)
 
 The Car Thing's U-Boot/weston boot splash is a still bitmap (`splash/`); the
 first thing this page can animate is its own load. `#boot-splash` in
@@ -800,20 +800,43 @@ centred on x=240).
   is an honest timed wipe across the splash's own 1250 ms lifetime
   (`SPLASH_MIN_MS`), not a progress meter claiming to know boot state. An
   early key/wheel/tap dismisses it at whatever fill point it has reached.
+- **Stamp + burst (portrait.27).** At the hit - the moment the wordmark fill
+  reaches full at 1.25 s - the rabbit stamps down into the background and a
+  medium comic burst fires around it. All four animations share one 1.70 s
+  timeline starting at page load (the same clock as the fill):
+  - `bsStamp` on the new `.bs-stamp` wrapper (pivot `240px 470px`, view-box):
+    at rest until 1.19 s, oversized above the ground line at the hit
+    (`translateY(-46px) scale(1.17)`, 1.25 s), slammed flat on the ground line
+    (`scale(1.20, 0.66)`, 1.35 s), held to 1.38 s, small rebound (1.50 s),
+    settled at 1.70 s. The bop/sway/ears inside keep their 1.4 s loop.
+  - `.bs-fx` SVG behind the rabbit: black contact shadow ellipse at (240, 474)
+    (`bsShadow`, 0 -> 0.6 at impact), cream ripple ring at the contact point
+    (`bsRipple`, expands with `vector-effect="non-scaling-stroke"`), and 12
+    cream burst lines (`bsBurst`) - 44 px long, 7 px round-capped rays at
+    inner/outer radius 148/192 around the rabbit centre (240, 325). The
+    lowest ray end is y=517, above the wordmark ink box (top y~537), so the
+    burst never covers the wordmark. Burst is out at 1.35 s, fades by ~1.53 s.
+  - `app-main.js`: `SPLASH_HIT_MS` = 1250, `SPLASH_HOLD_MS` = 1700 (auto-dismiss
+    450 ms after the hit; before this, dismiss was at 1250, so total splash
+    lifetime to removal goes ~1.55 s -> ~2.0 s), 300 ms fade. Early
+    key/wheel/tap dismissal is unchanged and skips the stamp.
 - `style.css`: `.bs-bop` (11 px bop), `.bs-ear-l` / `.bs-ear-r` (ear flops),
   `.bs-sway` (1.4 deg) and `.bs-eye` (arc-eye blink), all on a 1.4 s loop.
   Cream `#EBE8E2` fill + black ink, no hats (the splash art has none).
 - `app-main.js`: `armBootSplash()` / `dismissBootSplash()` fade the overlay out
-  after 1250 ms (`SPLASH_MIN_MS`) or on the first key / wheel / pointerdown,
+  after `SPLASH_HOLD_MS` (1700 ms) or on the first key / wheel / pointerdown,
   remove the node after 300 ms, and expose `window.__dash.bootSplash()` ->
-  `{present, dismissed, progress}` for tests (`progress` is elapsed/1250,
-  clamped 0..1, 1 once dismissed). The dashboard runs underneath the whole
-  time, so nothing waits on the animation.
-- Headless preview: `node tests/run_boot_splash_preview.mjs` (8 frames at
-  480x800 across the 1.25 s fill, `tests/screenshots/boot_splash_fill/`), then
-  `python tests/make_boot_splash_gif.py` ->
-  `tests/screenshots/boot_splash_fill.gif` (frame 00 empty outline, frame 07
-  full fill).
+  `{present, dismissed, progress, hit, stamping}` for tests (`progress` is
+  elapsed/1250, clamped 0..1, 1 once dismissed; `hit` is elapsed >= 1250;
+  `stamping` is `hit` while the overlay is still up). The dashboard runs
+  underneath the whole time, so nothing waits on the animation.
+- Headless preview: `node tests/run_boot_splash_preview.mjs` (14 frames at
+  480x800 across the 1.70 s timeline: 0..1250 ms fill, 1250/1300/1340/1370/
+  1410/1470/1560/1700 ms stamp + burst, `tests/screenshots/boot_splash_fill/`),
+  then `python tests/make_boot_splash_gif.py` ->
+  `tests/screenshots/boot_splash_fill.gif` (real-time per-frame durations:
+  frame 00 empty outline, frame 06 hit/apex, frame 09 squashed with burst,
+  frame 13 settled).
 
 ## Chrome 69 notes
 

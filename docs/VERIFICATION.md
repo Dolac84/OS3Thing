@@ -868,3 +868,42 @@ across the sequence.
 
 Not verified on hardware: the outline-to-fill look on the real 480x800 panel
 and its cost on the 512 MB device. Not flashed.
+
+# portrait.27 (boot splash stamp + burst) verification, 2026-12-26 UTC
+
+Built on Luminox from `origin/main` (`6da27f8`). Output:
+`OS3Thing-1.3.0-portrait.27.zip`, 507,146,369 bytes, SHA-256
+`a6bffe6e4d9a6671b682897228f735c10e496553f38a70a06121b6dc50516dd3`; rootfs
+`2797b8e2df914ba5c9f76f422d7dca1e23aacbf164c362eda009c7fd95b563f7`; 466.84 MiB
+used of 516.
+
+| Check | Result |
+| --- | --- |
+| `build/build_image.py` x2 | identical zip SHA-256 `a6bffe6e...516dd3`, rootfs SHA-256 `2797b8e2...563f7` |
+| `build/verify_image.py` | 38/38 PASS (13 top-level UI files unchanged; version = `1.3.0-portrait.27`) |
+| `splash/check_splash.py` | 27/27 PASS (splash assets unchanged) |
+| `tests/compat_check.mjs` | PASS, 0 violations (Chrome 69) |
+| `tests/run_page_tests.mjs` | 67/67 PASS, 0 fatal; `boot splash` test 79 checks |
+| Headless preview | `tests/run_boot_splash_preview.mjs` (Chromium 69 headless, 480x800): 14 frames at 0..1700 ms; `tests/make_boot_splash_gif.py` -> `boot_splash_fill.gif`, 197,386 bytes |
+| process cleanup | Chrome tree killed by PID, temp profile removed; no leftover process or port |
+
+What the `boot splash` test proves (headless Chromium 69, 480x800): the fill and
+rabbit animations from portrait.25/26 are unchanged; `.bs-fx` exists behind the
+rabbit with a black contact shadow, a non-scaling-stroke ripple ring and 12
+cream burst rays (44 px long, 7 px round caps, lowest end y=517 above the
+wordmark ink box); `.bs-stamp` (origin 240px 470px, view-box) and the burst,
+shadow and ripple share a 1.70 s timeline; the seam reports `hit` + `stamping`
+at the end of the fill, the overlay holds 450 ms past the hit then fades 300 ms
+and is removed, and `stamping` clears at dismissal. Frozen-timeline reads:
+1150 ms at rest; 1250 ms hit = oversized apex (`scale ~1.17`, `translateY ~-46`);
+1300 ms mid-drop; 1370 ms impact = squashed flat (`scale ~1.20 x 0.66`) with
+burst/shadow/ripple at full strength; 1470 ms burst fading; 1580 ms burst and
+ripple gone; 1700 ms settled at rest. Early key dismissal still skips it.
+
+What the preview frames show: frame 06 the rabbit oversized above its ground
+line at the hit, frame 07 mid-drop, frame 09 squashed flat with the 12 rays,
+ripple ring and contact shadow, frame 11 rebound with rays fading, frame 13
+settled. The GIF uses real-time per-frame durations (197,386 bytes).
+
+Not verified on hardware: the stamp/burst look on the real 480x800 panel and
+their cost on the 512 MB device. Not flashed.

@@ -1876,3 +1876,39 @@ UI pass + splash source (`ui/index.html`, `ui/style.css`, `ui/app-main.js`,
   `tests/screenshots/boot_splash_fill/` (frame 00 empty outline -> 07 full) and
   `tests/screenshots/boot_splash_fill.gif` (112,590 bytes).
 - Not flashed; not verified on the real panel.
+
+## 1.3.0-portrait.27 - rabbit stamps into the splash with a medium burst on the hit
+
+UI pass (`ui/index.html`, `ui/style.css`, `ui/app-main.js`), tests, docs,
+version strings (`meta.json`, `/etc/mira/version.txt`). Output zip
+`OS3Thing-1.3.0-portrait.27.zip` (507,146,369 bytes), SHA-256
+`a6bffe6e4d9a6671b682897228f735c10e496553f38a70a06121b6dc50516dd3`; rootfs
+(both slots) `2797b8e2df914ba5c9f76f422d7dca1e23aacbf164c362eda009c7fd95b563f7`.
+
+- **Stamp.** `ui/index.html`: the splash rabbit is wrapped in `.bs-stamp`
+  (pivot 240, 470 = its ground line, view-box units). `ui/style.css`: one
+  1.70 s timeline (`bsStamp`): at rest/bop until 1.19 s, oversized above the
+  ground line at the 1.25 s hit (`translateY(-46px) scale(1.17)`), slammed
+  squashed flat at 1.35 s (`scale(1.20, 0.66)`), tiny rebound at 1.50 s,
+  settled at 1.70 s. Rim-less cream `#EBE8E2` + black ink unchanged.
+- **Impact.** New `.bs-fx` SVG behind the rabbit: black contact shadow
+  ellipse at (240, 474) (opacity 0 -> 0.6 at impact), cream ripple ring that
+  expands from the contact point with constant stroke width, and 12 medium
+  cream burst lines (44 px long, 7 px round caps, inner/outer radius 148/192
+  around the rabbit centre 240, 325). Lowest ray end y=517 stays above the
+  wordmark ink box (top y~537): the burst never covers the wordmark. Rays are
+  out at 1.35 s and fade by ~1.53 s, gone before the splash fade.
+- **Timing.** `ui/app-main.js`: `SPLASH_HIT_MS` 1250 (fill full -> hit),
+  `SPLASH_HOLD_MS` 1700 (auto-dismiss 450 ms past the hit so the stamp is
+  seen; node removed ~2.0 s after init, was ~1.55 s), `SPLASH_FADE_MS` 300.
+  Early key/wheel/tap dismissal unchanged (skips the stamp). `bootSplash()`
+  seam now returns `{present, dismissed, progress, hit, stamping}`.
+- **Tests.** Page harness 67/67 (boot splash test 79 checks: stamp/burst
+  structure, ray length and placement above the wordmark, seam hit/stamping at
+  1.25 s, hold + dismiss timing, frozen-timeline states at 1150/1250/1300/
+  1370/1470/1580/1700 ms); `check_splash.py` 27/27; `verify_image.py` 38/38
+  (version = 1.3.0-portrait.27); compat PASS; two builds identical.
+  Headless preview updated: 14 frames in `tests/screenshots/boot_splash_fill/`
+  (t=0..1700 ms, fill -> stamp -> burst) and `tests/screenshots/boot_splash_fill.gif`
+  (real-time frame durations, 197,386 bytes).
+- Not flashed; not verified on the real panel.

@@ -98,3 +98,9 @@ the wordmark fills from hollow to solid as boot proceeds. `check_splash.py`
 verifies the outline is 480x800 on `#121212`, hollow inside the glyphs, traces
 the filled wordmark contour, keeps white "OS3" / orange "Thing", and matches
 `ui/splash-outline.png` byte for byte.
+
+portrait.27: the still splash pictures are unchanged. The Chromium page overlay
+`#boot-splash` now adds a stamp and a medium burst on the hit (end of the 1.25 s
+wordmark fill), drawn as SVG/CSS from the existing assets - no new image and no
+image-size change (`ui/splash-bg.png`, `ui/splash-outline.png` unchanged). See
+`ui/README.md`, "Animated boot splash".
