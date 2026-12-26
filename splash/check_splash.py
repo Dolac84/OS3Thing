@@ -8,7 +8,8 @@ squished, and that the patched logo.dump is a valid Amlogic logo partition:
   * splash/bootup_spotify.bmp is a 480x800 16-bit RGB565 BMP whose pixels match
     the PNG after quantisation (mean/max abs difference);
   * the mascot's pixel bounding box has the same width:height ratio as the
-    vector mark (0.727) -> no horizontal squish; it is centred on x=240;
+    vector mark (0.768, portrait.22 traced rim-less mascot) -> no squish; it is
+    centred on x=240;
   * the wordmark is horizontally centred and has >= 30 px side margins;
   * splash/logo.dump is byte-identical to stock except item 0 (bootup_spotify):
     same layout/sizes/offsets, CRC-32 matches the payload, burn_mode untouched;
@@ -30,8 +31,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(HERE)
 BASE_ZIP = os.path.join(PROJECT, "cache", "mira_firmware_v1.3.0.zip")
 
-# vector mascot bounds from ui/index.html paths (x0,y0,x1,y1)
-VECTOR_BOUNDS = (300, 214, 784, 880)
+# vector mascot bounds from ui/index.html #mascot-tpl paths + the 4-unit ink
+# line (x0,y0,x1,y1 in the 103x135 body space; portrait.22 traced mascot)
+VECTOR_BOUNDS = (0.51, 0.6, 102.79, 133.78)
 
 
 def sha(b):
@@ -110,39 +112,39 @@ def main():
     mcx = (min(xs) + max(xs)) / 2.0
     check("mascot is horizontally centred", abs(mcx - 240) <= 1.5, "centre x=%.1f" % mcx)
 
-    # wordmark: rabbit-orange "#OS3" then green "Thing" below the mascot
-    oxs, gxs, wys = [], [], []
+    # wordmark (portrait.22): white "OS3" then rabbit-orange "Thing" below the mascot
+    wxs, oxs, wys = [], [], []
     for y in range(500, 700):
         for x in range(480):
             r, g, b = px[x, y]
-            if r > 200 and g > 40 and g < 150 and b < 90 and r > g + 80:
+            if r > 200 and g > 200 and b > 200 and max(r, g, b) - min(r, g, b) <= 16:
+                wxs.append(x)
+                wys.append(y)
+            elif r > 200 and g > 40 and g < 150 and b < 90 and r > g + 80:
                 oxs.append(x)
                 wys.append(y)
-            elif g > 130 and g > r + 40 and g > b + 40:
-                gxs.append(x)
-                wys.append(y)
-    left, right = min(oxs + gxs), max(oxs + gxs)
+    left, right = min(wxs + oxs), max(wxs + oxs)
     check("wordmark has >= 30 px side margins and is centred",
           left >= 30 and 479 - right >= 30 and abs((left + right) / 2.0 - 240) <= 1.5,
           "x %d..%d (centre %.1f)" % (left, right, (left + right) / 2.0))
-    check("wordmark reads orange 'OS3' then green 'Thing' left to right",
-          max(oxs) < min(gxs) and abs(max(oxs) - min(gxs)) <= 12,
-          "orange ends x=%d, green starts x=%d" % (max(oxs), min(gxs)))
-    # orange accent close to rabbit.tech brand orange #FF4D06
+    check("wordmark reads white 'OS3' then orange 'Thing' left to right",
+          max(wxs) < min(oxs) and abs(max(wxs) - min(oxs)) <= 12,
+          "white ends x=%d, orange starts x=%d" % (max(wxs), min(oxs)))
+    # "OS3" is white #FFFFFF
+    wsamples = [px[x, y] for y in range(530, 640) for x in range(480)
+                if px[x, y][0] > 235 and px[x, y][1] > 235 and px[x, y][2] > 235]
+    wavg = tuple(sum(c[i] for c in wsamples) // len(wsamples) for i in range(3))
+    check("'OS3' is white #FFFFFF",
+          all(abs(a - b) <= 8 for a, b in zip(wavg, (255, 255, 255))),
+          "avg %s" % (wavg,))
+    # "Thing" orange close to rabbit.tech brand orange #FF4D06
     osamples = [px[x, y] for y in range(530, 640) for x in range(480)
                 if px[x, y][0] > 200 and px[x, y][0] > px[x, y][1] + 80
                 and px[x, y][2] < 90]
     oavg = tuple(sum(c[i] for c in osamples) // len(osamples) for i in range(3))
-    check("'OS3' orange is rabbit.tech brand orange #FF4D06",
+    check("'Thing' orange is rabbit.tech brand orange #FF4D06",
           all(abs(a - b) <= 12 for a, b in zip(oavg, (0xFF, 0x4D, 0x06))),
           "avg %s" % (oavg,))
-    # green accent close to Spotify green
-    samples = [px[x, y] for y in range(530, 640) for x in range(480)
-               if px[x, y][1] > 150 and px[x, y][1] > px[x, y][0] + 80]
-    avg = tuple(sum(c[i] for c in samples) // len(samples) for i in range(3))
-    check("'Thing' green is Spotify green #1DB954",
-          all(abs(a - b) <= 12 for a, b in zip(avg, (0x1D, 0xB9, 0x54))),
-          "avg %s" % (avg,))
 
     # ---- logo.dump ----
     logo = open(logo_path, "rb").read()
@@ -188,7 +190,7 @@ def main():
            "metrics": {"mascot_bbox": [mw, mh], "mascot_ratio": round(got, 4),
                        "vector_ratio": round(vr, 4), "mean_px_diff": round(mean_d, 3),
                        "max_px_diff": max_d, "wordmark_x": [left, right],
-                       "orange_avg": list(oavg), "green_avg": list(avg),
+                       "white_avg": list(wavg), "orange_avg": list(oavg),
                        "hashes": {"splash_png": sha(open(png_path, "rb").read()),
                                   "bootup_bmp": sha(bmp_blob), "logo_dump": sha(logo)}}}
     with open(os.path.join(HERE, "splash_check.json"), "w", encoding="utf-8") as fh:

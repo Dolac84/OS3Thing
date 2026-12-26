@@ -23,17 +23,17 @@
     {
       "name": "BMP pixels match the PNG render after RGB565 quantisation (mean<=2.5, max<=8)",
       "ok": true,
-      "detail": "mean 1.786, max 5"
+      "detail": "mean 2.014, max 5"
     },
     {
       "name": "splash is not blank",
       "ok": true,
-      "detail": "14929 sampled non-bg px"
+      "detail": "16329 sampled non-bg px"
     },
     {
       "name": "mascot aspect ratio matches the vector mark (no horizontal squish)",
       "ok": true,
-      "detail": "pixel 226x307 = 0.736 vs vector 0.727"
+      "detail": "pixel 208x275 = 0.756 vs vector 0.768"
     },
     {
       "name": "mascot is horizontally centred",
@@ -43,22 +43,22 @@
     {
       "name": "wordmark has >= 30 px side margins and is centred",
       "ok": true,
-      "detail": "x 53..424 (centre 238.5)"
+      "detail": "x 54..425 (centre 239.5)"
     },
     {
-      "name": "wordmark reads orange 'OS3' then green 'Thing' left to right",
+      "name": "wordmark reads white 'OS3' then orange 'Thing' left to right",
       "ok": true,
-      "detail": "orange ends x=205, green starts x=214"
+      "detail": "white ends x=206, orange starts x=215"
     },
     {
-      "name": "'OS3' orange is rabbit.tech brand orange #FF4D06",
+      "name": "'OS3' is white #FFFFFF",
       "ok": true,
-      "detail": "avg (251, 76, 5)"
+      "detail": "avg (253, 253, 253)"
     },
     {
-      "name": "'Thing' green is Spotify green #1DB954",
+      "name": "'Thing' orange is rabbit.tech brand orange #FF4D06",
       "ok": true,
-      "detail": "avg (29, 185, 84)"
+      "detail": "avg (253, 76, 6)"
     },
     {
       "name": "logo.dump has the 2 stock items (bootup_spotify, burn_mode)",
@@ -68,12 +68,12 @@
     {
       "name": "both logo.dump items carry a valid CRC-32 and stock magic",
       "ok": true,
-      "detail": "bootup_spotify f1191532, burn_mode 9925c7c9"
+      "detail": "bootup_spotify 40cca410, burn_mode 9925c7c9"
     },
     {
       "name": "bootup_spotify payload == splash/bootup_spotify.bmp",
       "ok": true,
-      "detail": "a05f695da87c026c"
+      "detail": "a4f01e1bb58573e2"
     },
     {
       "name": "burn_mode picture byte-identical to stock 1.3.0",
@@ -100,31 +100,31 @@
   "failed": 0,
   "metrics": {
     "mascot_bbox": [
-      226,
-      307
+      208,
+      275
     ],
-    "mascot_ratio": 0.7362,
-    "vector_ratio": 0.7267,
-    "mean_px_diff": 1.786,
+    "mascot_ratio": 0.7564,
+    "vector_ratio": 0.768,
+    "mean_px_diff": 2.014,
     "max_px_diff": 5,
     "wordmark_x": [
-      53,
-      424
+      54,
+      425
+    ],
+    "white_avg": [
+      253,
+      253,
+      253
     ],
     "orange_avg": [
-      251,
+      253,
       76,
-      5
-    ],
-    "green_avg": [
-      29,
-      185,
-      84
+      6
     ],
     "hashes": {
-      "splash_png": "d23485ba0dd1384976536b90de29d6007bca5dc630170a6a92fd6fd4f1fb1b50",
-      "bootup_bmp": "a05f695da87c026ccdb2bcd59b2ae5e025aa12fc371b4840ce89e65721ed171d",
-      "logo_dump": "6be4b9f817c9779e0e7cb462ed1f788472521f8ffe9648181d9e406c67fc7e5c"
+      "splash_png": "56308b5333ecc694b1560f94b8af6e275dd2e1ebbc020a4a9ca485d89c7f5511",
+      "bootup_bmp": "a4f01e1bb58573e24d7b59cf1b1962dbb41be8b9cd03969d000cbb80827de468",
+      "logo_dump": "b582e5174764d5a2d1fbeb8c769119d15e1fee36ca6b56bf8844b9f1f5eef2c3"
     }
   }
 }

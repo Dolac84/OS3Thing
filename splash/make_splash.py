@@ -12,23 +12,23 @@ This script produces both from one drawing:
   bootup_spotify.bmp         16-bit RGB565 BMP (stock header layout) -> the
                              `bootup_spotify` payload of logo.dump
 
-Design
+Design (portrait.22)
   background  #121212  (matches weston background-color 0xff121212)
-  mascot      the rabbit.tech mark redrawn in ui/index.html (white block head,
-              two blade ears, slash + X eye + arc eye cut in the background),
-              same path data, scaled to 226 px wide
-  "OS3"       Power Grotesk Regular in rabbit.tech's brand orange #FF4D06.
-              The hex is taken from rabbit.tech's own homepage markup
-              (header class `bg-[#FF4D06] sm:bg-[#FF5705]`; the site's button
-              underline is #FF4D06 too). 480 px wide is below Tailwind's `sm`
-              (640 px), so #FF4D06 is the base/brand orange used here.
+  mascot      the OS3Thing rabbit mascot from ui/index.html (#mascot-tpl),
+              rim-less: flat cream #EBE8E2 fill + black ink line, no white
+              keyline. Traced 103x135 body space (head, two blade ears), face
+              sized from the reference sticker (slash/hook, X eye, heavier arc
+              eye). Same path data as the page, scaled to 226 px wide.
+  "OS3"       Power Grotesk Regular, WHITE (#FFFFFF) (portrait.22; was orange).
               Power Grotesk is served by rabbit.tech via --font-power-grotesk
               (splash/fonts/PowerGrotesk-Regular.otf).
-  "Thing"     Figtree ExtraBold (variable, wght 800), Spotify green #1DB954.
-              Spotify Mix is Spotify's exclusive custom typeface (2024, Dinamo;
-              "designed just for us"), not offered under a redistribution
-              licence, so it is not bundled; Figtree ExtraBold remains the free
-              closest match.
+  "Thing"     Figtree ExtraBold (variable, wght 800), rabbit.tech brand orange
+              #FF4D06 (portrait.22; was Spotify green). The hex is from
+              rabbit.tech's homepage markup (header class
+              `bg-[#FF4D06] sm:bg-[#FF5705]`). Spotify Mix is Spotify's exclusive
+              custom typeface (2024, Dinamo; "designed just for us"), not
+              offered under a redistribution licence, so Figtree ExtraBold
+              remains the free closest match.
 
 Everything is drawn at 3x and downsampled with LANCZOS; output is deterministic
 (same inputs -> same bytes).
@@ -48,7 +48,7 @@ import struct
 import sys
 import zlib
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONTS = os.path.join(HERE, "fonts")
@@ -68,18 +68,23 @@ WORD_CAP = 58                 # cap height in px, same for both halves
 WORD_BASELINE = 595
 WORD_GAP = 4
 
-# ---- mascot geometry: identical to ui/index.html #bunny-svg (1080 quad) ------
-EAR_L = "M302 240 Q300 218 322 214 L352 218 L556 436 Q550 458 522 464 L452 472 L392 448 Z"
-EAR_R = "M622 258 Q620 232 650 240 L767 368 L767 586 Q768 604 784 613 L784 630 L640 512 L622 500 Z"
-HEAD = "M318 628 Q318 604 342 598 L627 487 L784 612 L784 728 Q784 744 772 754 L596 858 Q556 880 512 862 L352 792 Q336 784 326 770 L318 756 Z"
-# Face strokes scaled 0.8 about each stroke's own centre (same on the page):
-# eyes (X + arc) and the left slash/plus sit a bit smaller on the face.
+# ---- mascot geometry: identical to ui/index.html #mascot-tpl (103x135 body
+# space traced from frame 0 of rabbit_r1_playful_animated.gif), rim-less ------
+EAR_L = "M 2.51 9.15 C 2.22 6.36 3.47 3.86 5.78 3.09 C 7.13 2.6 8.86 2.7 11.17 3.47 L 37.74 12.71 Q 40.82 13.87 41.78 16.95 L 53.91 42.84 C 47.36 52.76 38.51 58.15 30.62 57.95 C 26.57 57.76 24.07 56.12 21.95 53.53 Z"
+EAR_R = "M 67.96 15.89 C 67.96 10.11 69.41 7.51 72.39 7.22 C 74.9 7.03 76.82 8.57 78.55 11.36 L 94.53 26.96 Q 97.8 30.04 97.8 34.66 L 97.42 77.59 Q 97.61 81.44 93.38 80.29 L 68.73 56.22 Q 67.77 55.07 67.77 53.14 Z"
+HEAD = "M 57.28 41.78 L 64.69 41.59 L 99.63 77.01 Q 100.79 78.55 100.79 81.34 L 100.79 102.04 Q 100.79 108.78 94.63 113.21 L 68.16 127.65 Q 64.02 131.78 53.33 131.78 Q 42.65 131.78 38.51 127.65 L 12.04 113.21 Q 6.26 108.78 6.26 102.04 L 6.26 77.49 Q 6.26 72.01 10.21 69.5 Z"
+# Face strokes: measured from the reference sticker face (head-box ratios in
+# ui/index.html; slash/hook, X eye x2, heavier arc eye), stroke widths in the
+# 103x135 body space.
 FACE = [
-    ("M317.8 641 Q338.6 660.2 348.2 697", 10.4),
-    ("M399.7 712.8 L421.3 783.2", 12.0),
-    ("M368.1 727.3 L432.9 769.7", 12.0),
-    ("M464.8 766.6 Q516 707.4 567.2 763.4", 18.4),
+    ("M 12.4 93.6 C 12.5 92.0 13.5 90.9 14.9 90.9 C 16.2 90.9 17.0 92.3 17.0 94.4", 3.8),
+    ("M 22.0 102.2 L 28.6 110.2", 3.8),
+    ("M 28.6 102.2 L 22.0 110.2", 3.8),
+    ("M 39.8 106.2 C 40.4 104.0 42.8 103.3 45.4 103.3 C 47.9 103.4 50.0 105.4 50.2 109.8", 4.2),
 ]
+LINE = 4.0            # black outline weight in body units
+CREAM = (0xEB, 0xE8, 0xE2)   # #EBE8E2
+INK = (0, 0, 0)
 
 # ---- stock logo.dump layout (from Mira 1.3.0 logo.dump) ----------------------
 LOGO_MAGIC = 0x27051956
@@ -89,13 +94,13 @@ LOGO_ITEM = "bootup_spotify"
 
 
 def parse_path(d):
-    """Absolute M/Q/L/Z path (all the mascot uses) -> flattened subpaths."""
-    toks = re.findall(r"[MQLZ]|-?\d+(?:\.\d+)?", d)
+    """Absolute M/L/Q/C/Z path -> flattened subpaths (line segments)."""
+    toks = re.findall(r"[MQLCZ]|-?\d+(?:\.\d+)?", d)
     i = 0
     subs, cur, pos, cmd = [], [], (0.0, 0.0), None
     while i < len(toks):
         t = toks[i]
-        if t in "MQLZ":
+        if t in "MQLCZ":
             cmd = t
             i += 1
             if cmd == "Z":
@@ -126,6 +131,18 @@ def parse_path(d):
                 cur.append((a * pos[0] + b * c[0] + cc * e[0],
                             a * pos[1] + b * c[1] + cc * e[1]))
             pos = e
+        elif cmd == "C":
+            c1 = (float(toks[i]), float(toks[i + 1]))
+            c2 = (float(toks[i + 2]), float(toks[i + 3]))
+            e = (float(toks[i + 4]), float(toks[i + 5]))
+            i += 6
+            for k in range(1, 25):
+                t2 = k / 24.0
+                u = 1 - t2
+                a, b, cc, ddd = u ** 3, 3 * u * u * t2, 3 * u * t2 * t2, t2 ** 3
+                cur.append((a * pos[0] + b * c1[0] + cc * c2[0] + ddd * e[0],
+                            a * pos[1] + b * c1[1] + cc * c2[1] + ddd * e[1]))
+            pos = e
         else:
             raise ValueError("unsupported path token %r" % t)
     if cur:
@@ -133,19 +150,34 @@ def parse_path(d):
     return subs
 
 
-def mascot_bounds():
+def mascot_bounds(pad=0.0):
     xs, ys = [], []
     for d in (EAR_L, EAR_R, HEAD):
         for sub in parse_path(d):
             for x, y in sub:
                 xs.append(x)
                 ys.append(y)
-    return min(xs), min(ys), max(xs), max(ys)
+    return min(xs) - pad, min(ys) - pad, max(xs) + pad, max(ys) + pad
 
 
-def draw_mascot(canvas, cx, top, width, face_color):
-    """Draw the rabbit.tech mark: centred at cx, top edge at y=top, `width` px."""
-    x0, y0, x1, y1 = mascot_bounds()
+def _stroke(dr, pts, width, color, closed=True):
+    """Round-joined stroke: segments + a disc at every vertex (round caps/joins)."""
+    r = width / 2.0
+    w = max(1, int(round(width)))
+    n = len(pts)
+    seq = list(pts) + ([pts[0]] if closed and pts else [])
+    for p, q in zip(seq, seq[1:]):
+        dr.line([p, q], fill=color, width=w)
+    for (px, py) in (pts if closed else seq):
+        dr.ellipse((px - r, py - r, px + r, py + r), fill=color)
+
+
+def draw_mascot(canvas, cx, top, width):
+    """Draw the rim-less OS3Thing mascot: centred at cx, top at y=top, `width` px.
+
+    Flat cream fill + black ink line, face strokes black; no white keyline.
+    """
+    x0, y0, x1, y1 = mascot_bounds(LINE / 2.0)
     s = width / (x1 - x0)
     ox = cx - (x0 + x1) / 2.0 * s
     oy = top - y0 * s
@@ -154,19 +186,16 @@ def draw_mascot(canvas, cx, top, width, face_color):
     def tx(pts):
         return [(ox + x * s, oy + y * s) for x, y in pts]
 
+    lw = LINE * s
+    # ears then head (head covers the ear bases, as on the page)
     for d in (EAR_L, EAR_R, HEAD):
         for sub in parse_path(d):
-            dr.polygon(tx(sub), fill=WHITE)
+            pts = tx(sub[:-1] if sub[0] == sub[-1] else sub)
+            dr.polygon(pts, fill=CREAM)
+            _stroke(dr, pts, lw, INK, closed=True)
     for d, sw in FACE:
         pts = tx(parse_path(d)[0])
-        r = sw * s / 2.0
-        # round-capped stroke: a disc every <=1 px along the centreline
-        for (ax, ay), (bx, by) in zip(pts, pts[1:]):
-            n = max(1, int(math.ceil(math.hypot(bx - ax, by - ay))))
-            for k in range(n + 1):
-                t = k / float(n)
-                px, py = ax + (bx - ax) * t, ay + (by - ay) * t
-                dr.ellipse((px - r, py - r, px + r, py + r), fill=face_color)
+        _stroke(dr, pts, sw * s, INK, closed=False)
     return int(round((y1 - y0) * s))
 
 
@@ -184,7 +213,7 @@ def render():
     img = Image.new("RGB", (W * SS, H * SS), BG)
     dr = ImageDraw.Draw(img)
 
-    draw_mascot(img, W * SS / 2.0, MASCOT_TOP * SS, MASCOT_W * SS, BG)
+    draw_mascot(img, W * SS / 2.0, MASCOT_TOP * SS, MASCOT_W * SS)
 
     pg_path = os.path.join(FONTS, "PowerGrotesk-Regular.otf")
     fig_path = os.path.join(FONTS, "Figtree[wght].ttf")
@@ -200,8 +229,18 @@ def render():
     total = w_p + gap + w_f
     x = (W * SS - total) / 2.0
     base = WORD_BASELINE * SS
-    dr.text((x, base), "OS3", font=fp, fill=ORANGE, anchor="ls")
-    dr.text((x + w_p + gap, base), "Thing", font=ff, fill=GREEN, anchor="ls")
+    # centre the INK box of the wordmark (glyph side bearings are not symmetric
+    # between "O" and "g"), so the wordmark is optically centred on 240
+    scratch = Image.new("RGB", img.size, BG)
+    sd = ImageDraw.Draw(scratch)
+    sd.text((x, base), "OS3", font=fp, fill=WHITE, anchor="ls")
+    sd.text((x + w_p + gap, base), "Thing", font=ff, fill=ORANGE, anchor="ls")
+    bb = ImageChops.difference(scratch, Image.new("RGB", img.size, BG)).getbbox()
+    if bb:
+        x += int(round(W * SS / 2.0 - (bb[0] + bb[2]) / 2.0))
+    # portrait.22: "OS3" is white, "Thing" is rabbit.tech orange #FF4D06
+    dr.text((x, base), "OS3", font=fp, fill=WHITE, anchor="ls")
+    dr.text((x + w_p + gap, base), "Thing", font=ff, fill=ORANGE, anchor="ls")
 
     return img.resize((W, H), Image.LANCZOS)
 

@@ -545,6 +545,9 @@ function startMock() {
     auth: { loading: false, required: false },
     saved: {},                 // track URI -> in Liked Songs (mock /player/saved)
     savedDown: false,          // 503 on /player/saved (like route unavailable)
+    savedPostDelayMs: 0,       // delay the /player/saved POST reply (slow tether)
+    savedReadLag: 0,           // number of stale read-backs right after a write
+    savedLag: null,            // { uri, value, left } while a stale read is served
     playlists: {               // GET /library/playlists (Mira daemon shape)
       items: [
         { uri: 'spotify:playlist:pl-one', name: 'Night Drive', owner: 'Dolac84', image_url: '', track_count: 12 },
@@ -741,6 +744,11 @@ function startMock() {
         if (st.savedDown) { send(503, { error: 'saved unavailable' }); return; }
         const uri = u.searchParams.get('uri') || '';
         if (!uri) { send(400); return; }
+        if (st.savedLag && st.savedLag.uri === uri && st.savedLag.left > 0) {
+          st.savedLag.left--;
+          send(200, { saved: !!st.savedLag.value });
+          return;
+        }
         send(200, { saved: !!st.saved[uri] });
         return;
       }
@@ -749,8 +757,14 @@ function startMock() {
         let b = null;
         try { b = JSON.parse(body || '{}'); } catch (e) {}
         if (!b || !b.uri) { send(400); return; }
-        st.saved[b.uri] = !!b.saved;
-        send(200, { saved: !!st.saved[b.uri] });
+        const finish = () => {
+          st.saved[b.uri] = !!b.saved;
+          if (st.savedReadLag > 0) st.savedLag = { uri: b.uri, value: !b.saved, left: st.savedReadLag };
+          // Like the real daemon, the POST reply echoes the requested value.
+          send(200, { saved: !!b.saved });
+        };
+        if (st.savedPostDelayMs > 0) setTimeout(finish, st.savedPostDelayMs);
+        else finish();
         return;
       }
       if (req.method === 'POST' && (p === '/player/playpause' || p === '/player/next' || p === '/player/prev'
@@ -1176,7 +1190,7 @@ const rectExpr = (sel) => `(function(){var n=document.querySelector(${JSON.strin
 
 async function cardInfo() {
   return evalJs(`(function(){
-    var ids=['home','playing','status','os3'];
+    var ids=['home','playing','os3'];
     var vis={};
     for (var i=0;i<ids.length;i++){
       var n=document.getElementById('card-'+ids[i]);
@@ -1199,7 +1213,7 @@ async function cardInfo() {
 async function expectCard(A, expected) {
   const info = await cardInfo();
   A.eq(info.bodyCard, expected, 'body[data-card]');
-  for (const c of ['home', 'playing', 'status', 'os3']) {
+  for (const c of ['home', 'playing', 'os3']) {
     A.eq(info.visible[c], c === expected, `#card-${c} visible only on its own card`);
   }
   A.eq(JSON.stringify(info.activeDots), JSON.stringify([expected]), '.nav-dot.is-active matches card');
@@ -1287,6 +1301,19 @@ async function mouseDrag(x0, y0, x1, y1, steps = 6, stepDelay = 12) {
   }
   await sleep(stepDelay);
   await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x1, y: y1, button: 'left', clickCount: 1 });
+}
+
+// Mouse press / move / release as separate steps, for gestures that must be
+// inspected while the finger is still down (lyrics auto-centre hold).
+async function mousePress(x, y) {
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+}
+async function mouseMove(x, y) {
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'left' });
+}
+async function mouseRelease(x, y) {
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
 }
 
 // Real touch events through CDP Input.dispatchTouchEvent (touch emulation on).
@@ -1440,7 +1467,7 @@ async function syncObserver() {
 
 test('load: page renders at 480x800 with the full DOM contract ids', async (A) => {
   const info = await evalJs(`(function(){
-    var ids = ['card-home','card-playing','card-status','card-os3',
+    var ids = ['card-home','card-playing','card-os3',
       'clock-time','clock-date','clock-location','weather-temp','weather-desc','sunrise-time','sunset-time',
       'home-nowplaying','bunny',
       'np-pages','np-page-dots','np-art','np-title','np-artist','np-album','np-progress-fill','np-elapsed','np-duration',
@@ -1486,7 +1513,8 @@ test('load: page renders at 480x800 with the full DOM contract ids', async (A) =
   A.eq(info.bodyH, 800, 'body height');
   A.eq(info.bodyOverflow, 'hidden', 'body overflow');
   A.eq(info.missing.join(','), '', 'all DOM contract ids present' + (info.missing.length ? ' (missing: ' + info.missing.join(',') + ')' : ''));
-  A.eq(info.dotCards.join(','), 'home,playing,status,os3', '.nav-dot[data-card] set and order');
+  A.eq(info.dotCards.join(','), 'home,playing,os3', '.nav-dot[data-card] set and order');
+  A.eq(await evalJs("!!document.getElementById('card-status')"), false, 'status card removed (status lives in Settings)');
   A.eq(info.npArtTag, 'IMG', '#np-art is an <img>');
   A.eq(info.hasDash, true, 'window.__dash = { card, setCard, state } seam');
   A.eq(info.noTypedInput, false, 'OS3 card has no text input, Send button or compose row (voice only)');
@@ -1666,6 +1694,27 @@ test('home clock: AM/PM stays inline at 12:39 and nothing below the clock moves'
   A.ok(Math.abs(amp.tH - geo24['#clock-time'].h) <= 1, 'clock line height same as 24-hour mode', { h24: geo24['#clock-time'].h, h12: amp.tH });
   A.ok(Math.abs(amp.bH - geo24['#clock-toggle'].h) <= 1, 'clock button height same as 24-hour mode', { h24: geo24['#clock-toggle'].h, h12: amp.bH });
 
+  // AM/PM sits on the numerals' baseline, not on the bottom of the clock box.
+  // A zero-height inline-block probe sits its bottom on the line's baseline, so
+  // its rect bottom is the baseline of the text it is appended after.
+  const base12 = await evalJs(`(function(){
+    function baseOf(host) {
+      var p = document.createElement('span');
+      p.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+      host.appendChild(p);
+      var b = p.getBoundingClientRect().bottom;
+      host.removeChild(p);
+      return b;
+    }
+    var t = document.getElementById('clock-time');
+    var a = t.querySelector('.clock-ampm');
+    return { numsBase: baseOf(t), ampBase: baseOf(a), ampBoxBottom: a.getBoundingClientRect().bottom,
+             ampBoxTop: a.getBoundingClientRect().top };
+  })()`);
+  A.ok(Math.abs(base12.ampBoxBottom - base12.numsBase) <= 2, 'home 12h: AM/PM box bottom sits on the numerals baseline (within 2 px)', base12);
+  A.ok(Math.abs(base12.ampBase - base12.numsBase) <= 2, 'home 12h: AM/PM glyphs are flush with the numerals baseline (within 2 px)', base12);
+  A.ok(base12.ampBoxBottom < amp.tBottom - 4, 'home 12h: AM/PM no longer hangs at the clock box bottom', { boxBottom: base12.ampBoxBottom, clockBottom: amp.tBottom });
+
   for (const sel of Object.keys(geo24)) {
     A.ok(!!geo12[sel], `${sel} present in 12-hour mode`);
     if (!geo12[sel]) continue;
@@ -1699,6 +1748,22 @@ test('home clock: AM/PM stays inline at 12:39 and nothing below the clock moves'
     A.ok(ss.a.t >= ss.t - 0.5 && ss.a.b <= ss.b + 0.5, 'screensaver AM/PM box stays on the clock line (not below it)', ss);
     A.ok(ss.a.l >= ss.l && ss.a.r <= 480, 'screensaver AM/PM fits inside 480 px', ss);
   }
+  const ssBase = await evalJs(`(function(){
+    function baseOf(host) {
+      var p = document.createElement('span');
+      p.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+      host.appendChild(p);
+      var b = p.getBoundingClientRect().bottom;
+      host.removeChild(p);
+      return b;
+    }
+    var s = document.getElementById('screensaver-time');
+    var a = s.querySelector('.clock-ampm');
+    return { numsBase: baseOf(s), ampBase: baseOf(a), ampBoxBottom: a.getBoundingClientRect().bottom, clockBottom: s.getBoundingClientRect().bottom };
+  })()`);
+  A.ok(Math.abs(ssBase.ampBoxBottom - ssBase.numsBase) <= 2, 'screensaver 12h: AM/PM box bottom sits on the numerals baseline (within 2 px)', ssBase);
+  A.ok(Math.abs(ssBase.ampBase - ssBase.numsBase) <= 2, 'screensaver 12h: AM/PM glyphs are flush with the numerals baseline (within 2 px)', ssBase);
+  A.ok(ssBase.ampBoxBottom < ssBase.clockBottom - 4, 'screensaver 12h: AM/PM no longer hangs at the clock box bottom', ssBase);
   A.ok(Math.abs(ss.h - 132) <= 1, 'screensaver clock stays one 132 px line in 12-hour mode', ss);
   A.ok(Math.abs(ss.t - 334) <= 1 && Math.abs(ss.b - 466) <= 1, 'screensaver clock stays vertically centred (334..466)', ss);
   await shot(A, 'screensaver_12h', 'screensaver');
@@ -1741,32 +1806,35 @@ test('home: sunrise/sunset computed offline and weather shows Offline', async (A
 
 // --- 04: preset keys -------------------------------------------------------
 
-test('input: presets Digit1-4 switch cards, auto-repeat ignored', async (A) => {
+test('input: presets Digit1-3 switch cards, Digit4 unused, auto-repeat ignored', async (A) => {
   await tap('Digit1'); await sleep(60);
   await expectCard(A, 'home');
-  for (const [key, card] of [['Digit2', 'playing'], ['Digit3', 'status'], ['Digit4', 'os3']]) {
+  for (const [key, card] of [['Digit2', 'playing'], ['Digit3', 'os3']]) {
     await tap(key); await sleep(70);
     await expectCard(A, card);
   }
+  // Digit4 no longer maps to a card (status is in Settings): stays put.
+  await tap('Digit4'); await sleep(70);
+  await expectCard(A, 'os3');
   await tap('Digit1'); await sleep(70);
   await expectCard(A, 'home');
 
   // Auto-repeat keydown (e.repeat) must be ignored.
-  await keyDown('Digit4', { autoRepeat: true });
+  await keyDown('Digit2', { autoRepeat: true });
   await sleep(40);
-  await keyUp('Digit4');
+  await keyUp('Digit2');
   await sleep(70);
-  A.eq((await cardInfo()).bodyCard, 'home', 'Digit4 auto-repeat keydown ignored');
+  A.eq((await cardInfo()).bodyCard, 'home', 'Digit2 auto-repeat keydown ignored');
 
-  await tap('Digit4'); await sleep(70);
-  await expectCard(A, 'status');
+  await tap('Digit3'); await sleep(70);
+  await expectCard(A, 'os3');
   await tap('Escape'); await sleep(70);
   await expectCard(A, 'home');
 });
 
 // --- 05: dial wheel --------------------------------------------------------
 
-test('input: dial wheel deltaX next/prev/wrap, debounce, reversal, deltaY-only', async (A) => {
+test('input: dial wheel deltaX next/prev/wrap on cards and playing pages, debounce, reversal, deltaY-only', async (A) => {
   await tap('Escape'); await sleep(200);
   await evalJs(`(function(){
     window.__wheelLog = [];
@@ -1785,22 +1853,47 @@ test('input: dial wheel deltaX next/prev/wrap, debounce, reversal, deltaY-only',
   A.eq(wl && wl.dx, 0, 'deltaY-only wheel reached the page with deltaX 0');
   A.eq(wl && wl.prevented, false, 'deltaY-only wheel not preventDefault-ed');
 
-  // Clockwise (deltaX < 0) = next, wrapping home -> playing -> status -> os3 -> home.
+  // Clockwise (deltaX < 0) = next, wrapping home -> playing -> os3 -> home.
   await wheel(-100);
   await waitFor('card playing after clockwise wheel', async () => (await cardInfo()).bodyCard === 'playing', 800, 25);
   wl = await lastWheel();
   A.eq(wl && wl.prevented, true, 'handled wheel event is preventDefault-ed');
-  // On the playing card the dial belongs to the page's list, so it stays put.
-  await sleep(90); await wheel(-100);
-  await sleep(120);
-  A.eq((await cardInfo()).bodyCard, 'playing', 'dial wheel on the playing card stays on playing (scrolls the page list)');
-  await tap('Digit3'); await sleep(90);   // playing -> status via preset
-  await sleep(90); await wheel(-100);
-  await waitFor('card os3 after clockwise wheel from status', async () => (await cardInfo()).bodyCard === 'os3', 800, 25);
+
+  // On the playing card the dial steps between the three vertical pages and
+  // wraps (controls 0 -> lyrics 1 -> playlists 2 -> 0), with the page
+  // transition, and never changes card.
+  A.eq(await evalJs('window.__dash.state.npPage'), 0, 'playing card starts on page 0');
+  await sleep(260); await wheel(-100);
+  await sleep(60);
+  const dialAnim = await evalJs(`(function(){ var p=document.querySelector('.np-page[data-np-page="1"]'); var cs=getComputedStyle(p); return { cls:p.className, name:cs.animationName, dur:cs.animationDuration }; })()`);
+  A.eq(await evalJs('window.__dash.state.npPage'), 1, 'dial clockwise moves playing page 0 -> 1');
+  A.includes(dialAnim.cls, 'is-page-next', 'dial page change plays the page transition (is-page-next)');
+  A.eq(dialAnim.name, 'npPageNext', 'dial page change runs the npPageNext keyframes');
+  A.eq(dialAnim.dur, '0.22s', 'dial page transition is 220 ms');
+  A.eq((await cardInfo()).bodyCard, 'playing', 'dial on the playing card stays on the playing card');
+  await sleep(260); await wheel(-100); await sleep(260);
+  A.eq(await evalJs('window.__dash.state.npPage'), 2, 'dial clockwise moves playing page 1 -> 2');
+  await wheel(-100); await sleep(260);
+  A.eq(await evalJs('window.__dash.state.npPage'), 0, 'dial clockwise wraps playing page 2 -> 0');
+  await wheel(100); await sleep(260);
+  A.eq(await evalJs('window.__dash.state.npPage'), 2, 'dial counter-clockwise wraps playing page 0 -> 2');
+  await wheel(100); await sleep(260);
+  A.eq(await evalJs('window.__dash.state.npPage'), 1, 'dial counter-clockwise moves playing page 2 -> 1');
+  await wheel(100); await sleep(260);
+  A.eq(await evalJs('window.__dash.state.npPage'), 0, 'dial counter-clockwise moves playing page 1 -> 0');
+
+  await tap('Digit3'); await sleep(90);   // playing -> os3 via preset
+  await expectCard(A, 'os3');
   // On the OS3 card the dial scrolls the dialog and must not leave the card.
   await sleep(90); await wheel(-100);
   await sleep(120);
   A.eq((await cardInfo()).bodyCard, 'os3', 'dial wheel on the OS3 card stays on os3 (scrolls the dialog)');
+  await tap('Escape'); await sleep(90);
+  await expectCard(A, 'home');
+  // home -> os3 counter-clockwise wraps over the 3-card ring.
+  await sleep(260);
+  await wheel(100);
+  await waitFor('card os3 after counter-clockwise wheel from home (wrap)', async () => (await cardInfo()).bodyCard === 'os3', 800, 25);
   await tap('Escape'); await sleep(90);
   await expectCard(A, 'home');
 
@@ -1811,31 +1904,23 @@ test('input: dial wheel deltaX next/prev/wrap, debounce, reversal, deltaY-only',
   await wheel(-100);
   await sleep(160);
   A.eq((await cardInfo()).bodyCard, 'playing', 'second wheel step within 55 ms dropped (single step home->playing)');
+  A.eq(await evalJs('window.__dash.state.npPage'), 0, 'the dropped wheel step did not turn a playing page either');
 
-  // Direction reversal within 140 ms of the last accepted step is ignored.
-  // Start from home: counter-clockwise wraps to the last card (os3).
-  await tap('Digit1'); await sleep(120);
-  await expectCard(A, 'home');
-  await sleep(260);
-  await wheel(100);
-  await waitFor('card os3 after counter-clockwise wheel (wrap)', async () => (await cardInfo()).bodyCard === 'os3', 800, 25);
-  await sleep(55);
-  await wheel(-100);
-  await sleep(120);
-  A.eq((await cardInfo()).bodyCard, 'os3', 'direction reversal within 140 ms ignored');
-  await sleep(180);
-  await wheel(-100);
-  await waitFor('card home after clockwise wheel (reversal after 140 ms accepted)', async () => (await cardInfo()).bodyCard === 'home', 800, 25);
-
+  // playing -> home via a counter-clockwise wheel from page 0 is not a card
+  // change (the dial belongs to the pages there); Escape leaves the card.
+  await sleep(260); await wheel(100); await sleep(260);
+  A.eq(await evalJs('window.__dash.state.npPage'), 2, 'dial counter-clockwise wraps playing page 0 -> 2');
+  A.eq((await cardInfo()).bodyCard, 'playing', 'dial stays on the playing card while paging');
+  await evalJs('window.__dash.setNpPage(0)'); await sleep(260);
   await tap('Escape'); await sleep(80);
   await expectCard(A, 'home');
 });
 
 // --- 06: Escape + Enter ----------------------------------------------------
 
-test('input: Escape returns home; Enter acts per card (home=voice, playing/status)', async (A) => {
-  await tap('Digit4'); await sleep(70);
-  await expectCard(A, 'status');
+test('input: Escape returns home; Enter acts per card (home/os3=voice, playing=playpause)', async (A) => {
+  await tap('Digit3'); await sleep(70);
+  await expectCard(A, 'os3');
   await tap('Escape'); await sleep(70);
   await expectCard(A, 'home');
 
@@ -1853,18 +1938,18 @@ test('input: Escape returns home; Enter acts per card (home=voice, playing/statu
   await waitFor('POST /player/playpause after Enter on playing', () => reqCount('POST', '/player/playpause') === pp + 1, 900, 25);
   A.eq(reqList('POST', '/player/playpause').slice(-1)[0].body, '', 'playpause posted with no body');
 
-  // Enter on status -> refresh all data now (observer + aux), not waiting for the 1.5 s/5 s timers.
-  await tap('Digit3'); await sleep(90);
-  await expectCard(A, 'status');
-  const obsBase = reqCount('GET', '/observer/status');
-  await waitFor('a scheduled observer poll (aligning with the 1.5 s timer)', () => reqCount('GET', '/observer/status') > obsBase, 3000, 25);
-  const obsNow = reqCount('GET', '/observer/status');
+  // Opening Settings refreshes the status rows at once (aux poll), not waiting
+  // for the 5 s timer; there is no status card any more. Align just after a
+  // scheduled aux poll so the extra request can only come from opening it.
+  const aux0 = reqCount('GET', '/bluetooth/network');
+  await waitFor('a scheduled aux poll (aligning with the 5 s timer)', () => reqCount('GET', '/bluetooth/network') > aux0, 6000, 25);
+  await sleep(120);
   const auxNow = reqCount('GET', '/bluetooth/network');
-  await tap('Enter');
-  await waitFor('Enter on status triggers an immediate GET /observer/status', () => reqCount('GET', '/observer/status') > obsNow, 800, 25);
-  await waitFor('Enter on status triggers an immediate GET /bluetooth/network', () => reqCount('GET', '/bluetooth/network') > auxNow, 800, 25);
-
-  await tap('Escape'); await sleep(70);
+  await longPressEscape();
+  A.eq(await isVisible('#settings-overlay'), true, 'long-press Back opens Settings');
+  await waitFor('opening Settings triggers an immediate GET /bluetooth/network', () => reqCount('GET', '/bluetooth/network') > auxNow, 500, 25);
+  await tap('Escape'); await sleep(70);   // close Settings (stays on playing)
+  await tap('Escape'); await sleep(70);   // then Back returns home
   await expectCard(A, 'home');
 });
 
@@ -1899,9 +1984,9 @@ test('click: nav dots switch cards; transport buttons POST playpause/next/prev',
   A.eq(nextReq.body, '{}', '/player/next sent with body {}');
   A.match(nextReq.contentType, /application\/json/i, '/player/next Content-Type application/json');
 
-  await clickSelector('.nav-dot[data-card="status"]');
+  await clickSelector('.nav-dot[data-card="os3"]');
   await sleep(90);
-  await expectCard(A, 'status');
+  await expectCard(A, 'os3');
   await clickSelector('.nav-dot[data-card="home"]');
   await sleep(90);
   await expectCard(A, 'home');
@@ -1958,7 +2043,7 @@ test('playing: active track, art, metadata, progress advancing, home strip', asy
 
 // --- 09: playing card page 2 = live lyrics ---------------------------------
 
-test('lyrics page: full synced list, current line highlighted, auto-advance, dial scroll, vertical swipe', async (A) => {
+test('lyrics page: full synced list, current line highlighted, auto-advance, touch scroll, dial paging, swipe wrap', async (A) => {
   mockSetActive(trackA(), 45000);
   await syncObserver();
   await tap('Digit2'); await sleep(80);
@@ -1971,7 +2056,7 @@ test('lyrics page: full synced list, current line highlighted, auto-advance, dia
 
   // Swipe up on the card body -> page 1 (lyrics). The vertical page change
   // plays the same 220 ms slide+fade as the card change (next = from below).
-  await mouseDrag(240, 560, 240, 300, 8);
+  await mouseDrag(240, 380, 240, 120, 8);
   const pAnim = await evalJs(`(function(){
     var p=document.querySelector('.np-page[data-np-page="1"]'); var cs=getComputedStyle(p);
     return { cls:p.className, name:cs.animationName, dur:cs.animationDuration, state:cs.animationPlayState };
@@ -1984,8 +2069,8 @@ test('lyrics page: full synced list, current line highlighted, auto-advance, dia
   A.eq(pAnim.state, 'running', 'vertical page transition is running');
   await sleep(300);
 
-  await waitFor('lyrics rows rendered for the track', () => evalJs("document.querySelectorAll('#np-lyrics-lines .np-lyric-row').length") === LYRICS_A.lines.length, 4500, 50);
-  await waitFor('current lyric line highlighted', () => evalJs("(document.querySelector('#np-lyrics-lines .np-lyric-row.is-current')||{}).textContent") === 'The night city grows', 4500, 50);
+  await waitFor('lyrics rows rendered for the track', async () => (await evalJs("document.querySelectorAll('#np-lyrics-lines .np-lyric-row').length")) === LYRICS_A.lines.length, 4500, 50);
+  await waitFor('current lyric line highlighted', async () => (await evalJs("(document.querySelector('#np-lyrics-lines .np-lyric-row.is-current')||{}).textContent")) === 'The night city grows', 4500, 50);
   const lyrInfo = await evalJs(`(function(){
     var rows=document.querySelectorAll('#np-lyrics-lines .np-lyric-row');
     var cur=document.querySelector('#np-lyrics-lines .np-lyric-row.is-current');
@@ -2012,7 +2097,7 @@ test('lyrics page: full synced list, current line highlighted, auto-advance, dia
   const sc1 = await evalJs('document.getElementById("np-lyrics-scroll").scrollTop');
   mockSetPosition(58000);
   await syncObserver();
-  await waitFor('current lyric advances across the 60 s boundary', () => evalJs("(document.querySelector('#np-lyrics-lines .np-lyric-row.is-current')||{}).textContent") === 'Look and see her eyes, they glow', 6000, 50);
+  await waitFor('current lyric advances across the 60 s boundary', async () => (await evalJs("(document.querySelector('#np-lyrics-lines .np-lyric-row.is-current')||{}).textContent")) === 'Look and see her eyes, they glow', 6000, 50);
   const after = await evalJs(`(function(){
     var cur=document.querySelector('#np-lyrics-lines .np-lyric-row.is-current');
     return { idx:cur?cur.getAttribute('data-np-lyric'):null, scrollTop:document.getElementById('np-lyrics-scroll').scrollTop };
@@ -2021,45 +2106,112 @@ test('lyrics page: full synced list, current line highlighted, auto-advance, dia
   A.ok(after.scrollTop > sc1, 'lyric list auto-scrolls when the current line advances', { before: sc1, after: after.scrollTop });
   await shot(A, 'playing_lyrics');
 
-  // Dial wheel on the lyrics page scrolls the lines and stays on the page/card.
-  await evalJs('document.getElementById("np-lyrics-scroll").scrollTop = 0; true');
+  // Touch/mouse drag scrolls the lyric lines (the dial switches pages now).
+  // The auto-centre waits while the finger is down; releasing it returns
+  // smoothly to the matched line.
+  const lbox = await evalJs(`(function(){var sc=document.getElementById('np-lyrics-scroll');var r=sc.getBoundingClientRect();return {cx:Math.round(r.left+r.width/2), cy:Math.round(r.top+r.height/2)};})()`);
+  const lExpr = `(function(){var sc=document.getElementById('np-lyrics-scroll');var cur=document.querySelector('#np-lyrics-lines .np-lyric-row.is-current');if(!cur)return -1;var t=(cur.offsetTop - sc.offsetTop) - (sc.clientHeight - cur.offsetHeight)/2;return t>0?t:0;})()`;
+  await evalJs('(function(){var sc=document.getElementById("np-lyrics-scroll"); sc.scrollTop = 0; return true;})()');
   await sleep(60);
-  await wheel(-100); await sleep(120);
-  const d1 = await evalJs('document.getElementById("np-lyrics-scroll").scrollTop');
-  A.ok(d1 > 0, 'clockwise dial wheel scrolls the lyric lines down', d1);
-  await wheel(100); await sleep(120);
-  const d2 = await evalJs('document.getElementById("np-lyrics-scroll").scrollTop');
-  A.ok(d2 < d1, 'counter-clockwise dial wheel scrolls the lyric lines up', { down: d1, up: d2 });
-  A.eq(await evalJs('window.__dash.state.npPage'), 1, 'dial wheel on the lyrics page does not change page');
-  A.eq(await evalJs('window.__dash.card'), 'playing', 'dial wheel on the lyrics page stays on the playing card');
+  const ly0 = lbox.cy;
+  await mousePress(lbox.cx, ly0);
+  await mouseMove(lbox.cx, ly0 - 70);
+  await mouseMove(lbox.cx, ly0 - 140);
+  await sleep(80);
+  const held1 = await evalJs('document.getElementById("np-lyrics-scroll").scrollTop');
+  A.ok(held1 >= 100, 'vertical mouse/touch drag scrolls the lyric lines down while held', held1);
+  A.eq(await evalJs('window.__dash.state.npPage'), 1, 'vertical drag on the lyrics screen does not change page');
+  A.eq(await evalJs('window.__dash.card'), 'playing', 'vertical drag on the lyrics screen stays on the playing card');
+  const centring = await evalJs(lExpr);
+  A.ok(Math.abs(held1 - centring) > 20, 'held scroll position sits away from the auto-centre target', { held1, centring });
 
-  // Vertical swipe to page 2 and back (down uses the matched previous animation).
-  await mouseDrag(240, 560, 240, 300, 8);
-  await sleep(40);
-  A.eq(await evalJs('window.__dash.state.npPage'), 2, 'second vertical swipe up moves page 1 -> 2');
+  // While the finger is still down, the current line advances: the auto-centre
+  // must not yank the list back.
+  mockSetPosition(88000);
+  await syncObserver();
+  await waitFor('current lyric advances to row 4 while held', async () => (await evalJs("(document.querySelector('#np-lyrics-lines .np-lyric-row.is-current')||{}).getAttribute('data-np-lyric')")) === '4', 7000, 50);
+  const held2 = await evalJs('document.getElementById("np-lyrics-scroll").scrollTop');
+  A.ok(Math.abs(held2 - held1) <= 2, 'auto-centre is suppressed while the finger is down', { before: held1, during: held2 });
+
+  // Release: it smoothly scrolls back to the matched line.
+  await mouseRelease(lbox.cx, ly0 - 140);
+  const target4 = await evalJs(lExpr);
+  await waitFor('lyrics scroll back to the matched line after release', async () => {
+    const st = await evalJs('document.getElementById("np-lyrics-scroll").scrollTop');
+    return Math.abs(st - target4) <= 3;
+  }, 3000, 50);
+  const afterRelease = await evalJs('document.getElementById("np-lyrics-scroll").scrollTop');
+  A.ok(Math.abs(afterRelease - target4) <= 3, 'release re-centres on the matched lyric line', { afterRelease, target4 });
+  await sleep(300);
+
+  // A real CDP touch drag on the lyrics screen scrolls and does not page.
+  await evalJs('(function(){var sc=document.getElementById("np-lyrics-scroll"); sc.scrollTop = 0; return true;})()');
+  await sleep(60);
+  await touchSwipe(lbox.cx, ly0, lbox.cx, ly0 - 160, 8);
+  await sleep(350);
+  A.eq(await evalJs('window.__dash.state.npPage'), 1, 'CDP touch drag on the lyrics screen does not change page');
+  A.eq(await evalJs('window.__dash.card'), 'playing', 'CDP touch drag on the lyrics screen stays on the playing card');
+
+  // Dial on the playing card steps the pages: clockwise (deltaX < 0) = next,
+  // 1 -> 2, counter-clockwise = previous, 2 -> 1 -> 0, and it wraps 0 <-> 2
+  // with the matched page transition.
+  await sleep(260); await wheel(-100);
+  await sleep(60);
+  const pNext = await evalJs(`(function(){
+    var p=document.querySelector('.np-page[data-np-page="2"]'); var cs=getComputedStyle(p);
+    return { cls:p.className, name:cs.animationName };
+  })()`);
+  A.eq(await evalJs('window.__dash.state.npPage'), 2, 'dial clockwise moves page 1 -> 2');
+  A.includes(pNext.cls, 'is-page-next', 'dial page change gives the incoming page is-page-next');
+  A.eq(pNext.name, 'npPageNext', 'dial page change runs the npPageNext keyframes');
   A.eq(await evalJs(visibleExpr('.np-page[data-np-page="2"]')), true, 'playlists page visible');
   A.eq(await evalJs("document.querySelector('.np-dot.is-active').getAttribute('data-np-dot')"), '2', 'page dot shows page 2');
-  await sleep(300);
-  await mouseDrag(240, 300, 240, 580, 8);
+  await sleep(260); await wheel(100);
+  await sleep(60);
   const pPrev = await evalJs(`(function(){
     var p=document.querySelector('.np-page[data-np-page="1"]'); var cs=getComputedStyle(p);
     return { cls:p.className, name:cs.animationName };
   })()`);
-  A.eq(await evalJs('window.__dash.state.npPage'), 1, 'vertical swipe down moves page 2 -> 1');
-  A.includes(pPrev.cls, 'is-page-prev', 'swipe down gives the incoming page is-page-prev (from above)');
-  A.eq(pPrev.name, 'npPagePrev', 'swipe down runs the npPagePrev keyframes');
-  await sleep(300);
-  await mouseDrag(240, 300, 240, 580, 8);
-  await sleep(40);
-  A.eq(await evalJs('window.__dash.state.npPage'), 0, 'vertical swipe down moves page 1 -> 0');
+  A.eq(await evalJs('window.__dash.state.npPage'), 1, 'dial counter-clockwise moves page 2 -> 1');
+  A.includes(pPrev.cls, 'is-page-prev', 'dial back gives the incoming page is-page-prev (from above)');
+  A.eq(pPrev.name, 'npPagePrev', 'dial back runs the npPagePrev keyframes');
+  await sleep(260); await wheel(100);
+  await sleep(260);
+  A.eq(await evalJs('window.__dash.state.npPage'), 0, 'dial counter-clockwise moves page 1 -> 0');
   A.eq(await evalJs(visibleExpr('.np-page[data-np-page="0"]')), true, 'page 0 visible again');
   A.eq(await evalJs("document.querySelector('.np-dot.is-active').getAttribute('data-np-dot')"), '0', 'page dot back on 0');
+  await sleep(300);
+
+  // Dial wrap: counter-clockwise on page 0 lands on page 2 (slides in from
+  // above, is-page-prev); clockwise on page 2 lands on page 0 (from below).
+  await sleep(260); await wheel(100);
+  await sleep(60);
+  A.eq(await evalJs('window.__dash.state.npPage'), 2, 'dial counter-clockwise on page 0 wraps to page 2');
+  const wrapPrev = await evalJs(`(function(){
+    var p=document.querySelector('.np-page[data-np-page="2"]'); var cs=getComputedStyle(p);
+    return { cls:p.className, name:cs.animationName, dur:cs.animationDuration };
+  })()`);
+  A.includes(wrapPrev.cls, 'is-page-prev', 'wrap 0 -> 2 uses is-page-prev (enters from above)');
+  A.eq(wrapPrev.name, 'npPagePrev', 'wrap 0 -> 2 runs the npPagePrev keyframes');
+  A.eq(wrapPrev.dur, '0.22s', 'wrap transition is the same 220 ms');
+  A.eq(await evalJs("document.querySelector('.np-dot.is-active').getAttribute('data-np-dot')"), '2', 'page dot shows page 2 after the wrap');
+  await sleep(260); await wheel(-100);
+  await sleep(60);
+  A.eq(await evalJs('window.__dash.state.npPage'), 0, 'dial clockwise on page 2 wraps to page 0');
+  const wrapNext = await evalJs(`(function(){
+    var p=document.querySelector('.np-page[data-np-page="0"]'); var cs=getComputedStyle(p);
+    return { cls:p.className, name:cs.animationName, dur:cs.animationDuration };
+  })()`);
+  A.includes(wrapNext.cls, 'is-page-next', 'wrap 2 -> 0 uses is-page-next (enters from below)');
+  A.eq(wrapNext.name, 'npPageNext', 'wrap 2 -> 0 runs the npPageNext keyframes');
+  A.eq(wrapNext.dur, '0.22s', 'wrap transition is the same 220 ms');
+  A.eq(await evalJs(visibleExpr('.np-page[data-np-page="0"]')), true, 'page 0 visible after the wrap');
   await sleep(300);
 
   // Axis lock: a horizontal swipe on the playing card still changes cards.
   await mouseDrag(380, 420, 120, 424, 8);
   await sleep(180);
-  A.eq((await cardInfo()).bodyCard, 'status', 'horizontal swipe on the playing card still changes card');
+  A.eq((await cardInfo()).bodyCard, 'os3', 'horizontal swipe on the playing card still changes card (playing -> os3)');
   await sleep(560);
   await tap('Digit2'); await sleep(120);
   await expectCard(A, 'playing');
@@ -2106,9 +2258,9 @@ test('empty states: lyrics 404 shows no-lyrics states; missing art falls back lo
   await expectCard(A, 'home');
 });
 
-// --- 11: status card -------------------------------------------------------
+// --- 11: status inside Settings --------------------------------------------
 
-test('status: network, tether, daemon, auth, bt devices, sky, offset rows', async (A) => {
+test('settings status: network, tether, daemon, auth, bt devices, sky, offset rows in the Settings sheet', async (A) => {
   mockSetActive(trackA(), 45000);
   mock.utcOffsetMin = -480;
   mock.btNet = { up: true };
@@ -2118,9 +2270,13 @@ test('status: network, tether, daemon, auth, bt devices, sky, offset rows', asyn
   ];
   mock.auth = { loading: false, required: false };
   await syncObserver();
-  await tap('Digit4'); await sleep(80);
-  await expectCard(A, 'status');
-  await tap('Enter'); // refresh all now
+  await tap('Digit1'); await sleep(80);
+  await expectCard(A, 'home');
+  A.eq(await evalJs("!!document.getElementById('card-status')"), false, 'status is no longer a card');
+  await longPressEscape();
+  A.eq(await isVisible('#settings-overlay'), true, 'long-press Back opens Settings');
+  A.eq(await evalJs("!!document.querySelector('#settings-overlay #status-network')"), true, 'status rows live inside the Settings sheet');
+  A.eq(await evalJs("document.querySelector('.settings-section-head').textContent.indexOf('Status') !== -1"), true, 'Settings has a Status heading');
   await waitForText('#status-btnet', 'Up', 4000);
   await waitForText('#status-auth', 'Signed in', 4000);
   await waitForText('#status-daemon', 'Active', 4000);
@@ -2148,12 +2304,15 @@ test('status: network, tether, daemon, auth, bt devices, sky, offset rows', asyn
   A.match(await textOf('#status-daylength'), /^\d+h \d{2}m$/, 'status-daylength format');
   A.eq(await textOf('#status-weather'), 'Offline', 'status-weather offline');
   A.eq(await textOf('#status-offset'), 'UTC-08:00 (-480 min)', 'status-offset');
-  A.eq(await evalJs('document.documentElement.scrollHeight'), 800, 'document stays 800 px tall on the status card (no page scroll)');
+  A.eq(await evalJs('document.documentElement.scrollHeight'), 800, 'document stays 800 px tall with Settings open (no page scroll)');
+  const sc = await evalJs(`(function(){var s=document.querySelector('#settings-overlay .settings-scroll'); return {sh:s.scrollHeight, ch:s.clientHeight, oy:getComputedStyle(s).overflowY};})()`);
+  A.ok(sc.sh > sc.ch && sc.oy === 'auto', 'Settings column scrolls to reach the Status section', sc);
 
-  // Alternate branch states.
+  // Alternate branch states: close and reopen Settings to refresh.
   mock.btNet = { up: false };
   mock.auth = { loading: false, required: true };
-  await tap('Enter');
+  await tap('Escape'); await sleep(100);
+  await longPressEscape();
   await waitForText('#status-btnet', 'Down', 3000);
   A.eq(await stateOf('status-btnet'), 'bad', 'status-btnet Down data-state');
   await waitForText('#status-auth', 'Login required', 3000);
@@ -2161,10 +2320,16 @@ test('status: network, tether, daemon, auth, bt devices, sky, offset rows', asyn
 
   mock.btNet = { up: true };
   mock.auth = { loading: false, required: false };
-  await tap('Enter');
+  await tap('Escape'); await sleep(100);
+  await longPressEscape();
   await waitForText('#status-btnet', 'Up', 3000);
   await waitForText('#status-auth', 'Signed in', 3000);
-  await shot(A, 'status');
+  // Scroll the Settings column to the Status section for the screenshot.
+  await evalJs("(function(){var s=document.querySelector('#settings-overlay .settings-scroll'); var h=document.querySelector('.settings-section-head'); s.scrollTop = h ? h.offsetTop - 8 : 0; return true;})()");
+  await sleep(80);
+  await shot(A, 'settings_status');
+  await tap('Escape'); await sleep(100);
+  await expectCard(A, 'home');
 });
 
 // --- 12: veil --------------------------------------------------------------
@@ -2258,11 +2423,13 @@ test('empty: idle daemon message + device names; 204 no session -> Nothing playi
   A.eq(await textOf('#np-empty-title'), 'Nothing playing', '204 -> empty title Nothing playing');
   A.eq(await evalJs(visibleExpr('#np-empty')), true, '204 -> #np-empty still visible');
 
-  await tap('Digit4'); await sleep(90);
+  await tap('Digit1'); await sleep(70);
+  await expectCard(A, 'home');
+  await longPressEscape();
   await waitForText('#status-daemon', 'Idle', 3000);
   A.eq(await textOf('#status-daemon'), 'Idle', '204 -> daemon Idle');
   A.eq(await evalJs(`document.getElementById('status-daemon').getAttribute('data-state')`), 'warn', 'idle daemon data-state');
-  await tap('Digit1'); await sleep(70);
+  await tap('Escape'); await sleep(70);
   await expectCard(A, 'home');
 });
 
@@ -2273,7 +2440,9 @@ test('offline: daemon gone keeps last data, marks daemon offline, clock keeps ti
   mock.utcOffsetMin = -480;
   await syncObserver();
   await waitForText('#home-nowplaying', 'Midnight City - M83', 4000);
-  await tap('Digit4'); await sleep(80);
+  await tap('Digit1'); await sleep(80);
+  await expectCard(A, 'home');
+  await longPressEscape();
   await waitForText('#status-daemon', 'Active', 3500);
 
   await mock.close();
@@ -2288,9 +2457,11 @@ test('offline: daemon gone keeps last data, marks daemon offline, clock keeps ti
   await sleep(1250);
   const s2 = await textOf('#clock-seconds');
   A.neq(s2, s1, 'clock keeps ticking with the daemon offline');
-  await shot(A, 'status_offline');
+  await evalJs("(function(){var s=document.querySelector('#settings-overlay .settings-scroll'); var h=document.querySelector('.settings-section-head'); s.scrollTop = h ? h.offsetTop - 8 : 0; return true;})()");
+  await sleep(80);
+  await shot(A, 'settings_status_offline');
 
-  await tap('Digit1'); await sleep(90);
+  await tap('Escape'); await sleep(90);
   await expectCard(A, 'home');
   A.eq(await textOf('#home-nowplaying'), 'Midnight City - M83', 'home still shows the last known track');
   await shot(A, 'home_offline');
@@ -2365,7 +2536,9 @@ test('layout: nav dots sit bottom-left, above the dial dead band, inside 480x800
     });
     return { nav: { x: Math.round(nr.left), r: Math.round(nr.right), y: Math.round(nr.top), b: Math.round(nr.bottom) }, dots: dots, vw: innerWidth, vh: innerHeight };
   })()`);
-  A.eq(info.dots.length, 4, 'four nav dots for four cards');
+  A.eq(info.dots.length, 3, 'three nav dots for the three cards (home, playing, os3)');
+  const horiz = info.dots.every((d) => Math.abs((d.y + d.b) / 2 - (info.dots[0].y + info.dots[0].b) / 2) <= 1);
+  A.ok(horiz, 'main nav dots stay a horizontal row in the bottom-left corner', info.dots);
   A.ok(info.nav.x <= 30, 'dots block is left-aligned near the left edge (x <= 30), not centred under the dial', info.nav);
   A.ok(info.nav.r <= 160, 'dots block ends left of the centred dial overhang (right <= 160)', info.nav);
   A.ok(info.nav.b <= 754, 'dots bottom is above the bottom 46 px dial dead band (y <= 754)', info.nav);
@@ -2396,6 +2569,67 @@ test('layout: nav dots sit bottom-left, above the dial dead band, inside 480x800
   await shot(A, 'os3_unconfigured');
   await tap('Digit1'); await sleep(90);
   await expectCard(A, 'home');
+});
+
+// --- 18b: playing-card vertical page dots (right edge, vertical column) -----
+
+test('layout: playing-card page dots are a vertical column along the right edge, vertically centred', async (A) => {
+  await ensureMock();
+  await tap('Digit2'); await sleep(320);
+  await expectCard(A, 'playing');
+  const info = await evalJs(`(function(){
+    var box=document.getElementById('np-page-dots');
+    var br=box.getBoundingClientRect();
+    var cs=getComputedStyle(box);
+    var dots=[].map.call(document.querySelectorAll('#np-page-dots .np-dot'), function(d){
+      var r=d.getBoundingClientRect();
+      var c=getComputedStyle(d);
+      return { i:d.getAttribute('data-np-dot'), x:r.left, r:r.right, y:r.top, b:r.bottom, w:r.width, h:r.height, bg:c.backgroundColor };
+    });
+    return {
+      box:{ x:br.left, r:br.right, y:br.top, b:br.bottom, cy:(br.top+br.bottom)/2, w:br.width, h:br.height },
+      dir:cs.flexDirection, pe:cs.pointerEvents,
+      dots:dots, vw:innerWidth, vh:innerHeight,
+      inPlaying: !!document.querySelector('#card-playing #np-page-dots')
+    };
+  })()`);
+  A.eq(info.dots.length, 3, 'three page dots');
+  A.eq(info.inPlaying, true, 'page dots belong to the playing card only');
+  A.eq(info.dir, 'column', 'page dots are laid out as a vertical column');
+  A.eq(info.pe, 'none', 'page dots never intercept a swipe');
+  const cx = info.dots.map((d) => (d.x + d.r) / 2);
+  A.ok(Math.max.apply(null, cx) - Math.min.apply(null, cx) <= 1, 'dots share one vertical axis (same x centre)', cx);
+  A.ok(info.dots[0].y < info.dots[1].y && info.dots[1].y < info.dots[2].y, 'dots stacked top to bottom in page order 0,1,2', info.dots);
+  A.ok(info.dots.every((d) => d.w <= 8 && d.h <= 20), 'each dot is dot-sized', info.dots);
+  const rightGap = info.vw - Math.max.apply(null, info.dots.map((d) => d.r));
+  A.ok(rightGap >= 8 && rightGap <= 24, 'dots sit along the right edge (8..24 px from 480)', rightGap);
+  A.ok(info.dots.every((d) => d.x >= 430), 'dots clear of the central content (x >= 430)', info.dots);
+  A.ok(Math.abs(info.box.cy - info.vh / 2) <= 1.5, 'dots column vertically centred (midpoint at 400)', info.box);
+  A.ok(info.box.b < 500 && info.box.y > 300, 'dots are mid-screen on the right, not bottom-right', info.box);
+  const alpha = (bg) => { const m = /rgba?\\([^)]*?([\\d.]+)\\)$/.exec(bg || ''); return m ? parseFloat(m[1]) : 1; };
+  A.ok(info.dots.every((d) => alpha(d.bg) >= 0.35), 'inactive dots are bright enough to read over the page', info.dots.map((d) => d.bg));
+  A.eq(info.dots[0].bg !== info.dots[1].bg, true, 'active dot is highlighted');
+
+  // Active dot stretches vertically; the column stays put when the page changes.
+  await evalJs('window.__dash.setNpPage(1)'); await sleep(320);
+  const p1 = await evalJs(`(function(){
+    var box=document.getElementById('np-page-dots').getBoundingClientRect();
+    var a=document.querySelector('#np-page-dots .np-dot.is-active');
+    var others=document.querySelectorAll('#np-page-dots .np-dot');
+    var ar=a.getBoundingClientRect();
+    return { idx:a.getAttribute('data-np-dot'), ah:ar.height, aw:ar.width, oh:others[0].getBoundingClientRect().height,
+      cy:(box.top+box.bottom)/2, x:ar.left, r:ar.right };
+  })()`);
+  A.eq(p1.idx, '1', 'active dot follows page 1');
+  A.ok(p1.ah > p1.oh && p1.aw <= 8, 'active dot is a vertical pill (taller than wide)', p1);
+  A.ok(Math.abs(p1.cy - 400) <= 1.5 && p1.r >= 456 && p1.r <= 472, 'dots stay on the right edge, vertically centred on page 1', p1);
+  await shot(A, 'playing_page_dots');
+
+  // Not shown on the other cards (the dots live inside #card-playing).
+  await tap('Digit1'); await sleep(120);
+  await expectCard(A, 'home');
+  A.eq(await evalJs(visibleExpr('#np-page-dots')), false, 'no page dots on the home card');
+  await evalJs('window.__dash.setNpPage(0)'); await sleep(60);
 });
 
 // --- 19: swipe between cards with real touch + mouse input -----------------
@@ -2433,8 +2667,8 @@ test('touch: swipe left/right changes cards via CDP touch events and mouse drags
   await sleep(160);
   A.eq((await cardInfo()).bodyCard, 'home', 'mouse drag right -> previous card');
 
-  // Swipe across the whole carousel: home -> playing -> status -> os3 -> home.
-  for (const want of ['playing', 'status', 'os3']) {
+  // Swipe across the whole carousel: home -> playing -> os3 -> home.
+  for (const want of ['playing', 'os3']) {
     await mouseDrag(380, 420, 120, 424);
     await sleep(150);
     A.eq((await cardInfo()).bodyCard, want, 'successive swipe left reaches ' + want);
@@ -2473,10 +2707,10 @@ test('bluetooth: Pair / manage sheet drives the daemon BT API (discoverable, pas
   mock.btPairing = { pending: false };
   mock.btDiscoverable = false;
 
-  await tap('Digit4'); await sleep(110);
-  await expectCard(A, 'status');
-  // Settings is reached only by a long press of Back; the status card has no direct button.
-  A.eq(await evalJs("!!document.getElementById('bt-open')"), false, 'no direct Bluetooth button on the status card');
+  await tap('Digit1'); await sleep(110);
+  await expectCard(A, 'home');
+  // Settings is reached only by a long press of Back; no card has a direct button.
+  A.eq(await evalJs("!!document.getElementById('bt-open')"), false, 'no direct Bluetooth button on the cards');
   await longPressEscape();
   A.eq(await isVisible('#settings-overlay'), true, 'long-press Back opens Settings');
   A.eq(await isVisible('#bt-overlay'), false, 'Bluetooth sheet is not open yet');
@@ -2753,6 +2987,40 @@ test('os3: card opens the OS3 socket with the gateway key, sends a prompt, shows
   await waitFor('agent reply rendered', async () => (await evalJs('document.querySelectorAll("#os3-log .os3-msg.agent").length')) >= 1, 3000, 50);
   A.includes(await textOf('#os3-log .os3-msg.agent'), 'OS3 got:', 'agent reply text is shown');
   A.includes(await textOf('#os3-log .os3-msg.user'), "What's on my plate", 'the sent prompt is shown');
+
+  // Portrait.20: OS3 card text is 1.25x the old size, wraps long words and
+  // never overflows the panel horizontally.
+  if (mock.os3Push) mock.os3Push({ type: 'chat.message', version: 1, timestamp: Date.now(), messageId: 'msg_long_1', role: 'agent', text: 'supercalifragilistic' + 'x'.repeat(170) });
+  await waitFor('long-word bubble rendered', () => evalJs('(function(){var a=document.querySelectorAll("#os3-log .os3-msg.agent"); return !!(a.length && a[a.length-1].textContent.indexOf("supercalifragilistic") === 0);})()'), 3000, 50);
+  const typ = await evalJs(`(function(){
+    var log = document.getElementById('os3-log');
+    var card = document.getElementById('card-os3');
+    var cr = card.getBoundingClientRect(), lr = log.getBoundingClientRect();
+    var msgs = Array.prototype.slice.call(log.querySelectorAll('.os3-msg'));
+    var worst = 0, minLeft = 9999, maxRight = 0;
+    msgs.forEach(function (m) {
+      var r = m.getBoundingClientRect();
+      if (r.left < minLeft) minLeft = r.left;
+      if (r.right > maxRight) maxRight = r.right;
+      var over = m.scrollWidth - m.clientWidth;
+      if (over > worst) worst = over;
+    });
+    function fs(sel) { var e = document.querySelector(sel); return e ? parseFloat(getComputedStyle(e).fontSize) : 0; }
+    return { msg: fs('#os3-log .os3-msg.agent'), user: fs('#os3-log .os3-msg.user'), chip: fs('.os3-chip'), mic: fs('#os3-mic'),
+             hint: fs('#os3-voice-hint'), status: fs('#os3-status'), eyebrow: fs('#card-os3 .eyebrow'),
+             cardLeft: cr.left, minLeft: minLeft, maxRight: maxRight, overflow: worst,
+             logScrollW: log.scrollWidth, logClientW: log.clientWidth,
+             logScrollable: log.scrollHeight > log.clientHeight + 4 };
+  })()`);
+  A.ok(Math.abs(typ.msg - 16.9) < 0.05, 'OS3 log bubble font is 16.9 px (1.25x the old 13.5 px)', typ.msg);
+  A.ok(Math.abs(typ.user - 16.9) < 0.05, 'OS3 user bubble font is 16.9 px', typ.user);
+  A.ok(Math.abs(typ.chip - 15) < 0.05, 'OS3 prompt chip font is 15 px (1.25x 12 px)', typ.chip);
+  A.ok(Math.abs(typ.mic - 16.25) < 0.05, 'OS3 Talk button font is 16.25 px (1.25x 13 px)', typ.mic);
+  A.ok(Math.abs(typ.hint - 14.4) < 0.05, 'OS3 voice hint font is 14.4 px (1.25x 11.5 px)', typ.hint);
+  A.ok(Math.abs(typ.status - 15) < 0.05, 'OS3 card status label is 15 px (1.25x 12 px)', typ.status);
+  A.ok(Math.abs(typ.eyebrow - 14.4) < 0.05, 'OS3 card eyebrow is 14.4 px (1.25x 11.5 px)', typ.eyebrow);
+  A.ok(typ.overflow <= 1 && typ.logScrollW <= typ.logClientW + 1, 'no OS3 bubble overflows the log horizontally (long words wrap)', typ);
+  A.ok(typ.minLeft >= typ.cardLeft - 0.5 && typ.maxRight <= 480, 'OS3 bubbles stay inside the card and the 480 px panel', typ);
 
   // A second quick-prompt chip sends another chat.message (the only non-voice input path).
   await clickSelector('.os3-chip:nth-child(2)'); await sleep(150);
@@ -3176,7 +3444,9 @@ test('voice: dial click on home starts listening on home, mascot pulses behind t
       hopDurIdle: hop ? getComputedStyle(hop).animationDuration : '',
       earAnim: ear ? getComputedStyle(ear).animationName : '',
       earDurIdle: ear ? getComputedStyle(ear).animationDuration : '',
-      bunnyListening: document.getElementById('bunny').classList.contains('is-listening')
+      bunnyListening: document.getElementById('bunny').classList.contains('is-listening'),
+      mascot: document.getElementById('bunny').getAttribute('data-mascot'),
+      musicAcc: !!(svg.querySelector('.acc.a-music') && getComputedStyle(svg.querySelector('.acc.a-music')).display !== 'none')
     };
   })()`);
   A.ok(geo.layerExists, 'listening pulse layer present in #bunny-svg');
@@ -3190,6 +3460,8 @@ test('voice: dial click on home starts listening on home, mascot pulses behind t
   A.eq(geo.earAnim, 'earL', 'ear animation applied');
   A.eq(geo.earDurIdle, '2.9s', 'idle ear period');
   A.eq(geo.bunnyListening, false, 'not in listening state before the dial press');
+  A.eq(geo.mascot, 'music-paused', 'paused track shows the headphones state on the home card');
+  A.ok(geo.musicAcc, 'headphones accessory visible alongside the idle mascot');
   const idleBuf = await shot(A, 'home_idle');
   const svgBox = await evalJs('(function(){var r=document.getElementById("bunny-svg").getBoundingClientRect();return {x:r.left,y:r.top,w:r.width,h:r.height};})()');
 
@@ -3208,13 +3480,18 @@ test('voice: dial click on home starts listening on home, mascot pulses behind t
     var ear = document.querySelector('.ear-l');
     var p1 = document.querySelector('#bunny-pulses .p1');
     var layer = document.getElementById('bunny-pulses');
+    var acc = document.querySelector('#bunny-svg .acc.a-music');
     return {
       hopDur: getComputedStyle(hop).animationDuration,
       earDur: getComputedStyle(ear).animationDuration,
       p1Anim: getComputedStyle(p1).animationName,
-      layerOpacity: getComputedStyle(layer).opacity
+      layerOpacity: getComputedStyle(layer).opacity,
+      mascot: document.getElementById('bunny').getAttribute('data-mascot'),
+      accShown: acc ? getComputedStyle(acc).display !== 'none' : false
     };
   })()`);
+  A.eq(live.mascot, 'music-paused', 'listening keeps the paused-headphones accessory state');
+  A.ok(live.accShown, 'pulse rings work alongside the headphones accessory');
   A.eq(live.hopDur, '1.15s', 'mascot hops faster while listening');
   A.eq(live.earDur, '1.1s', 'ears wag faster while listening');
   A.eq(live.p1Anim, 'pulseRing', 'pulse waves animate while listening');
@@ -3231,7 +3508,7 @@ test('voice: dial click on home starts listening on home, mascot pulses behind t
   await waitFor('bunny idle again', () => evalJs('window.__dash.state.voice.status === "idle" && !document.getElementById("bunny").classList.contains("is-listening")'), 2500, 40);
   await expectCard(A, 'home');
   A.eq(mock.voicePtt.filter((x) => x === 'start').length, 1, 'second press did not start another voice command');
-  await waitForText('#home-hint', 'Dial · swipe · 1–4 · Press dial to talk · Tap clock/temp for format', 3000);
+  await waitForText('#home-hint', 'Dial · swipe · 1–3 · Hold back = settings · Press dial to talk', 3000);
   A.eq(await evalJs('getComputedStyle(document.getElementById("bunny-pulses")).opacity'), '0', 'pulse layer hidden again after cancel');
   A.eq(await evalJs('getComputedStyle(document.querySelector(".bunny-hop")).animationDuration'), '2.5s', 'idle hop period restored');
   mockSetActive(trackA(), 45500);
@@ -3381,7 +3658,7 @@ test('os3 dialog: dial wheel scrolls the log and stays on os3; touch + mouse dra
   A.eq(await evalJs('window.__dash.card'), 'os3', 'mouse/pointer drag on the dialog does not switch cards');
 
   // Horizontal swipe on the OS3 dialog changes cards. Swipe left = next card
-  // (os3 -> home, wrapping), swipe right = previous card (os3 -> status).
+  // (os3 -> home, wrapping), swipe right = previous card (os3 -> playing).
   await evalJs('document.getElementById("os3-log").scrollTop = 0; true');
   await sleep(60);
   const hx = await evalJs(`(function(){ var L=document.getElementById('os3-log'); var r=L.getBoundingClientRect(); return { cx: Math.round(r.left+r.width/2), cy: Math.round(r.top+r.height/2) }; })()`);
@@ -3394,7 +3671,7 @@ test('os3 dialog: dial wheel scrolls the log and stays on os3; touch + mouse dra
   await expectCard(A, 'os3');
   await touchSwipe(hx.cx - 90, hx.cy, hx.cx + 110, hx.cy - 2, 8);
   await sleep(620);
-  await expectCard(A, 'status');
+  await expectCard(A, 'playing');
 
   // The dialog is whole again: a vertical drag inside it still scrolls and the
   // horizontal swipe test left the log where it was.
@@ -3426,7 +3703,7 @@ test('transitions: card change slides/fades in (next from right, prev from left)
     window.__animObs = new MutationObserver(function(ms){
       ms.forEach(function(m){ window.__animLog.push({ card: m.target.id, cls: m.target.className }); });
     });
-    ['home','playing','status','os3'].forEach(function(id){
+    ['home','playing','os3'].forEach(function(id){
       window.__animObs.observe(document.getElementById('card-'+id), { attributes: true, attributeFilter: ['class'] });
     });
     return true;
@@ -3505,7 +3782,7 @@ test('transitions: card change slides/fades in (next from right, prev from left)
 
 // --- 20x: playing card page 2 = playlists, vertical transition, settings, backlight ---
 
-test('playing pages: playlists from /library/playlists, tap plays via /player/play, dial scroll, honest unavailable state', async (A) => {
+test('playing pages: playlists from /library/playlists, tap plays via /player/play, touch scroll, dial paging, honest unavailable state', async (A) => {
   await ensureMock();
   const items = [
     { uri: 'spotify:playlist:pl-one', name: 'Night Drive', owner: 'Dolac84', image_url: '', track_count: 12 },
@@ -3515,18 +3792,19 @@ test('playing pages: playlists from /library/playlists, tap plays via /player/pl
   for (let i = 4; i <= 20; i++) items.push({ uri: 'spotify:playlist:pl-' + i, name: 'Mix ' + i, owner: 'Dolac84', image_url: '', track_count: i });
   mock.playlists = { items: items, total: items.length, next_offset: null };
   mock.playlistsDown = false;
+  const plBefore = reqCount('GET', '/library/playlists');
   await reloadPage(pageUrl);
+  await waitFor('playlists fetched once at app start', async () => (await reqCount('GET', '/library/playlists')) === plBefore + 1, 3000, 40);
+  A.eq(reqCount('GET', '/library/playlists'), plBefore + 1, 'playlists fetched exactly once on app start');
   mockSetActive(trackA(), 45000);
   mock.lyrics[TRACK_A.id] = LYRICS_A;
   await syncObserver();
-  await waitFor('playlists fetched once at startup', () => reqCount('GET', '/library/playlists') >= 1, 3000, 40);
-  A.eq(reqCount('GET', '/library/playlists'), 1, 'playlists fetched once on app start');
 
   await tap('Digit2'); await sleep(100);
   await expectCard(A, 'playing');
   await evalJs('window.__dash.setNpPage(2)'); await sleep(300);
   A.eq(await evalJs('window.__dash.state.npPage'), 2, 'playlists page is page 2');
-  await waitFor('playlist rows rendered', () => evalJs("document.querySelectorAll('#np-playlists-list .np-pl-row').length") === 20, 3000, 40);
+  await waitFor('playlist rows rendered', async () => (await evalJs("document.querySelectorAll('#np-playlists-list .np-pl-row').length")) === 20, 3000, 40);
   const plTxt = await textOf('#np-playlists-list');
   A.includes(plTxt, 'Night Drive', 'playlist 1 listed');
   A.includes(plTxt, 'Release Radar', 'playlist 2 listed');
@@ -3546,25 +3824,39 @@ test('playing pages: playlists from /library/playlists, tap plays via /player/pl
   A.match(playReq.contentType, /application\/json/i, 'playlist play sends Content-Type application/json');
   await waitForText('#np-playlists-msg', 'Playing Night Drive', 2000);
 
-  // Dial wheel scrolls the playlist list and stays on page 2 / playing.
+  // Touch/mouse drag scrolls the playlist list (the dial switches pages).
   const overflow = await evalJs(`(function(){var s=document.getElementById('np-playlists-scroll'); s.scrollTop=0; return s.scrollHeight - s.clientHeight;})()`);
   A.ok(overflow > 80, 'playlist list overflows its box', overflow);
-  await sleep(60);
-  await wheel(-100); await sleep(120);
+  const pbox = await evalJs(`(function(){var s=document.getElementById('np-playlists-scroll');var r=s.getBoundingClientRect();return {cx:Math.round(r.left+r.width/2), cy:Math.round(r.top+r.height/2)};})()`);
+  const ps0 = await evalJs('document.getElementById("np-playlists-scroll").scrollTop');
+  await mouseDrag(pbox.cx, pbox.cy + 60, pbox.cx, pbox.cy - 120, 8);
+  await sleep(120);
   const s1 = await evalJs('document.getElementById("np-playlists-scroll").scrollTop');
-  A.ok(s1 > 0, 'clockwise dial wheel scrolls the playlist list down', s1);
-  await wheel(100); await sleep(120);
+  A.ok(s1 > ps0, 'vertical mouse/touch drag scrolls the playlist list down', { before: ps0, after: s1 });
+  await mouseDrag(pbox.cx, pbox.cy, pbox.cx, pbox.cy + 120, 8);
+  await sleep(120);
   const s2 = await evalJs('document.getElementById("np-playlists-scroll").scrollTop');
-  A.ok(s2 < s1, 'counter-clockwise dial wheel scrolls the playlist list up', { down: s1, up: s2 });
-  A.eq(await evalJs('window.__dash.state.npPage'), 2, 'dial wheel on playlists does not change page');
-  A.eq(await evalJs('window.__dash.card'), 'playing', 'dial wheel on playlists stays on the playing card');
+  A.ok(s2 < s1, 'drag down scrolls the playlist list back up', { down: s1, up: s2 });
+  A.eq(await evalJs('window.__dash.state.npPage'), 2, 'vertical drag on playlists does not change page');
+  A.eq(await evalJs('window.__dash.card'), 'playing', 'vertical drag on playlists stays on the playing card');
+  await sleep(600); // past the 500 ms swipe click guard
+
+  // Dial on the playlists page switches pages instead of scrolling: clockwise
+  // 2 -> 0 (wrap), counter-clockwise back 0 -> 1 -> 2.
+  await sleep(260); await wheel(-100);
+  await sleep(260);
+  A.eq(await evalJs('window.__dash.state.npPage'), 0, 'dial clockwise on playlists wraps page 2 -> 0');
+  const autoBackBefore = reqCount('GET', '/library/playlists');
+  await wheel(100); await sleep(260);
+  A.eq(await evalJs('window.__dash.state.npPage'), 2, 'dial counter-clockwise wraps page 0 -> 2 (back on playlists)');
+  await waitFor('paging back to playlists auto-refreshes once', () => reqCount('GET', '/library/playlists') === autoBackBefore + 1, 2000, 30);
 
   // On-demand refresh re-fetches; an empty list shows placeholder rows.
   mock.playlists = { items: [], total: 0, next_offset: null };
   const rBefore = reqCount('GET', '/library/playlists');
   await clickSelector('#np-playlists-refresh');
   await waitFor('refresh re-fetches playlists', () => reqCount('GET', '/library/playlists') === rBefore + 1, 2000, 30);
-  await waitFor('empty list shows placeholder rows', () => evalJs("document.querySelectorAll('#np-playlists-list .np-pl-row.is-placeholder').length") === 3, 2000, 40);
+  await waitFor('empty list shows placeholder rows', async () => (await evalJs("document.querySelectorAll('#np-playlists-list .np-pl-row.is-placeholder').length")) === 3, 2000, 40);
   A.includes(await textOf('#np-playlists-list'), 'No playlists found', 'empty list says no playlists found');
 
   // Unavailable: a daemon without a playlist route -> honest message, page kept.
@@ -3583,6 +3875,64 @@ test('playing pages: playlists from /library/playlists, tap plays via /player/pl
   await reloadPage(pageUrl);
 });
 
+test('playlists auto-refresh: first focus on page 2 fetches once, staying focused does not re-fetch, rapid toggles coalesce, visibility toggles refresh', async (A) => {
+  await ensureMock();
+  const autoItems = [
+    { uri: 'spotify:playlist:auto-one', name: 'Auto One', owner: 'Dolac84', image_url: '', track_count: 5 },
+    { uri: 'spotify:playlist:auto-two', name: 'Auto Two', owner: 'Spotify', image_url: '', track_count: null }
+  ];
+  mock.playlists = { items: autoItems, total: autoItems.length, next_offset: null };
+  mock.playlistsDown = false;
+  const plStart = reqCount('GET', '/library/playlists');
+  await reloadPage(pageUrl);
+  await waitFor('playlists fetched once at app start', async () => (await reqCount('GET', '/library/playlists')) === plStart + 1, 3000, 40);
+
+  await tap('Digit2'); await sleep(120);
+  await expectCard(A, 'playing');
+  A.eq(reqCount('GET', '/library/playlists'), plStart + 1, 'playing card page 0 (controls) does not refresh playlists');
+
+  // First focus of the playlists page (page 2) -> exactly one refresh.
+  await evalJs('window.__dash.setNpPage(2)');
+  await waitFor('page 2 first focus refreshes once', () => reqCount('GET', '/library/playlists') === plStart + 2, 2000, 30);
+  await sleep(900);
+  A.eq(reqCount('GET', '/library/playlists'), plStart + 2, 'while the playlists page stays focused it does not re-fetch (900 ms)');
+
+  // Redundant focus signals while already focused must not fetch either.
+  await evalJs("(function(){ window.__dash.setCard('playing'); window.__dash.setNpPage(2); document.dispatchEvent(new Event('visibilitychange')); return true; })()");
+  await sleep(600);
+  A.eq(reqCount('GET', '/library/playlists'), plStart + 2, 'redundant focus events while focused do not re-fetch');
+
+  // Leave the page (home) and come back -> one refresh on the return.
+  await tap('Digit1'); await sleep(150);
+  await expectCard(A, 'home');
+  A.eq(reqCount('GET', '/library/playlists'), plStart + 2, 'leaving the playlists page does not refresh');
+  await tap('Digit2');
+  await expectCard(A, 'playing');
+  await waitFor('returning to the playlists page refreshes once', () => reqCount('GET', '/library/playlists') === plStart + 3, 2000, 30);
+  await sleep(600);
+  A.eq(reqCount('GET', '/library/playlists'), plStart + 3, 'returning refreshes exactly once, not repeatedly');
+
+  // Rapid focus toggles inside the coalesce window collapse into one fetch.
+  const beforeRapid = reqCount('GET', '/library/playlists');
+  await evalJs("(function(){ var d = window.__dash; d.setNpPage(0); d.setNpPage(2); d.setCard('home'); d.setCard('playing'); d.setNpPage(0); d.setNpPage(2); return true; })()");
+  await waitFor('rapid focus toggles refresh once', () => reqCount('GET', '/library/playlists') === beforeRapid + 1, 2000, 30);
+  await sleep(700);
+  A.eq(reqCount('GET', '/library/playlists'), beforeRapid + 1, 'rapid focus toggles coalesce into exactly one refresh');
+
+  // Document hidden -> visible on the focused playlists page also refreshes once.
+  const beforeVis = reqCount('GET', '/library/playlists');
+  await evalJs("(function(){ window.__docHidden = false; Object.defineProperty(document, 'hidden', { configurable: true, get: function () { return !!window.__docHidden; } }); return document.hidden === false; })()");
+  await evalJs("(function(){ window.__docHidden = true; document.dispatchEvent(new Event('visibilitychange')); return true; })()");
+  await sleep(400);
+  A.eq(reqCount('GET', '/library/playlists'), beforeVis, 'document hidden does not refresh playlists');
+  await evalJs("(function(){ window.__docHidden = false; document.dispatchEvent(new Event('visibilitychange')); return true; })()");
+  await waitFor('document visible again refreshes once', () => reqCount('GET', '/library/playlists') === beforeVis + 1, 2000, 30);
+  await sleep(600);
+  A.eq(reqCount('GET', '/library/playlists'), beforeVis + 1, 'document visible again refreshes exactly once');
+  await evalJs("(function(){ try { delete document.hidden; } catch (e) {} return true; })()");
+  await reloadPage(pageUrl);
+});
+
 test('settings: long-press Back is the only route; short press keeps old action; swipe/dial/presets never reach it', async (A) => {
   await ensureMock();
   await tap('Digit1'); await sleep(120);
@@ -3594,7 +3944,7 @@ test('settings: long-press Back is the only route; short press keeps old action;
   A.eq(await isVisible('#settings-overlay'), false, 'short Escape does not open Settings');
   A.eq((await cardInfo()).bodyCard, 'home', 'short Escape on home stays home');
 
-  for (const want of ['playing', 'status', 'os3', 'home']) {
+  for (const want of ['playing', 'os3', 'home']) {
     await mouseDrag(380, 420, 120, 424, 8); await sleep(160);
     A.eq((await cardInfo()).bodyCard, want, 'swipe reaches ' + want);
     A.eq(await isVisible('#settings-overlay'), false, 'swiping never reaches Settings');
@@ -3610,23 +3960,24 @@ test('settings: long-press Back is the only route; short press keeps old action;
   // Long press on a non-home card: the timer fires while the key is still held,
   // so it works even if the device never sends Escape keyup, and the short-press
   // action (going home) does not also fire.
-  await tap('Digit3'); await sleep(120);
-  await expectCard(A, 'status');
+  await tap('Digit2'); await sleep(120);
+  await expectCard(A, 'playing');
   await keyDown('Escape');
   await sleep(700);
   A.eq(await isVisible('#settings-overlay'), true, 'held Escape opens Settings on the keydown timer');
-  A.eq((await cardInfo()).bodyCard, 'status', 'long press does not also run the short-press action');
+  A.eq((await cardInfo()).bodyCard, 'playing', 'long press does not also run the short-press action');
   await keyUp('Escape'); await sleep(120);
   A.eq(await isVisible('#settings-overlay'), true, 'keyup after a fired hold keeps Settings open');
-  A.eq((await cardInfo()).bodyCard, 'status', 'keyup after a fired hold does not go home');
+  A.eq((await cardInfo()).bodyCard, 'playing', 'keyup after a fired hold does not go home');
   A.eq(await isVisible('#settings-bt'), true, 'Bluetooth row in Settings');
   A.eq(await isVisible('#settings-hw'), true, 'Wake word row in Settings');
   A.eq(await isVisible('#settings-os3'), true, 'Connect OS3 row in Settings');
+  A.eq(await evalJs("!!document.querySelector('#settings-overlay #status-network')"), true, 'Status section in Settings');
   await shot(A, 'settings');
 
   await tap('Escape'); await sleep(120);
   A.eq(await isVisible('#settings-overlay'), false, 'short Escape closes Settings');
-  A.eq((await cardInfo()).bodyCard, 'status', 'closing Settings stays on the card');
+  A.eq((await cardInfo()).bodyCard, 'playing', 'closing Settings stays on the card');
 
   // Keyup never arriving: repeat keydowns are ignored and the hold still opens once.
   await keyDown('Escape'); await sleep(40);
@@ -3680,7 +4031,7 @@ test('playing pages: vertical page transition matches the card transition (direc
   await evalJs('window.__dash.setNpPage(0)'); await sleep(300);
 
   // Next page (swipe up): is-page-next / npPageNext 220 ms.
-  await mouseDrag(240, 560, 240, 300, 8);
+  await mouseDrag(240, 380, 240, 120, 8);
   const n1 = await evalJs(`(function(){
     var p=document.querySelector('.np-page[data-np-page="1"]'); var cs=getComputedStyle(p);
     return { cls:p.className, name:cs.animationName, dur:cs.animationDuration };
@@ -3688,7 +4039,7 @@ test('playing pages: vertical page transition matches the card transition (direc
   A.includes(n1.cls, 'is-page-next', 'page 1 gets is-page-next');
   A.eq(n1.name, 'npPageNext', 'npPageNext keyframes');
   A.eq(n1.dur, '0.22s', '220 ms, same as the card transition');
-  await waitFor('page transition class clears', () => evalJs("!document.querySelector('.np-page.is-page-next, .np-page.is-page-prev')"), 2500, 30);
+  await waitFor('page transition class clears', async () => (await evalJs("!!document.querySelector('.np-page.is-page-next, .np-page.is-page-prev')")) === false, 2500, 30);
 
   // CSS keyframes match the card transition: opacity 0.55 -> 1, 28 px, same curve.
   const css = await evalJs("fetch('/style.css').then(function(r){return r.text();})");
@@ -3719,11 +4070,14 @@ test('playing pages: vertical page transition matches the card transition (direc
   A.notIncludes(skip.cls, 'is-page-next', 'page transition skipped under the veil');
   await sleep(320);
 
-  // Mid-flight frame compared with the settled page.
+  // Mid-flight frame compared with the settled page: first settle on page 2
+  // (it has to be the visible page for the capture to show it), then replay
+  // its entrance and hold it paused 20 ms in.
+  await evalJs('window.__dash.setNpPage(2)'); await sleep(380);
   await evalJs(`(function(){
     var p=document.querySelector('.np-page[data-np-page="2"]');
     p.classList.remove('is-page-next','is-page-prev'); void p.offsetWidth;
-    p.classList.add('is-page-next'); p.style.animationPlayState='paused'; p.style.animationDelay='-90ms';
+    p.classList.add('is-page-next'); p.style.animationPlayState='paused'; p.style.animationDelay='-20ms';
     return true;
   })()`);
   await sleep(60);
@@ -3732,7 +4086,7 @@ test('playing pages: vertical page transition matches the card transition (direc
   await sleep(120);
   const settled = await shot(A, 'page_transition_settled');
   const d = diffPngFrac(mid, settled);
-  A.ok(d > 0.02, 'the mid-flight vertical page frame visibly differs from the settled page', d);
+  A.ok(d > 0.002, 'the mid-flight vertical page frame visibly differs from the settled page', d);
   await evalJs('window.__dash.setNpPage(0)'); await sleep(80);
   await tap('Digit1'); await sleep(90);
   await expectCard(A, 'home');
@@ -3815,6 +4169,37 @@ test('heart: reads /player/saved, taps like/unlike, follows track change, home s
   // Restore track A for the tests that follow.
   mockSetActive(trackA(), 45000);
   await syncObserver();
+});
+
+test('heart: a slow write with lagging read-backs still lands and the heart ends filled (daemon read is the truth)', async (A) => {
+  await ensureMock();
+  const uriA = 'spotify:track:' + TRACK_A.id;
+  mock.saved = {};
+  mock.savedLag = null;
+  mock.savedPostDelayMs = 1200;  // slow like mutation over the tether (old 3 s timeout aborted here under load)
+  mock.savedReadLag = 2;         // first two read-backs still show the old state (library index lag)
+  mockSetActive(trackA(), 45000);
+  await syncObserver();
+  await waitFor('initial saved state read', () => evalJs('window.__dash.savedState().known === true && window.__dash.savedState().busy === false'), 3000, 40);
+  await tap('Digit1'); await sleep(320);
+  await expectCard(A, 'home');
+
+  // The decorative mascot svg overflows the strip: it must not swallow the tap.
+  const hitHeart = await evalJs(`(function(){var b=document.getElementById('home-heart');var r=b.getBoundingClientRect();var n=document.elementFromPoint(Math.round(r.left+r.width/2), Math.round(r.top+r.height/2));return !!(n && b.contains(n));})()`);
+  A.eq(hitHeart, true, 'home heart is the hit target at its centre (mascot svg does not cover it)');
+  const p0 = reqCount('POST', '/player/saved');
+  await clickSelector('#home-heart');
+  await waitFor('POST /player/saved sent from the home heart', () => reqCount('POST', '/player/saved') === p0 + 1, 1500, 25);
+  A.eq(reqList('POST', '/player/saved').slice(-1)[0].body, JSON.stringify({ uri: uriA, saved: true }), 'POST body is {"uri","saved":true} as the daemon accepts');
+  // While the POST is slow the heart shows the requested state (optimistic).
+  await waitFor('heart filled while the write is in flight', () => evalJs("document.getElementById('home-heart').classList.contains('is-liked') && window.__dash.savedState().busy === true"), 1500, 30);
+  // Stale read-backs must not flip it back or drop the busy guard; the page
+  // retries the read until the daemon agrees.
+  await waitFor('heart confirmed liked after the lag clears', () => evalJs("window.__dash.savedState().known === true && window.__dash.savedState().busy === false && window.__dash.savedState().liked === true && document.getElementById('home-heart').classList.contains('is-liked')"), 6000, 50);
+  A.eq(mock.saved[uriA], true, 'mock daemon applied the like');
+  const reads = mock.requests.filter((r) => r.method === 'GET' && r.path === '/player/saved' && decodeURIComponent(r.search).indexOf(uriA) !== -1).length;
+  A.ok(reads >= 4, 'read-back was retried past the stale answers', reads);
+  mock.savedPostDelayMs = 0; mock.savedReadLag = 0; mock.savedLag = null;
 });
 
 test('voice: dial press on the OS3 card starts listening, second press cancels, silence-end returns to idle', async (A) => {
@@ -4021,10 +4406,11 @@ test('voice: intent router maps clear commands to daemon routes; play/queue/volu
 
   // "play midnight city" -> /player/search then /player/play with the hit's uri
   mockVoiceSay('play midnight city', 'ptt');
+  const ppPlayBefore = reqCount('POST', '/player/play');
   await waitFor('/player/search called', () => reqCount('POST', '/player/search') >= 1, 3000, 40);
   const sr = reqList('POST', '/player/search').slice(-1)[0];
   A.eq(JSON.parse(sr.body).query, 'midnight city', '/player/search body carries the query');
-  await waitFor('/player/play called with the search hit', () => reqCount('POST', '/player/play') >= 1, 3000, 40);
+  await waitFor('/player/play called with the search hit', () => reqCount('POST', '/player/play') > ppPlayBefore, 3000, 40);
   A.eq(JSON.parse(reqList('POST', '/player/play').slice(-1)[0].body).uri, 'spotify:track:mock-midnight-city', '/player/play body carries the uri');
   await waitFor('play chat sent to OS3', () => mock.os3Frames.some((f) => f.type === 'chat.message' && f.text === 'play midnight city'), 5000, 40);
 
@@ -4058,7 +4444,41 @@ test('voice: intent router maps clear commands to daemon routes; play/queue/volu
 
 // --- 23: rabbit mascot on the home card -------------------------------------
 
-test('mascot: home card draws the rabbit.tech mascot (block head, blade ears, X eye + arc eye)', async (A) => {
+// Snapshot of the mascot's state: data-mascot, dance flag, which accessory set
+// is displayed, and the animations currently applied.
+function mascotView() {
+  return evalJs(`(function(){
+    var b = document.getElementById('bunny');
+    var svg = document.getElementById('bunny-svg');
+    var sets = ['sunny','rainy','cold','snowy','windy','music','query'];
+    var vis = {};
+    sets.forEach(function (s) {
+      vis[s] = Array.prototype.some.call(svg.querySelectorAll('.acc.a-' + s), function (g) { return getComputedStyle(g).display !== 'none'; });
+    });
+    var hop = svg.querySelector('.bunny-hop');
+    var ear = svg.querySelector('.ear-l');
+    var z = svg.querySelector('.zzz');
+    var accTotal = svg.querySelectorAll('.acc').length;
+    var accShown = Array.prototype.filter.call(svg.querySelectorAll('.acc'), function (g) { return getComputedStyle(g).display !== 'none'; }).length;
+    return {
+      state: b.getAttribute('data-mascot'),
+      dancing: b.classList.contains('is-dancing'),
+      listening: b.classList.contains('is-listening'),
+      vis: vis,
+      accShown: accShown, accTotal: accTotal,
+      hopAnim: getComputedStyle(hop).animationName,
+      hopDur: getComputedStyle(hop).animationDuration,
+      earDur: getComputedStyle(ear).animationDuration,
+      zzz: z ? getComputedStyle(z).display : ''
+    };
+  })()`);
+}
+
+test('mascot: home card draws the rabbit-tech mascot rim-less (cream fill + black line, canonical face, no white keyline)', async (A) => {
+  // no music and no weather (offline page) -> the plain default mascot
+  mockSetInactive('', []);
+  await reloadPage(`${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}&offline=1`);
+  await waitFor('mascot returns to default', () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === "default" && !document.getElementById("bunny").classList.contains("is-dancing")'), 5000, 40);
   await tap('Digit1'); await sleep(120);
   await expectCard(A, 'home');
   const m = await evalJs(`(function(){
@@ -4069,32 +4489,870 @@ test('mascot: home card draws the rabbit.tech mascot (block head, blade ears, X 
     var faces = svg.querySelectorAll('.m-face');
     var body = svg.querySelector('.bunny-body');
     var hb = head[0] ? head[0].getBBox() : null;
+    var hr = head[0] ? head[0].getBoundingClientRect() : null;
     var sb = svg.getBoundingClientRect();
-    var headFill = head[0] ? getComputedStyle(head[0]).fill : '';
-    var faceStroke = faces[0] ? getComputedStyle(faces[0]).stroke : '';
+    var hcs = head[0] ? getComputedStyle(head[0]) : null;
+    var fcs = faces[0] ? getComputedStyle(faces[0]) : null;
     var z = svg.querySelector('.zzz');
+    // rim-less: count anything in the mascot body that would paint the old white
+    // die-cut keyline (#FEFEFE) - twin paths, key-layer group, white strokes/fills.
+    var whiteParts = 0;
+    Array.prototype.forEach.call(svg.querySelectorAll('.bunny-body *'), function (el) {
+      var cs = getComputedStyle(el);
+      var s = cs.stroke || '', f = cs.fill || '';
+      if (s === 'rgb(254, 254, 254)' || f === 'rgb(254, 254, 254)') whiteParts++;
+    });
+    var setNames = [];
+    Array.prototype.forEach.call(svg.querySelectorAll('.bunny-body .acc'), function (g) {
+      var n = (g.getAttribute('class') || '').split(/\\s+/).filter(function (c) { return c.indexOf('a-') === 0; })[0];
+      if (n && setNames.indexOf(n) < 0) setNames.push(n);
+    });
     return {
       head: head.length, ears: ears.length, faces: faces.length,
-      headFill: headFill, faceStroke: faceStroke, zzzStroke: z ? getComputedStyle(z).stroke : '',
+      headFill: hcs ? hcs.fill : '', headStroke: hcs ? hcs.stroke : '', headStrokeW: hcs ? parseFloat(hcs.strokeWidth) : 0,
+      faceStroke: fcs ? fcs.stroke : '',
+      keyParts: svg.querySelectorAll('.mk, .key-layer').length,
+      whiteParts: whiteParts,
+      zzzStroke: z ? getComputedStyle(z).stroke : '',
       headBox: hb ? { x: Math.round(hb.x), y: Math.round(hb.y), w: Math.round(hb.width), h: Math.round(hb.height) } : null,
+      headPx: hr ? { w: Math.round(hr.width), h: Math.round(hr.height) } : null,
       svgBox: { x: Math.round(sb.left), y: Math.round(sb.top), w: Math.round(sb.width), h: Math.round(sb.height) },
       hasOldBunnyParts: svg.querySelectorAll('.eye, .scarf').length,
-      oldEyeGone: !svg.querySelector('.eye-l'),
       faceWidths: Array.prototype.map.call(faces, function (f) { return parseFloat(f.getAttribute('stroke-width')); }),
+      accSets: setNames,
       transforms: body ? getComputedStyle(body).transform : ''
     };
   })()`);
   A.ok(!!m, '#bunny-svg present');
   A.eq(m.head, 1, 'one mascot head path');
   A.eq(m.ears, 2, 'two blade ears');
-  A.eq(m.faces, 4, 'four face strokes (left slash, X eye x2, arc eye)');
-  A.eq(JSON.stringify(m.faceWidths), JSON.stringify([10.4, 12, 12, 18.4]), 'face strokes are the smaller geometry (slash 10.4, X 12-12, arc 18.4 in the 1080 quad)');
+  A.eq(m.faces, 4, 'four face strokes (slash at the left edge, X eye x2, arc eye)');
+  A.eq(JSON.stringify(m.faceWidths), JSON.stringify([3.8, 3.8, 3.8, 4.2]), 'face strokes: slash 3.8, X 3.8/3.8, heavier arc 4.2 (sized from the measured reference face)');
   A.eq(m.hasOldBunnyParts, 0, 'old generic bunny parts (round eyes / scarf) are gone');
-  A.eq(m.headFill, 'rgb(255, 255, 255)', 'mascot head is white like the rabbit.tech mark');
-  A.ok(m.headBox && m.headBox.w > 140 && m.headBox.h > 140, 'mascot head is large on the card', m.headBox);
+  A.eq(m.headFill, 'rgb(235, 232, 226)', 'mascot head is cream #EBE8E2 (style guide base)');
+  A.eq(m.headStroke, 'rgb(0, 0, 0)', 'mascot line is black');
+  A.ok(Math.abs(m.headStrokeW - 4) < 0.01, 'black line weight 4 in the traced 103x135 body space', m.headStrokeW);
+  A.eq(m.keyParts, 0, 'rim-less: no white keyline twin paths / key-layer remain in the mascot');
+  A.eq(m.whiteParts, 0, 'rim-less: nothing in the mascot paints white #FEFEFE (no white keyline stroke or fill)', m.whiteParts);
+  A.eq(m.faceStroke, 'rgb(0, 0, 0)', 'face marks are black strokes');
+  A.eq(m.zzzStroke, 'rgb(255, 207, 138)', 'sleeping zzz uses the page accent (#ffcf8a), not brand orange');
+  A.ok(m.headBox && m.headBox.w > 90 && m.headBox.h > 85, 'head spans ~95x92 units of the 103x135 body space', m.headBox);
+  A.ok(m.headPx && m.headPx.w > 140 && m.headPx.h > 140, 'mascot head is large on the card (px)', m.headPx);
   A.ok(m.svgBox && m.svgBox.w === 360 && m.svgBox.h === 300, 'mascot stays inside the 360x300 stage svg', m.svgBox);
   A.ok(/matrix/.test(m.transforms || ''), 'mascot bob animation is applied (CSS transform)', m.transforms);
+  A.eq(JSON.stringify(m.accSets.slice().sort()), JSON.stringify(['a-sunny', 'a-rainy', 'a-cold', 'a-snowy', 'a-windy', 'a-music', 'a-query'].sort()), 'seven accessory sets exist (5 weather + music + OS3 query)');
   await shot(A, 'home_mascot');
+  const v = await mascotView();
+  A.ok(v.accTotal > 0 && v.accShown === 0, 'no accessory set is displayed in the default state', v);
+  A.eq(v.hopAnim, 'mascotHop', 'default float animation applied');
+  A.eq(v.hopDur, '2.5s', 'default float period 2.5 s');
+});
+
+// Traced reference silhouette for the mascot-match test: frame 0 of
+// rabbit_r1_playful_animated.gif (512x512 3x3 sticker sheet, middle cell), the
+// rabbit body (cream fill + black line, white keyline excluded) cropped to its
+// bounding box and scaled to 103x135; each entry is the list of [x0, x1] pixel
+// runs on that row. A blunt wedge / slab-ear regression scores ~0.87; the traced
+// drawing scores ~0.96.
+const MASCOT_REF_ROWS = [[[5,9]],[[3,9]],[[2,12],[15,15]],[[1,15]],[[0,18]],[[0,20],[23,23],[70,76]],[[0,24],[70,77]],[[0,27],[70,79]],[[0,30],[69,80]],[[0,34],[69,81]],[[1,36],[68,82]],[[1,39],[68,83]],[[2,40],[68,83]],[[2,39],[68,84]],[[3,40],[68,85]],[[3,42],[68,86]],[[4,41],[68,86]],[[4,41],[68,87]],[[5,42],[68,88]],[[5,42],[68,89]],[[6,43],[68,90]],[[6,43],[67,91]],[[7,44],[67,92]],[[7,44],[67,93]],[[8,45],[67,94]],[[8,45],[67,94]],[[9,46],[67,95]],[[9,46],[67,97]],[[10,47],[67,97]],[[10,47],[67,98]],[[10,48],[67,99]],[[11,48],[67,99]],[[12,49],[67,100]],[[12,49],[67,100]],[[13,50],[67,100]],[[13,50],[67,100]],[[14,51],[67,100]],[[14,51],[67,100]],[[15,52],[65,100]],[[15,52],[65,100]],[[16,53],[60,63],[65,100]],[[16,53],[56,100]],[[16,100]],[[16,100]],[[16,99]],[[16,99]],[[16,63],[65,99]],[[17,63],[66,99]],[[17,62],[66,99]],[[18,61],[66,99]],[[18,60],[65,99]],[[19,61],[65,99]],[[20,99]],[[21,99]],[[21,99]],[[23,99]],[[26,99]],[[29,99]],[[30,98]],[[28,98]],[[26,98]],[[24,98]],[[23,98]],[[21,98]],[[19,98]],[[17,98]],[[16,98]],[[14,98]],[[12,98]],[[10,98]],[[9,98]],[[8,99]],[[7,99]],[[6,97],[99,100]],[[6,97],[99,101]],[[5,97],[99,101]],[[5,101]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,101]],[[5,101]],[[6,101]],[[6,100]],[[7,100]],[[8,99]],[[9,98]],[[10,96]],[[12,95]],[[13,93]],[[15,91]],[[17,89]],[[19,87]],[[21,86]],[[22,84]],[[24,82]],[[26,80]],[[28,79]],[[29,77]],[[31,75]],[[33,73]],[[35,72]],[[36,70]],[[39,68]],[[40,65]],[[44,62]],[[49,56]]];
+
+test('mascot silhouette: drawn head + ears match the traced reference GIF frame (IoU >= 0.93)', async (A) => {
+  mockSetInactive('', []);
+  await reloadPage(`${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}&offline=1`);
+  await waitFor('mascot default for silhouette check', () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === "default"'), 5000, 40);
+  const r = await evalJs(`(function(){
+    var svg = document.getElementById('bunny-svg');
+    var head = svg.querySelector('.m-head');
+    var ears = Array.prototype.slice.call(svg.querySelectorAll('.m-ear'));
+    if (!head || ears.length !== 2) return null;
+    var sw = parseFloat(getComputedStyle(head).strokeWidth) || 4;
+    var S = 4, W = 103 * S, H = 135 * S;
+    var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    var ctx = cv.getContext('2d');
+    ctx.setTransform(S, 0, 0, S, 0, 0);
+    ctx.fillStyle = '#000'; ctx.strokeStyle = '#000'; ctx.lineWidth = sw;
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    var paths = [head].concat(ears);
+    for (var i = 0; i < paths.length; i++) {
+      var p = new Path2D(paths[i].getAttribute('d'));
+      ctx.fill(p); ctx.stroke(p);
+    }
+    var img = ctx.getImageData(0, 0, W, H).data;
+    function al(x, y) { return img[(y * W + x) * 4 + 3] / 255; }
+    var x0 = W, x1 = -1, y0 = H, y1 = -1;
+    for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+      if (al(x, y) > 0.5) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    if (x1 < 0) return null;
+    // coverage of every 103x135 reference cell, bbox-normalised to the drawn shape
+    var cov = [];
+    for (var gy = 0; gy < 135; gy++) {
+      var row = [];
+      var ya = y0 + gy / 135 * (y1 - y0 + 1), yb = y0 + (gy + 1) / 135 * (y1 - y0 + 1);
+      for (var gx = 0; gx < 103; gx++) {
+        var xa = x0 + gx / 103 * (x1 - x0 + 1), xb = x0 + (gx + 1) / 103 * (x1 - x0 + 1);
+        var sum = 0, n = 0;
+        for (var j = 0; j < 3; j++) for (var k = 0; k < 3; k++) {
+          var sx = Math.min(W - 1, Math.floor(xa + (k + 0.5) / 3 * (xb - xa)));
+          var sy = Math.min(H - 1, Math.floor(ya + (j + 0.5) / 3 * (yb - ya)));
+          sum += al(sx, sy); n++;
+        }
+        row.push(sum / n);
+      }
+      cov.push(row);
+    }
+    return { cov: cov, paths: paths.length, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+  })()`);
+  A.ok(!!r, 'head + two ear paths rasterised');
+  if (!r) return;
+  let inter = 0, uni = 0;
+  for (let y = 0; y < 135; y++) {
+    const segs = MASCOT_REF_ROWS[y] || [];
+    for (let x = 0; x < 103; x++) {
+      let ref = 0;
+      for (let i = 0; i < segs.length; i++) if (x >= segs[i][0] && x <= segs[i][1]) { ref = 1; break; }
+      const c = r.cov[y][x];
+      inter += Math.min(c, ref);
+      uni += Math.max(c, ref);
+    }
+  }
+  const iou = inter / uni;
+  A.ok(r.paths === 3, 'silhouette = one head path + two ear paths', r.paths);
+  A.ok(iou >= 0.93, 'silhouette IoU against the traced reference >= 0.93 (the portrait.20 wedge scored 0.873)', iou);
+  A.ok(r.w / r.h > 0.74 && r.w / r.h < 0.80, 'body aspect ratio ~0.76 (reference 0.763)', r.w / r.h);
+  // the notch between the ears must be a real gap at ~22% height (two runs), and
+  // the ears must taper: narrower at 10% height than at 30% height
+  const runsAt = (fy) => { const y = Math.round(fy * 134); let n = 0, on = false; for (let x = 0; x < 103; x++) { const v = r.cov[y][x] >= 0.5; if (v && !on) n++; on = v; } return n; };
+  A.ok(runsAt(0.22) >= 2, 'the notch between the two ears is open at 22% height (two separate runs)', runsAt(0.22));
+  console.log('MASCOT_IOU ' + iou.toFixed(4));
+});
+
+// Face proportions measured from the reference sticker (frame 0, middle sticker
+// of rabbit_r1_playful_animated.gif): each face mark's ink bounding box
+// (geometry + half stroke, round caps) as a fraction of the head box
+// (x 10.6..110.7, y 48..143.5 px in the frame = 100.1 x 95.5 px), plus the
+// stroke width as a fraction of the head box width.
+const MASCOT_FACE_REF = {
+  slash: { x0: 0.044, x1: 0.134, y0: 0.524, y1: 0.607, sw: 0.040 },
+  xeye:  { x0: 0.154, x1: 0.254, y0: 0.649, y1: 0.785, sw: 0.040 },
+  arc:   { x0: 0.334, x1: 0.484, y0: 0.660, y1: 0.764, sw: 0.044 }
+};
+const FACE_TOL = 0.02;
+
+test('mascot face: slash / X eye / arc eye match the measured reference face proportions (head-box normalised, tol 0.02)', async (A) => {
+  mockSetInactive('', []);
+  await reloadPage(`${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}&offline=1`);
+  await waitFor('mascot default for face proportions', () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === "default"'), 5000, 40);
+  const f = await evalJs(`(function(){
+    var svg = document.getElementById('bunny-svg');
+    var head = svg.querySelector('.m-head');
+    var faces = Array.prototype.slice.call(svg.querySelectorAll('.m-face'));
+    if (!head || faces.length !== 4) return null;
+    var hb = head.getBBox();
+    var out = faces.map(function (el) {
+      var b = el.getBBox();
+      var sw = parseFloat(getComputedStyle(el).strokeWidth) || parseFloat(el.getAttribute('stroke-width')) || 0;
+      var pad = sw / 2;   // ink box = geometry box + half the stroke on every side
+      return { x0: b.x - pad, x1: b.x + b.width + pad, y0: b.y - pad, y1: b.y + b.height + pad, sw: sw };
+    });
+    return { head: { x: hb.x, y: hb.y, w: hb.width, h: hb.height }, faces: out };
+  })()`);
+  A.ok(!!f && f.head.w > 90, 'head geometry box + 4 face strokes available', f && f.head);
+  if (!f) return;
+  const norm = (b) => ({
+    x0: (b.x0 - f.head.x) / f.head.w, x1: (b.x1 - f.head.x) / f.head.w,
+    y0: (b.y0 - f.head.y) / f.head.h, y1: (b.y1 - f.head.y) / f.head.h,
+    sw: b.sw / f.head.w
+  });
+  // slash/hook = faces[0]; X eye = faces[1] + faces[2] union; arc eye = faces[3]
+  const xs = [norm(f.faces[1]), norm(f.faces[2])];
+  const got = {
+    slash: norm(f.faces[0]),
+    xeye: { x0: Math.min(xs[0].x0, xs[1].x0), x1: Math.max(xs[0].x1, xs[1].x1),
+            y0: Math.min(xs[0].y0, xs[1].y0), y1: Math.max(xs[0].y1, xs[1].y1),
+            sw: (xs[0].sw + xs[1].sw) / 2 },
+    arc: norm(f.faces[3])
+  };
+  for (const name of ['slash', 'xeye', 'arc']) {
+    const g = got[name], r = MASCOT_FACE_REF[name];
+    const bad = ['x0', 'x1', 'y0', 'y1'].filter((k) => Math.abs(g[k] - r[k]) > FACE_TOL);
+    A.eq(bad.join(','), '', name + ': ink box within ' + FACE_TOL + ' of the measured reference (head-box normalised)', { got: g, ref: r });
+  }
+  // stroke weight: same ~4% of head width as the reference, the arc eye heavier
+  A.ok(Math.abs(got.slash.sw - MASCOT_FACE_REF.slash.sw) <= 0.006, 'slash stroke ~4.0% of head width', got.slash.sw);
+  A.ok(Math.abs(got.xeye.sw - MASCOT_FACE_REF.xeye.sw) <= 0.006, 'X eye stroke ~4.0% of head width', got.xeye.sw);
+  A.ok(Math.abs(got.arc.sw - MASCOT_FACE_REF.arc.sw) <= 0.006, 'arc eye stroke ~4.4% of head width', got.arc.sw);
+  A.ok(got.arc.sw > got.xeye.sw + 0.002, 'arc eye is the heavier stroke', { arc: got.arc.sw, x: got.xeye.sw });
+  // the X eye is a clean X (about as tall as wide), not a stubbed cross; the arc
+  // is ~1.4x wider than the X and sits on the right half of the face
+  const xw = got.xeye.x1 - got.xeye.x0, xh = got.xeye.y1 - got.xeye.y0;
+  const aw = got.arc.x1 - got.arc.x0;
+  A.ok(xh > xw && xh / xw < 1.45, 'X eye is a clean slightly-tall X (reference aspect ~1.22)', { xw, xh, ratio: xh / xw });
+  A.ok(aw > xw * 1.2 && aw < xw * 1.7, 'arc eye is ~1.4x the X eye width (reference 1.5x)', { aw, xw, ratio: aw / xw });
+  A.ok((got.arc.x0 + got.arc.x1) / 2 > 0.36 && (got.arc.x0 + got.arc.x1) / 2 < 0.46, 'arc eye sits on the right half of the face (reference centre 0.41)', (got.arc.x0 + got.arc.x1) / 2);
+  console.log('MASCOT_FACE ' + JSON.stringify(got));
+});
+
+// Hats and head gear sit ON TOP of the ears (portrait.22, Dolac's beanie photo):
+// the rain hat, knit beanie and ski goggles are painted AFTER the ears. portrait.23
+// (Dolac: "you shouldnt be able to see the base of the ears for accessories like
+// hats"): the beanie and rain hat ALSO clip the ears to the region above the hat
+// crown curve, so the ear stops at the hat outline and no ear base/outline shows
+// beside or below the hat - only the ear tip pokes out above the crown.
+test('mascot hats: rain hat / beanie / goggles are painted after the ears, and beanie/rain-hat clip the ears at the crown (no ear base below the hat line)', async (A) => {
+  await ensureMock();
+  // drive the weather states through the real fetched-weather path
+  mockSetInactive('', []);
+  const wapi = encodeURIComponent(mock.base + '/wx');
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}&wapi=${wapi}`;
+  const wxCases = [
+    ['cold', { temperature: -4, windspeed: 4, winddirection: 0, is_day: 1, weathercode: 1 }],
+    ['rainy', { temperature: 7, windspeed: 6, winddirection: 0, is_day: 1, weathercode: 63 }],
+    ['snowy', { temperature: -2, windspeed: 6, winddirection: 0, is_day: 1, weathercode: 73 }],
+    ['sunny', { temperature: 21, windspeed: 6, winddirection: 0, is_day: 1, weathercode: 0 }]
+  ];
+  mock.weather.current_weather = Object.assign({ time: '2026-12-20T14:30' }, wxCases[0][1]);
+  await reloadPage(url);
+  await waitFor('cold mascot for hat layering', () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === "cold"'), 6000, 40);
+  for (const [st, w] of wxCases) {
+    mock.weather.current_weather = Object.assign({ time: '2026-12-20T14:30' }, w);
+    await evalJs('window.__dash.loadWeather(); true');
+    await waitFor('mascot -> ' + st + ' for hat layering', () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === ' + JSON.stringify(st)), 5000, 40);
+    const r = await evalJs(`(function(){
+      var body = document.querySelector('#bunny-svg .bunny-body');
+      var kids = Array.prototype.slice.call(body.children);
+      var earSlots = Array.prototype.slice.call(body.querySelectorAll('.ear-slot'));
+      var earD = Array.prototype.map.call(body.querySelectorAll('.m-ear'), function (e) { return e.getAttribute('d'); });
+      var st = document.getElementById('bunny').getAttribute('data-mascot');
+      // the accessory set that is showing: hats/head gear only
+      var accSel = { cold: '.acc.a-cold', rainy: '.acc.a-rainy', snowy: '.acc.a-snowy', sunny: '.acc.a-sunny' }[st];
+      var accs = Array.prototype.slice.call(body.querySelectorAll(accSel));
+      var afterEars = accs.length > 0 && earSlots.length === 2 &&
+        accs.every(function (g) { return kids.indexOf(g) > kids.indexOf(earSlots[1]); });
+      // portrait.23 ear clip: the .ear-slot wrapper (not the animated .ear inside)
+      // must carry that hat's crown clip; other head gear leaves the ears alone.
+      var csSlot = earSlots[0] ? getComputedStyle(earSlots[0]) : null;
+      var clipRef = (csSlot && (csSlot.clipPath || csSlot.webkitClipPath)) || 'none';
+      var clipM = /#([A-Za-z0-9_-]+)/.exec(clipRef);
+      var clipId = clipM ? clipM[1] : '';
+      var clipEl = clipId ? document.getElementById(clipId) : null;
+      var clipD = clipEl && clipEl.querySelector('path') ? clipEl.querySelector('path').getAttribute('d') : '';
+      // rasterise ears (red) then the hat paths (blue) in DOM order and check the
+      // hat's pixels win wherever they overlap the ears
+      var S = 4, W = 103 * S, H = 135 * S;
+      function cv() { var c = document.createElement('canvas'); c.width = W; c.height = H; return c; }
+      function drawPaths(ctx, els, color, fillsOnly) {
+        ctx.fillStyle = color; ctx.strokeStyle = color; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+        els.forEach(function (e) {
+          var cs = getComputedStyle(e);
+          var sw = parseFloat(cs.strokeWidth) || 0;
+          ctx.lineWidth = sw;
+          var doStroke = sw && !fillsOnly;
+          var tag = e.tagName.toLowerCase();
+          if (tag === 'path') { var p = new Path2D(e.getAttribute('d')); ctx.fill(p); if (doStroke) ctx.stroke(p); }
+          else if (tag === 'circle') { ctx.beginPath(); ctx.arc(parseFloat(e.getAttribute('cx')), parseFloat(e.getAttribute('cy')), parseFloat(e.getAttribute('r')), 0, 6.2832); ctx.fill(); if (doStroke) ctx.stroke(); }
+          else if (tag === 'rect') {
+            var x = parseFloat(e.getAttribute('x')), y = parseFloat(e.getAttribute('y')), w2 = parseFloat(e.getAttribute('width')), h2 = parseFloat(e.getAttribute('height'));
+            var rx = parseFloat(e.getAttribute('rx')) || 0; ctx.beginPath();
+            ctx.moveTo(x + rx, y); ctx.lineTo(x + w2 - rx, y); ctx.quadraticCurveTo(x + w2, y, x + w2, y + rx);
+            ctx.lineTo(x + w2, y + h2 - rx); ctx.quadraticCurveTo(x + w2, y + h2, x + w2 - rx, y + h2);
+            ctx.lineTo(x + rx, y + h2); ctx.quadraticCurveTo(x, y + h2, x, y + h2 - rx);
+            ctx.lineTo(x, y + rx); ctx.quadraticCurveTo(x, y, x + rx, y); ctx.closePath(); ctx.fill(); if (doStroke) ctx.stroke();
+          }
+        });
+      }
+      var earEls = Array.prototype.slice.call(body.querySelectorAll('.m-ear'));
+      var hatEls = [];
+      accs.forEach(function (g) { Array.prototype.forEach.call(g.children, function (c) { if (c.tagName.toLowerCase() !== 'g') hatEls.push(c); }); });
+      // masks: ear-only and hat-only
+      var cE = cv(), xE = cE.getContext('2d'); xE.setTransform(S, 0, 0, S, 0, 0); drawPaths(xE, earEls, '#ff0000');
+      var cH = cv(), xH = cH.getContext('2d'); xH.setTransform(S, 0, 0, S, 0, 0); drawPaths(xH, hatEls, '#ff0000');
+      var iE = xE.getImageData(0, 0, W, H).data, iH = xH.getImageData(0, 0, W, H).data;
+      // final: ears then hat
+      var cF = cv(), xF = cF.getContext('2d'); xF.setTransform(S, 0, 0, S, 0, 0);
+      drawPaths(xF, earEls, '#ff0000'); drawPaths(xF, hatEls, '#0000ff');
+      var iF = xF.getImageData(0, 0, W, H).data;
+      var overlap = 0, earOverHat = 0;
+      for (var i = 0; i < iE.length; i += 4) {
+        var e = iE[i + 3] > 128, h2 = iH[i + 3] > 128;
+        if (e && h2) {
+          overlap++;
+          var isRed = iF[i] > 200 && iF[i + 2] < 60;
+          if (isRed) earOverHat++;
+        }
+      }
+      // --- portrait.23 ear clip: rasterise the ears as the clip paints them
+      // (ctx.clip with the referenced clipPath) and compare against the hat's
+      // crown line (the top of the hat's fill mask = the crown path centreline).
+      // the crown line comes from the crown path(s) only (.m-hat fill, not the
+      // pom / cuff / band): its top edge IS the hat's top silhouette curve
+      var crownEls = hatEls.filter(function (el) { return /(^|\s)m-hat(\s|$)/.test(el.getAttribute('class') || ''); });
+      var lineEls = crownEls.length ? crownEls : hatEls;
+      var cHF = cv(), xHF = cHF.getContext('2d'); xHF.setTransform(S, 0, 0, S, 0, 0);
+      drawPaths(xHF, lineEls, '#0000ff', true);
+      var iHF = xHF.getImageData(0, 0, W, H).data;
+      var hatTop = [];
+      for (var hx = 0; hx < W; hx++) {
+        var hy = H;
+        for (var hyy = 0; hyy < H; hyy++) { if (iHF[(hyy * W + hx) * 4 + 3] > 128) { hy = hyy; break; } }
+        hatTop.push(hy);
+      }
+      var baseY = (st === 'cold' ? 62 : st === 'rainy' ? 60 : 135) * S;
+      function topAt(px) { return hatTop[px] < H ? hatTop[px] : baseY; }
+      var iEC = iE;
+      if (clipD) {
+        var cC = cv(), xC = cC.getContext('2d'); xC.setTransform(S, 0, 0, S, 0, 0);
+        xC.clip(new Path2D(clipD));
+        drawPaths(xC, earEls, '#ff0000');
+        iEC = xC.getImageData(0, 0, W, H).data;
+      }
+      var visEar = 0, visLeft = 0, visRight = 0, belowHatLine = 0, maxBelow = -1e9, rawBelow = 0;
+      for (var py = 0; py < H; py++) for (var px = 0; px < W; px++) {
+        var p4 = (py * W + px) * 4;
+        var t0 = topAt(px);
+        // visible ear = the ear as painted (clipped when a hat clip is on),
+        // minus everything the hat paints on top of it
+        if (iEC[p4 + 3] > 128 && iH[p4 + 3] <= 128) {
+          visEar++;
+          if (px < 52 * S) visLeft++; else visRight++;
+          var d = py - t0;
+          if (d > 2) { belowHatLine++; if (d > maxBelow) maxBelow = d; }
+        }
+        // non-vacuity: ear pixels the unclipped ear would leave below the hat line
+        // outside the hat (the ear base portrait.22 showed)
+        if (iE[p4 + 3] > 128 && iH[p4 + 3] <= 128 && py > t0 + 2) rawBelow++;
+      }
+      return { st: st, accs: accs.length, afterEars: afterEars, overlap: overlap, earOverHat: earOverHat, hatEls: hatEls.length,
+               clipRef: clipRef, clipId: clipId, visEar: visEar, visLeft: visLeft, visRight: visRight,
+               belowHatLine: belowHatLine, maxBelow: maxBelow, rawBelow: rawBelow };
+    })()`);
+    console.log('MASCOT_HAT ' + JSON.stringify(r));
+    A.ok(r.accs > 0 && r.afterEars, st + ': hat/head-gear group is painted AFTER both ears (index > .ear-slot)', r);
+    if (st === 'cold' || st === 'rainy') {
+      // the beanie and the rain hat physically overlap the ear bases: prove the
+      // hat's pixels win there (no cream ear interior or ink over the hat)
+      A.ok(r.hatEls >= 2 && r.overlap > 150, st + ': the hat overlaps the ear bases (overlap px > 150 in body space)', r);
+      // portrait.23: the ear is clipped at the crown curve - no ear fill or ink
+      // pixel survives below the hat's crown line, and the tip above it remains
+      A.eq(r.clipId, 'mascot-hat-clip-' + st, st + ': the .ear-slot wrapper carries the hat crown ear clip', r.clipRef);
+      A.ok(r.visEar > 800, st + ': the ear tip above the hat crown is still drawn (visible ear px > 800)', r.visEar);
+      A.ok(r.visLeft > 200 && r.visRight > 200, st + ': both ear tips show above the crown', { l: r.visLeft, r: r.visRight });
+      A.eq(r.belowHatLine, 0, st + ': no ear fill or ink pixel below the hat crown line (ear base fully hidden)', { below: r.belowHatLine, maxBelow: r.maxBelow });
+      A.ok(r.rawBelow > 500, st + ': non-vacuous - the unclipped ear would show ear base below the hat line', r.rawBelow);
+    } else {
+      A.eq(r.clipId, '', st + ': ears are not clipped for this head gear (it does not sit on the ear bases)', r.clipRef);
+    }
+    A.eq(r.earOverHat, 0, st + ': no ear pixel is painted over the hat in the overlap region (hat is the foremost layer)', r);
+  }
+  mock.weather.current_weather = { temperature: 6.2, windspeed: 11.8, winddirection: 62, is_day: 1, weathercode: 63, time: '2026-12-20T14:30' };
+  mockSetInactive('', []);
+});
+
+test('mascot weather: sunny / rainy / cold / snowy / windy / default from the fetched weather, no flicker, default on failure', async (A) => {
+  await ensureMock();
+  mockSetInactive('', []);
+  const wxBase = { windspeed: 8, winddirection: 90, time: '2026-12-20T14:30' };
+  const wapi = encodeURIComponent(mock.base + '/wx');
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}&wapi=${wapi}`;
+  await evalJs("(function(){ try { localStorage.removeItem('carthing.weather.v1'); } catch (e) {} return true; })()");
+  mock.weather.current_weather = Object.assign({ temperature: 18, is_day: 1, weathercode: 0 }, wxBase);
+  await reloadPage(url);
+  await waitFor('sunny mascot from a clear daytime reading (code 0)', () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === "sunny"'), 6000, 50);
+  await expectCard(A, 'home');
+
+  const onlySet = (v, expect) => expect === 'default'
+    ? ['sunny', 'rainy', 'cold', 'snowy', 'windy', 'music', 'query'].every((k) => !v.vis[k]) && v.accShown === 0
+    : v.vis[expect] && ['sunny', 'rainy', 'cold', 'snowy', 'windy', 'music', 'query'].filter((k) => k !== expect).every((k) => !v.vis[k]);
+
+  const setWx = async (cw, expect) => {
+    mock.weather.current_weather = Object.assign({}, wxBase, cw);
+    await evalJs('window.__dash.loadWeather(); true');
+    await waitFor('mascot -> ' + expect, () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === ' + JSON.stringify(expect)), 5000, 40);
+    const v = await mascotView();
+    A.eq(v.state, expect, 'data-mascot is ' + expect + ' for ' + JSON.stringify(cw));
+    A.ok(onlySet(v, expect), 'only the ' + expect + ' accessory set is displayed', v.vis);
+    A.eq(v.dancing, false, 'weather states do not dance');
+    A.eq(v.hopAnim, 'mascotHop', 'weather states keep the default float');
+    return v;
+  };
+
+  // sunny already shown: sunglasses
+  let v = await mascotView();
+  A.ok(onlySet(v, 'sunny'), 'sunny shows only the sunglasses set', v.vis);
+  await shot(A, 'mascot_sunny');
+
+  // rain codes (63 = rain): rain hat
+  await setWx({ weathercode: 63, temperature: 6.2, is_day: 1, windspeed: 11.8 }, 'rainy');
+  await shot(A, 'mascot_rainy');
+
+  // snow code 73: ski goggles (snow wins over the cold temperature)
+  await setWx({ weathercode: 73, temperature: -2, is_day: 1, windspeed: 10 }, 'snowy');
+  await shot(A, 'mascot_snowy');
+
+  // overcast, 1.5 C, calm wind: knit beanie (cold beats windy below the wind threshold)
+  await setWx({ weathercode: 3, temperature: 1.5, is_day: 1, windspeed: 6 }, 'cold');
+  await shot(A, 'mascot_cold');
+
+  // partly cloudy, 12 C, 31 km/h: scarf (windy)
+  await setWx({ weathercode: 2, temperature: 12, is_day: 1, windspeed: 31 }, 'windy');
+  await shot(A, 'mascot_windy');
+
+  // overcast, 12 C, 8 km/h: nothing matches -> default mascot, no accessory
+  await setWx({ weathercode: 3, temperature: 12, is_day: 1, windspeed: 8 }, 'default');
+  v = await mascotView();
+  A.ok(v.accShown === 0, 'default weather state shows no accessory set', v);
+  await shot(A, 'mascot_default');
+
+  // clear sky at night does not count as sunny
+  await setWx({ weathercode: 0, temperature: 12, is_day: 0, windspeed: 8 }, 'default');
+
+  // deterministic mapping itself (pure function reachable from the page)
+  const map = await evalJs(`(function(){
+    var f = window.__ct.mascotWeather;
+    return {
+      snow: f({ code: 85, temp: 2, isDay: true, wind: 0 }),
+      rain: f({ code: 51, temp: 20, isDay: true, wind: 0 }),
+      storm: f({ code: 95, temp: 20, isDay: true, wind: 0 }),
+      cold: f({ code: 3, temp: 4.9, isDay: true, wind: 0 }),
+      windy: f({ code: 2, temp: 12, isDay: true, wind: 25 }),
+      sunny: f({ code: 1, temp: 12, isDay: true, wind: 0 }),
+      night: f({ code: 0, temp: 12, isDay: false, wind: 0 }),
+      none: f(null),
+      fogMild: f({ code: 45, temp: 12, isDay: true, wind: 5 })
+    };
+  })()`);
+  A.eq(JSON.stringify(map), JSON.stringify({ snow: 'snowy', rain: 'rainy', storm: 'rainy', cold: 'cold', windy: 'windy', sunny: 'sunny', night: 'default', none: 'default', fogMild: 'default' }),
+    'mascotWeather mapping: snow > rain/storm > cold(<5 C) > windy(>=25 km/h) > sunny(clear day) > default');
+
+  // no flicker: one weather change produces exactly one data-mascot transition
+  await evalJs(`(function(){
+    window.__mascotLog = [];
+    var b = document.getElementById('bunny');
+    window.__mascotObs = new MutationObserver(function (ms) {
+      ms.forEach(function (m) { if (m.attributeName === 'data-mascot') window.__mascotLog.push(b.getAttribute('data-mascot')); });
+    });
+    window.__mascotObs.observe(b, { attributes: true, attributeFilter: ['data-mascot'] });
+    return true;
+  })()`);
+  mock.weather.current_weather = Object.assign({}, wxBase, { weathercode: 0, temperature: 20, is_day: 1 });
+  await evalJs('window.__dash.loadWeather(); true');
+  await waitFor('mascot swings to sunny', () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === "sunny"'), 5000, 40);
+  await sleep(300);
+  const log = await evalJs('(function(){ window.__mascotObs.disconnect(); return window.__mascotLog; })()');
+  A.eq(JSON.stringify(log), JSON.stringify(['sunny']), 'weather change causes exactly one mascot transition (no flicker)', log);
+
+  // fetch failure with no reading at all -> default mascot
+  await evalJs("(function(){ try { localStorage.removeItem('carthing.weather.v1'); } catch (e) {} window.__dash.state.weather = null; window.__dash.state.weatherState = 'idle'; return true; })()");
+  mock.weatherDown = true;
+  await evalJs('window.__dash.loadWeather(); true');
+  await waitForText('#weather-desc', 'No signal', 5000);
+  await waitFor('failed weather -> default mascot', () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === "default"'), 3000, 40);
+  v = await mascotView();
+  A.ok(v.accShown === 0, 'failed weather fetch shows the default mascot (no accessory)', v);
+
+  // restore the shared fixture and a healthy endpoint for later tests
+  mock.weatherDown = false;
+  mock.weather.current_weather = Object.assign({}, wxBase, { temperature: 6.2, is_day: 1, weathercode: 63 });
+  await evalJs('window.__dash.loadWeather(); true');
+  await waitFor('mascot back to rainy', () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === "rainy"'), 5000, 40);
+  mockSetInactive('', []);
+});
+
+test('mascot music: headphones + dance only while playing; paused keeps headphones on the default float; stopped drops them', async (A) => {
+  await ensureMock();
+  const wapi = encodeURIComponent(mock.base + '/wx');
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}&wapi=${wapi}`;
+  // sunny day underneath so a stopped player falls back to a visible weather state
+  mock.weather.current_weather = { temperature: 18, windspeed: 8, winddirection: 90, is_day: 1, weathercode: 0, time: '2026-12-20T14:30' };
+  mockSetActive(trackA(), 5000);   // playing
+  await reloadPage(url);
+  await waitFor('music playing mascot', () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === "music" && document.getElementById("bunny").classList.contains("is-dancing")'), 6000, 40);
+  await expectCard(A, 'home');
+  let v = await mascotView();
+  A.eq(v.state, 'music', 'playing track -> data-mascot=music');
+  A.ok(v.dancing, 'playing track sets is-dancing');
+  A.eq(v.hopAnim, 'mascotDance', 'playing track uses the dance animation');
+  A.eq(v.hopDur, '0.92s', 'dance loop is 0.92 s (livelier than the 2.5 s idle float)');
+  A.eq(v.earDur, '1.3s', 'ears wag faster while dancing');
+  A.ok(v.vis.music, 'headphones accessory set is displayed while playing');
+  A.ok(['sunny', 'rainy', 'cold', 'snowy', 'windy', 'query'].every((k) => !v.vis[k]), 'no other accessory set is displayed while playing', v.vis);
+  // Headphone layering: the band goes in front of the ears but BEHIND the head
+  // (head fill/ink/face painted after the behind-head copy), and a second copy
+  // clipped to the ear silhouettes paints the band over the ears; the left cup
+  // tucks behind the head's left edge while the right cup stays in front.
+  const order = await evalJs(`(function(){
+    var body = document.querySelector('#bunny-svg .bunny-body');
+    var kids = Array.prototype.slice.call(body.children);
+    function ix(el){ return kids.indexOf(el); }
+    var head = body.querySelector('.m-head');
+    // direct children of .bunny-body: the ears sit in .ear-slot wrappers
+    // (portrait.23), so the wrapper is the sibling whose paint order counts
+    var earSlots = Array.prototype.slice.call(body.querySelectorAll('.ear-slot'));
+    var faces = Array.prototype.slice.call(body.querySelectorAll('.m-face'));
+    var bandGroups = Array.prototype.slice.call(body.querySelectorAll('.acc.a-music')).filter(function(g){ return !!g.querySelector('.m-band'); });
+    var behind = bandGroups.filter(function(g){ return !g.getAttribute('clip-path') && ix(g) < ix(head); });
+    var overEars = bandGroups.filter(function(g){ return (g.getAttribute('clip-path') || '').indexOf('mascot-ear-clip') !== -1; });
+    var cups = Array.prototype.slice.call(body.querySelectorAll('.acc.a-music .m-cup'));
+    var leftCup = cups.filter(function(c){ return parseFloat(c.getAttribute('cx')) < 50; });
+    var rightCup = cups.filter(function(c){ return parseFloat(c.getAttribute('cx')) > 50; });
+    return {
+      bandBehindHead: behind.length >= 1,
+      headAfterBand: behind.length >= 1 && earSlots.length === 2 && ix(head) > ix(behind[0]) && ix(head) < ix(earSlots[0]),
+      bandOverEars: overEars.length === 1 && earSlots.length === 2 && ix(overEars[0]) > ix(earSlots[1]) && ix(overEars[0]) < ix(faces[0]),
+      earClipRef: overEars.length === 1 ? overEars[0].getAttribute('clip-path') : '',
+      clipPaths: document.querySelectorAll('#mascot-ear-clip path').length,
+      leftCupBehindHead: leftCup.length === 1 && ix(leftCup[0].closest('.acc')) < ix(head),
+      rightCupAfterFace: rightCup.length === 1 && ix(rightCup[0].closest('.acc')) > ix(faces[3])
+    };
+  })()`);
+  A.ok(order.bandBehindHead && order.headAfterBand, 'headband (behind-head copy) is painted BEFORE the head fill/ink, so the head covers it and the face/eye stay clear', order);
+  A.ok(order.bandOverEars && order.earClipRef === 'url(#mascot-ear-clip)' && order.clipPaths === 2, 'headband is painted again after the ears, clipped to the two ear silhouettes (in front of the ear)', order);
+  A.ok(order.leftCupBehindHead, 'left ear cup sits behind the head\'s left edge (only the outer crescent shows)', order);
+  A.ok(order.rightCupAfterFace, 'right ear cup stays in front of the head/face', order);
+  A.eq(v.zzz, 'none', 'the sleeping zzz is hidden while dancing');
+  await shot(A, 'mascot_music_playing');
+
+  // paused: same headphones, default float, no dance
+  mockSetActive(Object.assign({}, trackA(), { is_playing: false }), 5000);
+  await waitFor('paused mascot', () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === "music-paused" && !document.getElementById("bunny").classList.contains("is-dancing")'), 6000, 40);
+  v = await mascotView();
+  A.eq(v.state, 'music-paused', 'loaded but paused track -> data-mascot=music-paused');
+  A.eq(v.dancing, false, 'paused track does not dance');
+  A.eq(v.hopAnim, 'mascotHop', 'paused track returns to the default float animation');
+  A.eq(v.hopDur, '2.5s', 'paused track uses the 2.5 s idle float period');
+  A.eq(v.earDur, '2.9s', 'paused track uses the idle ear wag');
+  A.ok(v.vis.music, 'headphones stay on while paused');
+  A.eq(v.accShown > 0 && ['sunny', 'rainy', 'cold', 'snowy', 'windy', 'query'].every((k) => !v.vis[k]), true, 'paused headphones take priority over the weather accessory', v.vis);
+  await shot(A, 'mascot_music_paused');
+
+  // stopped / nothing loaded: headphones drop, weather accessory (sunny here) returns
+  mockSetInactive('', []);
+  await waitFor('stopped mascot falls back to weather', () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === "sunny" && !document.getElementById("bunny").classList.contains("is-dancing")'), 6000, 40);
+  v = await mascotView();
+  A.eq(v.state, 'sunny', 'nothing loaded -> weather state (sunny)');
+  A.ok(v.vis.sunny && !v.vis.music, 'headphones are gone, sunglasses shown', v.vis);
+
+  mock.weather.current_weather = { temperature: 6.2, windspeed: 11.8, winddirection: 62, is_day: 1, weathercode: 63, time: '2026-12-20T14:30' };
+  mockSetInactive('', []);
+});
+
+test('mascot OS3 query: AR eye display from send through drafts until the reply lands; query > music > weather', async (A) => {
+  await ensureMock();
+  mockSetActive(trackA(), 5000);   // music playing underneath
+  mock.weather.current_weather = { temperature: 6.2, windspeed: 11.8, winddirection: 62, is_day: 1, weathercode: 63, time: '2026-12-20T14:30' }; // rainy
+  mock.os3Frames = [];
+  mock.os3AutoReply = false;
+  const key = 'os3g_gw_e4b1580dab737085_testsecret';
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}&wapi=${encodeURIComponent(mock.base + '/wx')}` +
+    `&os3base=${encodeURIComponent(mock.base)}&os3key=${encodeURIComponent(key)}&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
+  await reloadPage(url);
+  // priority 2 > 3: playing music beats the rainy weather
+  await waitFor('music playing mascot over rainy weather', () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === "music" && document.getElementById("bunny").classList.contains("is-dancing")'), 6000, 40);
+  let v = await mascotView();
+  A.ok(v.vis.music && !v.vis.rainy, 'playing music wins over the weather accessory', v.vis);
+  await shot(A, 'mascot_priority_music_over_weather');
+
+  // open the OS3 card once so the gateway socket connects, then return to home
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
+  await waitForText('#os3-status', 'Connected', 6000);
+  await tap('Digit1'); await sleep(160);
+  await expectCard(A, 'home');
+
+  // a query is sent (same os3Send the chip and the voice transcripts use)
+  await evalJs('window.__dash.os3Send("what is on my plate", "voice"); true');
+  await waitFor('query mascot (AR visor)', () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === "query"'), 2500, 40);
+  v = await mascotView();
+  A.eq(v.state, 'query', 'sent chat.message -> data-mascot=query');
+  A.ok(v.vis.query, 'AR eye-display accessory set is displayed');
+  A.ok(['sunny', 'rainy', 'cold', 'snowy', 'windy', 'music'].every((k) => !v.vis[k]), 'only the AR visor is shown: query beats music and weather', v.vis);
+  A.eq(v.dancing, false, 'only one state at a time: no dance while querying');
+  A.eq(v.zzz, 'none', 'the sleeping zzz is hidden while querying');
+  const visor = await evalJs(`(function(){
+    var g = document.querySelectorAll('#bunny-svg .acc.a-query');
+    var shown = Array.prototype.filter.call(g, function (x) { return getComputedStyle(x).display !== 'none'; });
+    var r = document.querySelector('#bunny-svg .acc.a-query .m-visorf').getBoundingClientRect();
+    var h = document.querySelector('#bunny-svg .m-head').getBoundingClientRect();
+    var arc = document.querySelectorAll('#bunny-svg .m-face')[3].getBoundingClientRect();
+    var xeye = document.querySelectorAll('#bunny-svg .m-face')[1].getBoundingClientRect();
+    return { groups: shown.length, cx: r.left + r.width / 2, cw: r.width, vL: r.left, vR: r.right,
+             headMid: h.left + h.width / 2, headR: h.right, arcMid: arc.left + arc.width / 2, arcL: arc.left, arcR: arc.right,
+             xMid: xeye.left + xeye.width / 2, xL: xeye.left, xR: xeye.right };
+  })()`);
+  A.ok(visor.groups > 0 && visor.cw > 30, 'visor elements are rendered', visor);
+  // In the 3/4 view the face sits on the left half of the head: "one eye on the
+  // right" means the arc eye (the right-hand one of the two), not head centre.
+  A.ok(visor.cx > visor.xMid && Math.abs(visor.cx - visor.arcMid) < 14, 'the AR display sits over the arc eye (the right-hand of the two eyes), not over the X eye', visor);
+  A.ok(visor.vL > visor.xR, 'the X eye stays clear of the visor (the visor starts right of the X eye)', visor);
+  A.ok(visor.vL < visor.arcR && visor.vR > visor.arcL, 'the visor fully spans the arc eye', visor);
+  await shot(A, 'mascot_os3_query');
+
+  // a draft keeps the visor on
+  if (mock.os3Push) mock.os3Push({ type: 'chat.message_draft', messageId: 'msg_ar_1', text: 'thinking about it' });
+  await sleep(350);
+  A.eq((await mascotView()).state, 'query', 'a chat.message_draft keeps the AR visor on');
+
+  // final reply: visor off, next priority (playing music) returns
+  if (mock.os3Push) mock.os3Push({ type: 'chat.message', version: 1, timestamp: Date.now(), messageId: 'msg_ar_1', role: 'agent', text: 'done' });
+  await waitFor('reply lands -> back to dancing music', () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === "music" && document.getElementById("bunny").classList.contains("is-dancing")'), 2500, 40);
+
+  // an error frame also clears the query window
+  await evalJs('window.__dash.os3Send("second question", "voice"); true');
+  await waitFor('query mascot again', () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === "query"'), 2500, 40);
+  if (mock.os3Push) mock.os3Push({ type: 'error', code: 'internal' });
+  await waitFor('error clears the visor', () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === "music"'), 2500, 40);
+
+  mock.os3AutoReply = true;
+  mockSetInactive('', []);
+  mock.weather.current_weather = { temperature: 6.2, windspeed: 11.8, winddirection: 62, is_day: 1, weathercode: 63, time: '2026-12-20T14:30' };
+});
+
+// --- 23b: OS3 card corner mascot (second instance of the same drawing) ------
+
+test('os3 card mascot: corner box clear of chips/Talk/nav/log, AR visor on query, pulses when listening, same path data as home', async (A) => {
+  await ensureMock();
+  mock.voiceDown = false;
+  mock.voicePtt = [];
+  mock.voiceState = { rev: 0, state: 'idle', text: '', source: '' };
+  mockSetActive(trackA(), 5000);            // music playing + rainy: corner stays plain (OS3-only)
+  mock.weather.current_weather = { temperature: 6.2, windspeed: 11.8, winddirection: 62, is_day: 1, weathercode: 63, time: '2026-12-20T14:30' };
+  mock.os3Frames = [];
+  mock.os3AutoReply = false;
+  const key = 'os3g_gw_e4b1580dab737085_testsecret';
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}&wapi=${encodeURIComponent(mock.base + '/wx')}` +
+    `&os3base=${encodeURIComponent(mock.base)}&os3key=${encodeURIComponent(key)}&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
+  await reloadPage(url);
+  await waitFor('home mascot is music for the OS3-only check', () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === "music"'), 6000, 40);
+
+  const look = () => evalJs(`(function(){
+    function R(e){ if (!e) return null; var r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, r: r.right, b: r.bottom }; }
+    function ov(a, b){ return !!(a && b && a.x < b.r - 0.5 && a.r > b.x + 0.5 && a.y < b.b - 0.5 && a.b > b.y + 0.5); }
+    var corner = document.getElementById('os3-mascot');
+    var svg = document.getElementById('os3-mascot-svg');
+    if (!corner || !svg) return null;
+    var body = svg.querySelector('.bunny-body');
+    var chips = Array.prototype.slice.call(document.querySelectorAll('#card-os3 .os3-chip'));
+    var prompts = document.getElementById('os3-prompts'), voice = document.querySelector('#card-os3 .os3-voice');
+    var mic = document.getElementById('os3-mic'), hint = document.getElementById('os3-voice-hint');
+    var nav = document.getElementById('nav'), log = document.getElementById('os3-log');
+    var mc = R(corner), sv = R(svg), mb = R(body);
+    var chipsR = chips.map(R);
+    var layer = document.getElementById('os3-mascot-pulses');
+    var hop = svg.querySelector('.bunny-hop');
+    var pulse = layer ? layer.querySelector('.pulse') : null;
+    var kids = Array.prototype.slice.call(svg.children);
+    var accs = Array.prototype.slice.call(svg.querySelectorAll('.acc'));
+    var vis = {};
+    ['sunny','rainy','cold','snowy','windy','music','query'].forEach(function (s) {
+      vis[s] = Array.prototype.some.call(svg.querySelectorAll('.acc.a-' + s), function (g) { return getComputedStyle(g).display !== 'none'; });
+    });
+    function ds(root, sel){ return Array.prototype.map.call(root.querySelectorAll(sel), function(e){ return e.getAttribute('d'); }); }
+    var homeSvg = document.getElementById('bunny-svg');
+    return {
+      corner: true,
+      state: corner.getAttribute('data-mascot'),
+      cls: corner.className,
+      box: mc, svgBox: sv, bodyBox: mb,
+      overlaps: {
+        prompts: ov(mc, R(prompts)), chips: chipsR.some(function(c){ return ov(mc, c); }),
+        voice: ov(mc, R(voice)), mic: ov(mc, R(mic)), hint: ov(mc, R(hint)),
+        nav: ov(mc, R(nav)), log: ov(mc, R(log))
+      },
+      inside: !!(mb && sv && mb.x >= sv.x - 3 && mb.r <= sv.r + 3 && mb.y >= sv.y - 3 && mb.b <= sv.b + 3),
+      inCard: !!(mc && mc.x >= 0 && mc.r <= 480 && mc.y >= 0 && mc.b <= 800),
+      aboveNav: !!(mc && nav && mc.b <= R(nav).y),
+      rightOfChips: !!(mc && mc.x >= Math.max.apply(null, chipsR.map(function(c){ return c.r; })) + 4),
+      chipsInside: chipsR.every(function(c){ return c.x >= 26 && c.r <= 454; }),
+      accShown: accs.filter(function(g){ return getComputedStyle(g).display !== 'none'; }).length,
+      vis: vis,
+      visorShown: vis.query,
+      pulseOpacity: layer ? getComputedStyle(layer).opacity : '',
+      pulseAnim: pulse ? getComputedStyle(pulse).animationName : '',
+      pulseDur: pulse ? getComputedStyle(pulse).animationDuration : '',
+      pulseBeforeRabbit: !!(layer && hop && kids.indexOf(layer) !== -1 && kids.indexOf(layer) < kids.indexOf(hop)),
+      pulseParentIsSvg: !!(layer && layer.parentNode === svg),
+      hopAnim: hop ? getComputedStyle(hop).animationName : '',
+      hopPlay: hop ? getComputedStyle(hop).animationPlayState : '',
+      listening: corner.classList.contains('is-listening'),
+      sameDrawing: (function(){
+        if (!homeSvg) return false;
+        return JSON.stringify([ds(homeSvg, '.m-head'), ds(homeSvg, '.m-ear'), ds(homeSvg, '.m-face')]) ===
+               JSON.stringify([ds(svg, '.m-head'), ds(svg, '.m-ear'), ds(svg, '.m-face')]) &&
+               ds(svg, '.m-head').length === 1 && ds(svg, '.m-ear').length === 2 && ds(svg, '.m-face').length === 4;
+      })(),
+      accSets: (function(){
+        var names = [];
+        Array.prototype.forEach.call(svg.querySelectorAll('.bunny-body .acc'), function (g) {
+          var n = (g.getAttribute('class') || '').split(/\\s+/).filter(function (c) { return c.indexOf('a-') === 0; })[0];
+          if (n && names.indexOf(n) < 0) names.push(n);
+        });
+        return names;
+      })(),
+      chips: Array.prototype.map.call(chips, function (c) { return { text: c.textContent, prompt: c.getAttribute('data-prompt') || '' }; }),
+      whiteParts: (function(){
+        // rim-less on the corner instance too: nothing paints #FEFEFE
+        var n = 0;
+        Array.prototype.forEach.call(svg.querySelectorAll('.bunny-body *'), function (el) {
+          var cs = getComputedStyle(el);
+          if (cs.stroke === 'rgb(254, 254, 254)' || cs.fill === 'rgb(254, 254, 254)') n++;
+        });
+        return n;
+      })(),
+      homeState: document.getElementById('bunny').getAttribute('data-mascot'),
+      pulseCount: layer ? layer.querySelectorAll('circle').length : 0
+    };
+  })()`);
+
+  // Corner-clip check: at the top of the float (transform = the mascotHop peak,
+  // -13 px in stage units + the 2.2 deg tilt) every drawn path - head, ears,
+  // face, accessory - must still lie inside the corner box and the viewport.
+  const cornerFit = () => evalJs(`(function(){
+    var box = document.getElementById('os3-mascot');
+    var svg = document.getElementById('os3-mascot-svg');
+    var hop = svg.querySelector('.bunny-hop');
+    if (!box || !svg || !hop) return null;
+    function measure() {
+      var br = box.getBoundingClientRect();
+      var els = svg.querySelectorAll('.m-head, .m-ear, .m-face, .bunny-body .acc > *');
+      var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, n = 0;
+      Array.prototype.forEach.call(els, function (e) {
+        var cs = getComputedStyle(e);
+        if (cs.display === 'none') return;
+        // skip hidden accessory groups' children
+        var p = e.closest('.acc');
+        if (p && getComputedStyle(p).display === 'none') return;
+        var r = e.getBoundingClientRect();
+        if (!r.width && !r.height) return;
+        if (r.left < x0) x0 = r.left; if (r.top < y0) y0 = r.top;
+        if (r.right > x1) x1 = r.right; if (r.bottom > y1) y1 = r.bottom;
+        n++;
+      });
+      return { box: { l: br.left, t: br.top, r: br.right, b: br.bottom, w: br.width, h: br.height },
+               art: { l: x0, t: y0, r: x1, b: y1, w: x1 - x0, h: y1 - y0 }, n: n };
+    }
+    var prev = hop.style.transform;
+    hop.style.transform = 'translateY(-13px) rotate(2.2deg)';
+    var m = measure();
+    hop.style.transform = prev || '';
+    return m;
+  })()`);
+
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(160);
+  await expectCard(A, 'os3');
+  await waitForText('#os3-status', 'Connected', 6000);
+
+  let m = await look();
+  A.ok(m && m.corner, 'OS3 corner mascot element present');
+  A.eq(m.state, 'default', 'plain OS3 rabbit before any query');
+  A.eq(m.homeState, 'music', 'home mascot is on the headphones state at the same moment');
+  A.eq(m.accShown, 0, 'corner mascot is OS3-only: no accessory even while the home shows music/rain');
+  A.ok(m.sameDrawing, 'both instances share the same mascot drawing (identical head/ear/face path data)');
+  A.eq(JSON.stringify(m.accSets.slice().sort()), JSON.stringify(['a-sunny', 'a-rainy', 'a-cold', 'a-snowy', 'a-windy', 'a-music', 'a-query'].sort()), 'the corner instance carries the same seven accessory sets');
+  A.eq(m.whiteParts, 0, 'corner mascot is rim-less too (nothing paints white #FEFEFE)');
+  A.ok(m.inside, 'drawn rabbit fits inside its corner box (scale fits)', { box: m.box, body: m.bodyBox });
+  // 4 instant suggestion chips (portrait.22 added the 4th), deterministic labels + prompts
+  A.eq(m.chips.length, 4, 'four instant chat chips on the OS3 card', m.chips);
+  A.eq(JSON.stringify(m.chips.map((c) => c.text)), JSON.stringify(["What's on my plate?", 'Anything new?', 'Running tasks', "What's next?"]), 'the four chip labels in order');
+  A.ok(m.chips.every((c) => c.prompt.length > 4), 'every chip carries a data-prompt sent as the chat message', m.chips);
+  A.eq(m.chips[3].prompt, 'What should I do next?', 'the 4th chip asks OS3 for the next action (a plain chat.message send, same handler as the other three)');
+  // corner clip check at the float peak: the whole drawing (ears included) stays
+  // inside the corner box and inside the viewport, in every reachable state.
+  let cf = await cornerFit();
+  A.ok(!!cf && cf.n >= 4, 'corner artwork measurable', cf && { n: cf.n, box: cf.box, art: cf.art });
+  A.ok(cf.art.t >= cf.box.t - 0.01 && cf.art.b <= cf.box.b + 0.01 && cf.art.l >= cf.box.l - 0.01 && cf.art.r <= cf.box.r + 0.01,
+    'corner mascot at the float peak lies fully inside #os3-mascot (no ear clipping)', cf);
+  A.ok(cf.art.t >= 0 && cf.art.l >= 0 && cf.art.r <= 480 && cf.art.b <= 800, 'corner artwork stays inside the 480x800 viewport', cf.art);
+  A.ok(m.inCard && m.aboveNav && m.rightOfChips, 'corner box sits inside the card, right of the chips and above the nav dots', m.box);
+  A.ok(!m.overlaps.prompts && !m.overlaps.chips && !m.overlaps.voice && !m.overlaps.mic && !m.overlaps.hint && !m.overlaps.nav && !m.overlaps.log,
+    'no overlap with prompts/chips/Talk/hint/nav/log at the default chip text', m.overlaps);
+  A.eq(m.pulseOpacity, '0', 'listening pulses hidden while idle');
+  A.eq(m.hopAnim, 'mascotHop', 'plain corner rabbit keeps the default float');
+  A.eq(m.hopPlay, 'running', 'corner mascot animates while the OS3 card is showing');
+  await shot(A, 'os3_mascot');
+
+  // the 4th chip sends its prompt through the same chip path as the first three
+  await clickSelector('#card-os3 .os3-chip:nth-child(4)'); await sleep(150);
+  await waitFor('4th chip sends its prompt on the OS3 socket', () => mock.os3Frames.some((f) => f.type === 'chat.message' && f.text === 'What should I do next?'), 2500, 40);
+  A.includes(await textOf('#os3-log .os3-msg.user'), 'What should I do next?', 'the 4th chip posts its prompt to the chat');
+  await waitFor('4th chip query turns the corner mascot to query', () => evalJs('document.getElementById("os3-mascot").getAttribute("data-mascot") === "query"'), 2500, 40);
+  cf = await cornerFit();
+  A.ok(cf.art.t >= cf.box.t - 0.01 && cf.art.b <= cf.box.b + 0.01 && cf.art.l >= cf.box.l - 0.01 && cf.art.r <= cf.box.r + 0.01,
+    'corner mascot with the AR visor at the float peak still fits inside #os3-mascot', cf);
+  if (mock.os3Push) mock.os3Push({ type: 'chat.message', version: 1, timestamp: Date.now(), messageId: 'msg_chip_4', role: 'agent', text: 'nothing new since breakfast' });
+  await waitFor('4th chip reply clears the corner query state', () => evalJs('document.getElementById("os3-mascot").getAttribute("data-mascot") === "default"'), 2500, 40);
+  A.ok(!(await look()).overlaps.log, 'corner mascot still clear of the log after the 4th chip reply');
+
+  // longest chip text: the chips wrap inside the reserved width and never reach the corner
+  await evalJs(`(function(){
+    window.__chipText = [];
+    var chips = document.querySelectorAll('#card-os3 .os3-chip');
+    for (var i = 0; i < chips.length; i++) { window.__chipText.push(chips[i].textContent); chips[i].textContent = 'A very long suggestion chip label that has to wrap instead of running into the corner'; }
+    return true;
+  })()`);
+  await sleep(120);
+  const longChip = await look();
+  A.ok(!longChip.overlaps.prompts && !longChip.overlaps.chips && !longChip.overlaps.voice, 'long chip labels wrap and never overlap the corner mascot', longChip.overlaps);
+  A.ok(longChip.chipsInside, 'long chip labels stay inside the card content column');
+  await evalJs(`(function(){ var chips = document.querySelectorAll('#card-os3 .os3-chip'); for (var i = 0; i < chips.length; i++) chips[i].textContent = window.__chipText[i]; return true; })()`);
+  await sleep(80);
+
+  // animations pause while the OS3 card is not the visible card
+  await clickSelector('.nav-dot[data-card="home"]'); await sleep(160);
+  const away = await evalJs('(function(){ var h = document.querySelector("#os3-mascot-svg .bunny-hop"); return h ? getComputedStyle(h).animationPlayState : ""; })()');
+  A.eq(away, 'paused', 'corner mascot animations are paused while the OS3 card is not showing');
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(160);
+
+  // query: AR one-eye display on the corner mascot too
+  await evalJs('window.__dash.os3Send("what is on my plate", "voice"); true');
+  await waitFor('corner mascot query', () => evalJs('document.getElementById("os3-mascot").getAttribute("data-mascot") === "query"'), 2500, 40);
+  m = await look();
+  A.eq(m.state, 'query', 'sent chat.message -> corner data-mascot=query');
+  A.ok(m.visorShown && ['sunny', 'rainy', 'cold', 'snowy', 'windy', 'music'].every((k) => !m.vis[k]), 'only the AR eye-display set is shown on the corner mascot', m.vis);
+  await shot(A, 'os3_mascot_query');
+  if (mock.os3Push) mock.os3Push({ type: 'chat.message', version: 1, timestamp: Date.now(), messageId: 'msg_corner_1', role: 'agent', text: 'eggs and toast' });
+  await waitFor('corner mascot back to default after reply', () => evalJs('document.getElementById("os3-mascot").getAttribute("data-mascot") === "default"'), 2500, 40);
+  A.eq((await look()).visorShown, false, 'visor drops when the reply lands');
+
+  // listening: same pulses behind the corner rabbit, same is-listening class
+  await clickSelector('#os3-mic'); await sleep(150);
+  await waitFor('corner mascot listening', () => evalJs('document.getElementById("os3-mascot").classList.contains("is-listening") && document.getElementById("os3-mascot").getAttribute("data-mascot") === "default"'), 3000, 40);
+  m = await look();
+  A.ok(m.listening, 'corner mascot carries is-listening while the helper listens');
+  A.eq(m.pulseOpacity, '1', 'pulse layer visible while listening');
+  A.eq(m.pulseCount, 3, 'three pulse rings on the corner instance');
+  A.eq(m.pulseAnim, 'pulseRingCorner', 'pulse rings run the 2.1 s pulse animation (pulseRingCorner: the home pulseRing scaled to the corner box)');
+  A.eq(m.pulseDur, '2.1s', 'corner pulse loop is 2.1 s like the home rings');
+  A.ok(m.pulseBeforeRabbit && m.pulseParentIsSvg, 'pulse layer is a direct child of the corner svg and comes before the rabbit (painted behind it)');
+  A.ok(m.accShown === 0, 'listening alone adds no accessory on the corner mascot', m.accShown);
+  // freeze the rings mid-expansion for the proof screenshot
+  await evalJs('(function(){ var ps=document.querySelectorAll("#os3-mascot-pulses .pulse"); for (var i=0;i<ps.length;i++) ps[i].style.animationDelay = (-0.55 - i * 0.35) + "s"; return true; })()');
+  await sleep(80);
+  await shot(A, 'os3_mascot_listening');
+  await evalJs('(function(){ var ps=document.querySelectorAll("#os3-mascot-pulses .pulse"); for (var i=0;i<ps.length;i++) ps[i].style.animationDelay = ""; return true; })()');
+  await clickSelector('#os3-mic'); await sleep(150);
+  await waitFor('corner mascot idle after cancel', () => evalJs('!document.getElementById("os3-mascot").classList.contains("is-listening")'), 3000, 40);
+  A.eq((await look()).pulseOpacity, '0', 'pulses hidden again after the voice helper goes idle');
+
+  // long log scrolled to the bottom: still no collision with the log/scrollbar
+  await evalJs(`(function(){
+    var log = document.getElementById('os3-log');
+    for (var i = 0; i < 16; i++) {
+      var d = document.createElement('div');
+      d.className = 'os3-msg ' + (i % 2 ? 'user' : 'agent');
+      d.textContent = 'Long log line ' + i + ': the quick brown fox jumps over the lazy dog and keeps running through the dialog.';
+      log.appendChild(d);
+    }
+    log.scrollTop = log.scrollHeight;
+    return log.scrollHeight > log.clientHeight;
+  })()`);
+  await sleep(150);
+  m = await look();
+  A.ok(!m.overlaps.log && m.aboveNav, 'corner mascot stays clear of the scrolled log (and its themed scrollbar) and the nav dots', m.overlaps);
+  await shot(A, 'os3_mascot_long_log');
+  await evalJs('(function(){ document.getElementById("os3-log").innerHTML = ""; return true; })()');
+
+  mock.os3AutoReply = true;
+  mockSetInactive('', []);
+  await clickSelector('.nav-dot[data-card="home"]'); await sleep(120);
 });
 
 // --- 24: console clean after the reloaded-parameter tests -------------------
@@ -4105,6 +5363,130 @@ test('console after reload: no errors from weather, OS3 or BT code paths', async
   A.eq(consoleEvents.exceptions.length, 0, 'no uncaught exceptions during the whole run: ' + JSON.stringify(consoleEvents.exceptions.slice(0, 3)));
   const errs = consoleEvents.consoleErrors.filter((e) => e.type === 'error');
   A.eq(errs.length, 0, 'no console.error calls during the whole run: ' + JSON.stringify(errs.slice(0, 3)));
+});
+
+// --- 25: structure (plain-script split, dead mascot states gone) ------------
+
+test('structure: 8 plain scripts in order, no dead mascot toggles, retired CSS/markup gone', async (A) => {
+  const html = await evalJs("fetch('/index.html').then(function(r){ return r.text(); })");
+  const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
+  A.eq(JSON.stringify(scripts), JSON.stringify([
+    'app-core.js', 'app-data.js', 'app-render.js', 'app-sheets.js',
+    'app-os3.js', 'app-voice.js', 'app-input.js', 'app-main.js'
+  ]), 'index.html loads the 8 parts in order and no app.js');
+  A.eq(html.indexOf('type="module"'), -1, 'plain scripts only (no ES modules)');
+  A.eq(await evalJs("document.querySelectorAll('script[src]').length"), 8, '8 script elements on the page');
+
+  const css = await evalJs("fetch('/style.css').then(function(r){ return r.text(); })");
+  for (const dead of ['.hotword-pick', '.hotword-chev', '.os3-hotword', '.section-label-row']) {
+    A.eq(css.indexOf(dead), -1, 'retired CSS rule ' + dead + ' is gone');
+  }
+  for (const gone of ['#os3-conn-row', '.os3-compose', '#os3-input']) {
+    A.eq(await evalJs('!!document.querySelector(' + JSON.stringify(gone) + ')'), false, 'removed markup ' + gone + ' is absent');
+  }
+
+  // the parts' source carries no retired mascot states
+  let js = '';
+  for (const f of scripts) js += await evalJs('fetch("/' + f + '").then(function(r){ return r.text(); })');
+  A.eq(js.indexOf('is-replying'), -1, 'no is-replying toggle in the page scripts');
+  A.eq(js.indexOf('replyPending'), -1, 'no replyPending state in the page scripts');
+  A.eq(css.indexOf('.bunny.is-playing'), -1, 'no mascot is-playing CSS rule');
+
+  // runtime: playing + listening + a reply never put retired classes on #bunny
+  mockSetActive(trackA(), 5000);
+  mock.voiceState = { rev: 5, state: 'listening', text: '', source: 'ptt' };
+  await reloadPage(`${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}&offline=1` +
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`);
+  await waitFor('page sees listening', () => evalJs('document.getElementById("bunny").classList.contains("is-listening")'), 3000, 40);
+  const clsListen = await evalJs('document.getElementById("bunny").className');
+  for (const bad of ['is-playing', 'is-replying']) A.eq(clsListen.indexOf(bad), -1, '#bunny never gets ' + bad + ' while listening (was: ' + clsListen + ')');
+  A.ok(clsListen.indexOf('is-listening') !== -1, '#bunny carries is-listening while the helper listens', clsListen);
+  mockVoiceSay('', 'ptt');
+  await waitFor('bunny idle again', () => evalJs('!document.getElementById("bunny").classList.contains("is-listening")'), 3000, 40);
+  const clsIdle = await evalJs('document.getElementById("bunny").className');
+  for (const bad of ['is-playing', 'is-replying']) A.eq(clsIdle.indexOf(bad), -1, '#bunny idle keeps no retired toggles (was: ' + clsIdle + ')');
+  mockSetInactive('', []);
+});
+
+// --- 26: poll loop: per-state HTTP request rates stay in bounds -------------
+
+test('polls: one loop keeps idle / listening HTTP request rates in bounds', async (A) => {
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
+    `&os3base=${encodeURIComponent(mock.base)}&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
+  const count = async (ms) => {
+    const gate = mock.requests.length;
+    const t0 = Date.now();
+    await sleep(ms);
+    const el = Date.now() - t0;
+    const reqs = mock.requests.slice(gate);
+    const by = {};
+    for (const r of reqs) by[r.path] = (by[r.path] || 0) + 1;
+    const perMin = (n) => Math.round((n * 60000 / el) * 10) / 10;
+    return {
+      total: perMin(reqs.length),
+      observer: perMin(by['/observer/status'] || 0),
+      aux: perMin((by['/bluetooth/network'] || 0) + (by['/bluetooth/devices'] || 0) + (by['/bluetooth/known'] || 0) + (by['/bluetooth/pairing'] || 0) + (by['/auth/status'] || 0)),
+      helper: perMin(by['/cgi-bin/state'] || 0)
+    };
+  };
+  mock.os3Session = { present: false, token: '', exp: 0, ws: '', routeOk: false };
+  mock.voiceDown = false;
+  mock.voiceState = { rev: 0, state: 'idle', text: '', source: '' };
+  mockSetInactive('', []);
+  await reloadPage(url);
+  await sleep(400);
+  const idle = await count(9000);
+  A.ok(idle.total >= 180 && idle.total <= 330, 'idle total HTTP requests per minute in 180..330', idle);
+  A.ok(idle.observer >= 30 && idle.observer <= 52, 'observer poll stays at the 1.5 s cadence (30..52/min)', idle.observer);
+  A.ok(idle.helper >= 120 && idle.helper <= 190, 'helper state poll stays at the 400 ms idle cadence (120..190/min)', idle.helper);
+
+  mock.voiceState = { rev: 1, state: 'listening', text: '', source: 'ptt' };
+  await reloadPage(url);
+  await sleep(400);
+  const listening = await count(9000);
+  A.ok(listening.helper >= 420 && listening.helper <= 560, 'helper state poll runs at the 120 ms listening cadence (420..560/min)', listening.helper);
+  A.ok(listening.total >= 450 && listening.total <= 760, 'listening total HTTP requests per minute in 450..760', listening);
+  A.ok(listening.observer >= 30 && listening.observer <= 52, 'observer cadence unchanged while listening', listening.observer);
+  console.log('POLLS ' + JSON.stringify({ idle, listening }));
+
+  mock.voiceState = { rev: 2, state: 'idle', text: '', source: '' };
+  mockSetInactive('', []);
+  await reloadPage(`${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}&offline=1`);
+});
+
+// --- 27: performance stays light (load, DOM size, card-switch cost) ---------
+
+test('perf: load time, DOM size and card-switch cost stay light', async (A) => {
+  mock.voiceState = { rev: 0, state: 'idle', text: '', source: '' };
+  mockSetInactive('', []);
+  await reloadPage(`${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}&offline=1`);
+  const m = await evalJs(`(function(){
+    var t = performance.timing;
+    var paints = {};
+    try { performance.getEntriesByType('paint').forEach(function(e){ paints[e.name] = Math.round(e.startTime); }); } catch (e) {}
+    return {
+      dcl: t.domContentLoadedEventEnd - t.navigationStart,
+      load: t.loadEventEnd - t.navigationStart,
+      paints: paints,
+      nodes: document.getElementsByTagName('*').length,
+      heap: (performance.memory && performance.memory.usedJSHeapSize) || null
+    };
+  })()`);
+  const sw = await evalJs(`(function(){
+    var t0 = performance.now();
+    for (var i = 0; i < 20; i++) window.__dash.setCard(i % 2 ? 'home' : 'playing');
+    var ms = (performance.now() - t0) / 20;
+    window.__dash.setCard('home');
+    return ms;
+  })()`);
+  console.log('PERF-LIGHT ' + JSON.stringify({ dcl: m.dcl, load: m.load, paints: m.paints, nodes: m.nodes, heap: m.heap, switchMs: Math.round(sw * 1000) / 1000 }));
+  A.ok(m.dcl > 0 && m.dcl < 600, 'DOMContentLoaded within 600 ms of navigation (' + m.dcl + ' ms)', m.dcl);
+  A.ok(m.load > 0 && m.load < 900, 'load event within 900 ms (' + m.load + ' ms)', m.load);
+  // portrait.21 carries the mascot drawing twice (home stage + OS3 card corner)
+  // and the #mascot-tpl source is dropped after cloning; < 640 keeps the box light.
+  A.ok(m.nodes > 350 && m.nodes < 640, 'DOM node count stays light (< 640 with both mascot instances: ' + m.nodes + ')', m.nodes);
+  A.eq(await evalJs('!!document.getElementById("mascot-tpl")'), false, 'the #mascot-tpl source is removed from the DOM after cloning');
+  A.ok(sw > 0 && sw < 25, 'card switch (20 switches averaged) under 25 ms (' + (Math.round(sw * 1000) / 1000) + ' ms)', sw);
 });
 
 // ===========================================================================

@@ -43,9 +43,13 @@ PROJECT = os.path.dirname(HERE)
 
 # --- stock Mira 1.3.0 facts (see docs/UPSTREAM.md) ---------------------------
 STOCK_VERSION = "1.3.0"
-OUT_VERSION = "1.3.0-portrait.16"
+OUT_VERSION = "1.3.0-portrait.24"
 # portrait.9 onward: the saved naming rule wants the image called OS3Thing
 OUT_NAME = "OS3Thing-%s.zip" % OUT_VERSION
+# portrait.18: the dashboard page is split into plain-script parts (no bundler,
+# Chromium 69 safe); index.html loads them in this order.
+UI_JS_FILES = ("app-core.js", "app-data.js", "app-render.js", "app-sheets.js",
+               "app-os3.js", "app-voice.js", "app-input.js", "app-main.js")
 BASE_ZIP_NAME = "mira_firmware_v1.3.0.zip"
 BASE_ZIP_SHA256 = "694c0bbfedca7fc925566b11152a8fd44625a6f02f51e9341faa1c4e5aab84d6"
 ROOTFS_SIZE = 541065216          # 516 MiB, the slot cap and the stock ext4 size
@@ -337,7 +341,7 @@ def main():
     image_version = "v" + OUT_VERSION
 
     # ----- 0. sanity: inputs exist -------------------------------------------
-    for need in ("index.html", "style.css", "app.js"):
+    for need in ("index.html", "style.css") + UI_JS_FILES:
         if not os.path.isfile(os.path.join(ui_dir, need)):
             raise SystemExit("ui dir is missing %s: %s" % (need, ui_dir))
     weston_overlay = os.path.join(overlay, "etc", "weston", "weston.ini")

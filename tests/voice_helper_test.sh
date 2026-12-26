@@ -183,7 +183,7 @@ printf '%s' "$HW_OUT2" | grep -q '"current":"jarvis"' && pass "CGI /hotword list
 # 3d2. CGI /backlight: veil off saves the level and writes 0; on restores it
 BL_DIR="$WORK/backlight"
 mkdir -p "$BL_DIR/panel"
-printf '7\n' > "$BL_DIR/panel/max_brightness"
+printf '255\n' > "$BL_DIR/panel/max_brightness"
 printf '42\n' > "$BL_DIR/panel/brightness"
 BL_CGI="$PROJ/overlay/etc/os3voice/www/cgi-bin/backlight"
 BL_STATUS=$(OS3VOICE_ROOT="$ROOT" OS3VOICE_BACKLIGHT_DIR="$BL_DIR" /usr/bin/sh "$BL_CGI" 2>/dev/null)

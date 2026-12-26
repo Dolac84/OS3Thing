@@ -11,7 +11,7 @@ and checks every claim the build and docs make:
   - the whole rootfs tree listing (path / type / mode / uid / gid / size),
     walked with debugfs on stock and output, differs only in:
       * removed: 2 stock JS bundles + 11 Noto fonts (13 files) and assets/ dir,
-      * added: README.md, app.js, style.css (3 files),
+      * added: README.md, style.css, app-core.js .. app-main.js (10 files),
       * changed: index.html (1,172 -> 16,681 bytes), /etc/mira/version.txt,
         /etc/weston/weston.ini (the 4 Inter fonts stay byte-identical);
   - full content hashes for the changed files, plus the inert udev touchscreen
@@ -35,7 +35,7 @@ import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(HERE)
-OUT_VERSION = "1.3.0-portrait.16"
+OUT_VERSION = "1.3.0-portrait.24"
 # portrait.9 onward: the saved naming rule wants the image called OS3Thing
 OUT_NAME = "OS3Thing-%s.zip" % OUT_VERSION
 STOCK_VERSION = "1.3.0"
@@ -109,6 +109,10 @@ STOCK_UI_FILES = [
 INTER_FONTS = ["fonts/Inter-Bold.woff2", "fonts/Inter-Medium.woff2",
                "fonts/Inter-Regular.woff2", "fonts/Inter-SemiBold.woff2"]
 UI_FONT_FILES = ["PowerGrotesk-Regular.otf"]
+# portrait.18: the page is 8 plain-script parts loaded in this order by index.html.
+UI_JS_FILES = ["app-core.js", "app-data.js", "app-render.js", "app-sheets.js",
+               "app-os3.js", "app-voice.js", "app-input.js", "app-main.js"]
+UI_TOP_FILES = ["index.html", "style.css", "README.md"] + UI_JS_FILES
 
 
 def sha256_file(path):
@@ -420,8 +424,8 @@ def main():
             check("all UI files are 0644 root:root; /etc/mira/ui and fonts/ are 0755 dirs",
                   files_ok and dirs_ok)
 
-            check("UI tree has exactly our 4 top-level files + fonts/ (Power Grotesk), no stock JS/Noto",
-                  set(modes) == {"index.html", "app.js", "style.css", "README.md", "fonts"}
+            check("UI tree has exactly our 11 top-level files (index, style, README, 8 app parts) + fonts/ (Power Grotesk), no stock JS/Noto",
+                  set(modes) == set(UI_TOP_FILES) | {"fonts"}
                   and set(modes_fonts) == set(UI_FONT_FILES),
                   str(sorted(modes_fonts)))
 
@@ -488,8 +492,8 @@ def main():
             removed = sorted(set(stock_tree) - set(new_tree))
             meta_changed = sorted(p for p in set(stock_tree) & set(new_tree)
                                   if stock_tree[p] != new_tree[p])
-            expect_added = sorted(["/etc/mira/ui/README.md", "/etc/mira/ui/app.js",
-                                   "/etc/mira/ui/style.css"]
+            expect_added = sorted(["/etc/mira/ui/README.md", "/etc/mira/ui/style.css"]
+                                  + ["/etc/mira/ui/" + f for f in UI_JS_FILES]
                                   + ["/etc/mira/ui/fonts/" + f for f in UI_FONT_FILES]
                                   + ["/" + d for d in OVERLAY_EXTRA_DIRS]
                                   + ["/" + f for f in OVERLAY_EXTRA_FILES]
@@ -502,7 +506,7 @@ def main():
             expect_meta = sorted(["/etc/mira/ui/index.html", "/etc/mira/version.txt",
                                   "/etc/weston/weston.ini", "/etc/weston/background.png",
                                   "/etc/sv/go-librespot/run", "/usr/bin/go-librespot"])
-            check("full rootfs tree: added paths are the 3 new UI files + font + os3voice helper tree + symlinks",
+            check("full rootfs tree: added paths are the new UI files (style, README, 8 app parts) + font + os3voice helper tree + symlinks",
                   added == expect_added, "added: " + ", ".join(added) if added else "")
             check("full rootfs tree: removed paths are exactly 17 stock files (2 JS, 4 Inter, 11 Noto) + assets/ dir",
                   removed == expect_removed, "removed %d" % len(removed))

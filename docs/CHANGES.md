@@ -1787,3 +1787,21 @@ Not flashed. Everything is verified in headless Chromium 69 at 480x800 (and the
 splash in `check_splash.py`), not on the real panel: the ear clip in the
 device's Chromium, the hat alignments on the panel, and animation cost on the
 512 MB device are untested.
+
+## 1.3.0-portrait.24 - playlists auto-refresh when the page gains focus
+
+UI-only pass (`ui/app-data.js`, `ui/app-input.js`, `ui/app-render.js`,
+`ui/app-main.js`). Output zip `OS3Thing-1.3.0-portrait.24.zip` (507,190,431
+bytes), SHA-256 `5e74292d4280a370bc58ba10261d1a4da087200cab244f1112b67c5cbe329827`;
+rootfs (both slots) `502e1833a357eeda4f40493df4b8b4d82dd2b3363262002dbf7b7ad658f6d903`.
+
+- `notePlaylistsFocus()` (`ui/app-data.js`) refreshes the playlist list once
+  when the playing card's page 2 (playlists) first gains focus/visibility:
+  playing card active + `npPage === 2` + document visible. Staying focused
+  never re-fetches; focus toggles within 250 ms coalesce into one fetch.
+- Hooks in `setCard()` (`ui/app-input.js`), `setNpPage()` (`ui/app-render.js`)
+  and the `visibilitychange` listener (`ui/app-main.js`).
+- Unchanged: startup fetch, Refresh button, loading/empty/unavailable states,
+  tap-to-play; page harness 66/66 (new `playlists auto-refresh` test, 23
+  checks); `verify_image.py` 38/38; Chrome 69 compat PASS; two builds
+  identical. Not flashed.

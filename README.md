@@ -23,26 +23,48 @@ Spotify, or mira-thing.
 
 | Item | Value |
 | --- | --- |
-| Image zip | `output/OS3Thing-1.3.0-portrait.23.zip` (507,189,659 bytes) |
-| SHA-256 | `2d6ab5d3f3a13757fba11fad65bdc0687b18d535e2bea2c4860b3de105c53037` |
-| Flash label (meta.json version) | `1.3.0-portrait.23` |
-| `/etc/mira/version.txt` | `v1.3.0-portrait.23` |
+| Image zip | `output/OS3Thing-1.3.0-portrait.24.zip` (507,190,431 bytes) |
+| SHA-256 | `5e74292d4280a370bc58ba10261d1a4da087200cab244f1112b67c5cbe329827` |
+| Flash label (meta.json version) | `1.3.0-portrait.24` |
+| `/etc/mira/version.txt` | `v1.3.0-portrait.24` |
 | Rootfs (system_a = system_b) | 541,065,216 bytes = 516 MiB (the slot cap); **466.77 MiB used**, 49.23 MiB free |
 | Stock rootfs used | 487.09 MiB -> **-20.3 MiB** (Mira's UI and Noto fonts removed, our page + Power Grotesk + voice helper + 7 wake models added) |
-| Rootfs SHA-256 (both slots) | `1752b6435f1015e440c0013432607f22f4a65e1359e23683faadfd422a8e0f92` |
+| Rootfs SHA-256 (both slots) | `502e1833a357eeda4f40493df4b8b4d82dd2b3363262002dbf7b7ad658f6d903` |
 | Boot splash | 480x800 upright OS3Thing: rim-less traced mascot (cream fill + black ink line) + white "OS3" (#FFFFFF, Power Grotesk) + rabbit orange "Thing" (#FF4D06, Figtree ExtraBold); U-Boot `logo.dump` `bootup_spotify` (RGB565 BMP) + `/etc/weston/background.png` (PNG), both from `splash/` |
 | Page font | Power Grotesk Regular bundled in `ui/fonts/`; the page uses it throughout (Inter removed) |
 | Voice stack | Mira's own `oww_wake` + `sherpa_asr_server` + models reused unchanged; daemon voice off; page routes transcripts to Spotify + OS3; 7 wake models in `/etc/os3voice/wake/`; on-device **Wake word** picker writes `/var/local/os3voice/wake.name` and prompts a reboot; default still hey_mira |
-| Built / verified | 2026-12-23 (UTC), Luminox |
+| Built / verified | 2026-12-26 (UTC), Luminox |
 
 Re-running `build\build_image.py` produces the same bytes (two consecutive builds
-gave identical zip SHA `2d6ab5d3...053037` and rootfs SHA).
+gave identical zip SHA `5e74292d...329827` and rootfs SHA).
 
-Previous builds (`1.3.0-portrait.1` flashed; `.2`-`.22`) and their sidecars are
-kept in `output/`; `1.3.0-portrait.23` supersedes them. From portrait.9 onward
+Previous builds (`1.3.0-portrait.1` flashed; `.2`-`.23`) and their sidecars are
+kept in `output/`; `1.3.0-portrait.24` supersedes them. From portrait.9 onward
 the image is named `OS3Thing-<version>.zip`; older zips keep their names.
 Every build's full changelog is kept per version in
 `output/CHANGELOG-1.3.0-portrait.<n>.md`.
+
+## What changed in 1.3.0-portrait.24: playlists auto-refresh when the page gains focus
+
+UI-only pass on `ui/` (no Chromium, daemon, rootfs base, helper or splash
+change). Full detail in `output/CHANGELOG-1.3.0-portrait.24.md` and
+`ui/README.md`.
+
+- **Spotify playlists refresh on first focus.** The playing card's vertical
+  page 2 (playlists) now reloads `GET /library/playlists?limit=500` once when
+  that page gains focus/visibility: paging/swiping onto page 2, opening the
+  playing card on page 2, or the document becoming visible while page 2 is
+  showing. Staying on the page never re-fetches; focus changes inside a 250 ms
+  window coalesce into one request (`notePlaylistsFocus` in `app-data.js`,
+  hooked from `setCard` in `app-input.js`, `setNpPage` in `app-render.js` and
+  the existing `visibilitychange` listener in `app-main.js`).
+- **Existing behaviour kept**: startup fetch once, the explicit Refresh button,
+  the loading/error/unavailable states, and the tap-to-play route are unchanged.
+- **Checks**: page harness **66/66** (new `playlists auto-refresh` test: 23
+  checks - first focus fetches once, 900 ms focused stay does not re-fetch,
+  redundant focus signals do not, leave/return fetches once, rapid toggles
+  coalesce to one, hidden -> visible fetches once); `verify_image.py` 38/38;
+  Chrome 69 compat PASS; two identical builds. Not flashed.
 
 ## What changed in 1.3.0-portrait.23: hat ear clip (ear bases hidden under the beanie and rain hat)
 
@@ -613,7 +635,7 @@ is `cache\mira_firmware_v1.3.0.zip` (SHA-256 checked).
 
 ```bat
 cd C:\Users\nonmi\OS3\projects\carthing-portrait
-python build\build_image.py             :: rootfs patch + voice helper + wake models + splash + daemon -> output\OS3Thing-1.3.0-portrait.23.zip
+python build\build_image.py             :: rootfs patch + voice helper + wake models + splash + daemon -> output\OS3Thing-1.3.0-portrait.24.zip
 python build\verify_image.py            :: 38 checks on the output zip (all pass)
 python splash\check_splash.py           :: 19 checks on the splash PNG/BMP/logo.dump
 python splash\make_splash.py            :: re-render splash (only if the logo changes)
@@ -648,7 +670,7 @@ Verified off-device (all passing):
   e2fsck clean, UI tree matches `ui/`, version strings, overlay/wake files,
   splash background.png + logo.dump).
 - Two consecutive `build_image.py` runs are byte-identical.
-- `node tests\run_page_tests.mjs`: 65/65 in headless Chromium 69 at 480x800.
+- `node tests\run_page_tests.mjs`: 66/66 in headless Chromium 69 at 480x800.
 - `node tests\run_voice_helper_test.mjs`: 56/56; `splash\check_splash.py`:
   19/19; `node tests\compat_check.mjs`: PASS.
 - Details per build in `output/CHANGELOG-1.3.0-portrait.<n>.md`.

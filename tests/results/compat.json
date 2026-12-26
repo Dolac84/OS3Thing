@@ -1,9 +1,17 @@
 {
   "tool": "compat_check.mjs",
-  "generatedAt": "2026-12-21T08:47:17.624Z",
-  "uiDir": "C:\\Users\\nonmi\\OS3\\projects\\carthing-portrait\\ui",
+  "generatedAt": "2026-12-26T01:57:48.012Z",
+  "uiDir": "C:\\Users\\nonmi\\OS3\\worktrees\\os3thing-portrait-24\\ui",
   "target": "Chromium 69 (2018)",
   "filesScanned": [
+    "app-core.js",
+    "app-data.js",
+    "app-input.js",
+    "app-main.js",
+    "app-os3.js",
+    "app-render.js",
+    "app-sheets.js",
+    "app-voice.js",
     "app.js",
     "index.html",
     "style.css"
