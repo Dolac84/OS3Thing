@@ -23,20 +23,20 @@ Spotify, or mira-thing.
 
 | Item | Value |
 | --- | --- |
-| Image zip | `output/OS3Thing-1.3.0-portrait.27.zip` (507,146,369 bytes) |
-| SHA-256 | `a6bffe6e4d9a6671b682897228f735c10e496553f38a70a06121b6dc50516dd3` |
+| Image zip | `output/OS3Thing-1.3.0-portrait.27.zip` (507,141,391 bytes) |
+| SHA-256 | `07a875d0779fbcaa1ca460ec4a51ded7b53afda79018ee68eaac6ab6190a5849` |
 | Flash label (meta.json version) | `1.3.0-portrait.27` |
 | `/etc/mira/version.txt` | `v1.3.0-portrait.27` |
 | Rootfs (system_a = system_b) | 541,065,216 bytes = 516 MiB (the slot cap); **466.84 MiB used**, 49.16 MiB free |
 | Stock rootfs used | 487.09 MiB -> **-20.3 MiB** (Mira's UI and Noto fonts removed, our page + Power Grotesk + voice helper + 7 wake models added) |
-| Rootfs SHA-256 (both slots) | `2797b8e2df914ba5c9f76f422d7dca1e23aacbf164c362eda009c7fd95b563f7` |
+| Rootfs SHA-256 (both slots) | `e79aaedb9dcf0fe1f7d452b7b7b4936ef67e81fe6b279da73e3f55d8b26e0a68` |
 | Boot splash | 480x800 upright OS3Thing: rim-less traced mascot (cream fill + black ink line) + white "OS3" (#FFFFFF, Power Grotesk) + rabbit orange "Thing" (#FF4D06, Figtree ExtraBold); U-Boot `logo.dump` `bootup_spotify` (RGB565 BMP) + `/etc/weston/background.png` (PNG) are still (portrait.25/26/27: the page then continues the same picture as an animated overlay whose wordmark starts hollow and fills, then the rabbit stamps into the background with a medium burst on the hit, see below) |
 | Page font | Power Grotesk Regular bundled in `ui/fonts/`; the page uses it throughout (Inter removed) |
 | Voice stack | Mira's own `oww_wake` + `sherpa_asr_server` + models reused unchanged; daemon voice off; page routes transcripts to Spotify + OS3; 7 wake models in `/etc/os3voice/wake/`; on-device **Wake word** picker writes `/var/local/os3voice/wake.name` and prompts a reboot; default still hey_mira |
 | Built / verified | 2026-12-26 (UTC), Luminox |
 
 Re-running `build\build_image.py` produces the same bytes (two consecutive builds
-gave identical zip SHA `a6bffe6e...516dd3` and rootfs SHA).
+gave identical zip SHA `07a875d0...0a5849` and rootfs SHA).
 
 Previous builds (`1.3.0-portrait.1` flashed; `.2`-`.26`) and their sidecars are
 kept in `output/`; `1.3.0-portrait.27` supersedes them. From portrait.9 onward
