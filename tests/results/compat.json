@@ -1,6 +1,6 @@
 {
   "tool": "compat_check.mjs",
-  "generatedAt": "2026-12-26T01:57:48.012Z",
+  "generatedAt": "2026-12-26T02:46:41.289Z",
   "uiDir": "C:\\Users\\nonmi\\OS3\\worktrees\\os3thing-portrait-24\\ui",
   "target": "Chromium 69 (2018)",
   "filesScanned": [
@@ -12,7 +12,6 @@
     "app-render.js",
     "app-sheets.js",
     "app-voice.js",
-    "app.js",
     "index.html",
     "style.css"
   ],

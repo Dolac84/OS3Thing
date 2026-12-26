@@ -23,26 +23,62 @@ Spotify, or mira-thing.
 
 | Item | Value |
 | --- | --- |
-| Image zip | `output/OS3Thing-1.3.0-portrait.24.zip` (507,190,431 bytes) |
-| SHA-256 | `5e74292d4280a370bc58ba10261d1a4da087200cab244f1112b67c5cbe329827` |
-| Flash label (meta.json version) | `1.3.0-portrait.24` |
-| `/etc/mira/version.txt` | `v1.3.0-portrait.24` |
-| Rootfs (system_a = system_b) | 541,065,216 bytes = 516 MiB (the slot cap); **466.77 MiB used**, 49.23 MiB free |
+| Image zip | `output/OS3Thing-1.3.0-portrait.25.zip` (507,176,427 bytes) |
+| SHA-256 | `e71dcef214bdd42f659cd9e6606b0df1af344e6d202a511ff568d90e6a93f3da` |
+| Flash label (meta.json version) | `1.3.0-portrait.25` |
+| `/etc/mira/version.txt` | `v1.3.0-portrait.25` |
+| Rootfs (system_a = system_b) | 541,065,216 bytes = 516 MiB (the slot cap); **466.80 MiB used**, 49.20 MiB free |
 | Stock rootfs used | 487.09 MiB -> **-20.3 MiB** (Mira's UI and Noto fonts removed, our page + Power Grotesk + voice helper + 7 wake models added) |
-| Rootfs SHA-256 (both slots) | `502e1833a357eeda4f40493df4b8b4d82dd2b3363262002dbf7b7ad658f6d903` |
-| Boot splash | 480x800 upright OS3Thing: rim-less traced mascot (cream fill + black ink line) + white "OS3" (#FFFFFF, Power Grotesk) + rabbit orange "Thing" (#FF4D06, Figtree ExtraBold); U-Boot `logo.dump` `bootup_spotify` (RGB565 BMP) + `/etc/weston/background.png` (PNG), both from `splash/` |
+| Rootfs SHA-256 (both slots) | `13960ff97b2ff59dcd292cd584d9ac9924a7730ce1405072eb0ecfd00a530fe5` |
+| Boot splash | 480x800 upright OS3Thing: rim-less traced mascot (cream fill + black ink line) + white "OS3" (#FFFFFF, Power Grotesk) + rabbit orange "Thing" (#FF4D06, Figtree ExtraBold); U-Boot `logo.dump` `bootup_spotify` (RGB565 BMP) + `/etc/weston/background.png` (PNG) are still (portrait.25: the page then continues the same picture as an animated overlay, see below) |
 | Page font | Power Grotesk Regular bundled in `ui/fonts/`; the page uses it throughout (Inter removed) |
 | Voice stack | Mira's own `oww_wake` + `sherpa_asr_server` + models reused unchanged; daemon voice off; page routes transcripts to Spotify + OS3; 7 wake models in `/etc/os3voice/wake/`; on-device **Wake word** picker writes `/var/local/os3voice/wake.name` and prompts a reboot; default still hey_mira |
 | Built / verified | 2026-12-26 (UTC), Luminox |
 
 Re-running `build\build_image.py` produces the same bytes (two consecutive builds
-gave identical zip SHA `5e74292d...329827` and rootfs SHA).
+gave identical zip SHA `e71dcef2...93f3da` and rootfs SHA).
 
-Previous builds (`1.3.0-portrait.1` flashed; `.2`-`.23`) and their sidecars are
-kept in `output/`; `1.3.0-portrait.24` supersedes them. From portrait.9 onward
+Previous builds (`1.3.0-portrait.1` flashed; `.2`-`.24`) and their sidecars are
+kept in `output/`; `1.3.0-portrait.25` supersedes them. From portrait.9 onward
 the image is named `OS3Thing-<version>.zip`; older zips keep their names.
 Every build's full changelog is kept per version in
 `output/CHANGELOG-1.3.0-portrait.<n>.md`.
+
+## What changed in 1.3.0-portrait.25: animated boot splash
+
+The still boot splash pictures cannot move: U-Boot draws the 480x800
+`logo.dump` BMP and then weston draws `/etc/weston/background.png`; neither is
+an HTML page, and the device runs no script before Chromium starts. So the
+animation lives in the Chromium page: the moment it paints, `#boot-splash`
+re-shows the exact same picture and animates the rabbit for one short 1.4 s
+loop, then fades to the dashboard. Full detail in
+`output/CHANGELOG-1.3.0-portrait.25.md`.
+
+- **Same art, same place.** U-Boot/weston still show the unchanged still
+  splash. `splash/splash-wordmark-480x800.png` (new; copied to
+  `ui/splash-bg.png`) is that bitmap's background + wordmark with the rabbit
+  removed; the overlay draws the rabbit as SVG (same paths as `#mascot-tpl`,
+  same transform as `make_splash.py`: 226 px wide, top y=180, centred x=240) on
+  top, so the hand-off from the still frame to the page matches.
+- **Animation.** A 1.4 s CSS loop: the rabbit bops up 11 px, its ears flop
+  (-7/+5 deg and +6/-5 deg), it sways 1.4 deg and the arc eye blinks once.
+  Rim-less cream `#EBE8E2` fill + black ink line; no hats/headgear in the
+  splash art. It covers the 480x800 panel at z-index 4096 over `#121212`.
+- **Dismissal.** `app-main.js` removes the overlay after 1250 ms (plus a 300 ms
+  fade), or immediately on the first key / wheel / tap. Nothing waits on the
+  animation. `window.__dash.bootSplash()` exposes `{present, dismissed}`.
+- **Chrome 69 safe.** Only CSS keyframes, `transform-box: fill-box` (Chrome 64)
+  and SVG transforms; compat scan PASS.
+- **Checks**: page harness **67/67** (new `boot splash` test, 26 checks: overlay
+  geometry/colours, the 4 animation names at 1.4 s, the real placement
+  transform, auto-dismiss timing, early dismissal on the first key);
+  `splash/check_splash.py` **22/22** (three new checks on the wordmark-only PNG);
+  `verify_image.py` 38/38; two builds identical. Headless preview:
+  `tests/run_boot_splash_preview.mjs` + `tests/make_boot_splash_gif.py` ->
+  `tests/screenshots/boot_splash_anim/frame-00..07.png` and
+  `boot_splash_anim.gif` (8 frames at 480x800, 175 ms each, one loop).
+- **Not verified**: how the hand-off and animation look on the real panel
+  (needs a flash), and the per-frame cost on the 512 MB device.
 
 ## What changed in 1.3.0-portrait.24: playlists auto-refresh when the page gains focus
 
@@ -635,12 +671,14 @@ is `cache\mira_firmware_v1.3.0.zip` (SHA-256 checked).
 
 ```bat
 cd C:\Users\nonmi\OS3\projects\carthing-portrait
-python build\build_image.py             :: rootfs patch + voice helper + wake models + splash + daemon -> output\OS3Thing-1.3.0-portrait.24.zip
+python build\build_image.py             :: rootfs patch + voice helper + wake models + splash + daemon -> output\OS3Thing-1.3.0-portrait.25.zip
 python build\verify_image.py            :: 38 checks on the output zip (all pass)
-python splash\check_splash.py           :: 19 checks on the splash PNG/BMP/logo.dump
-python splash\make_splash.py            :: re-render splash (only if the logo changes)
+python splash\check_splash.py           :: 22 checks on the splash PNG/BMP/logo.dump (+ wordmark-only PNG)
+python splash\make_splash.py            :: re-render splash + splash-wordmark-480x800.png (copy to ui/splash-bg.png)
 node tests\compat_check.mjs             :: Chrome 69 feature scan of ui\ (0 violations)
-node tests\run_page_tests.mjs           :: Chromium 69 headless at 480x800, 65 tests
+node tests\run_page_tests.mjs           :: Chromium 69 headless at 480x800, 67 tests
+node tests\run_boot_splash_preview.mjs  :: headless 480x800 frames of the animated splash (boot_splash_anim/frame-00..07.png)
+python tests\make_boot_splash_gif.py    :: assemble those frames -> tests\screenshots\boot_splash_anim.gif
 python tests\make_mascot_sheet.py       :: mascot_vs_reference / mascot_face_closeup / mascot_hats_closeup sheets
 node tests\run_voice_helper_test.mjs    :: voice helper + CGI protocol (incl. os3key) vs stub wake/ASR/curl (56 checks)
 node tests\probe_os3_webui.mjs          :: Chromium 69 probe of https://os3.rabbit.tech (cannot-load)
@@ -670,9 +708,9 @@ Verified off-device (all passing):
   e2fsck clean, UI tree matches `ui/`, version strings, overlay/wake files,
   splash background.png + logo.dump).
 - Two consecutive `build_image.py` runs are byte-identical.
-- `node tests\run_page_tests.mjs`: 66/66 in headless Chromium 69 at 480x800.
+- `node tests\run_page_tests.mjs`: 67/67 in headless Chromium 69 at 480x800.
 - `node tests\run_voice_helper_test.mjs`: 56/56; `splash\check_splash.py`:
-  19/19; `node tests\compat_check.mjs`: PASS.
+  22/22; `node tests\compat_check.mjs`: PASS.
 - Details per build in `output/CHANGELOG-1.3.0-portrait.<n>.md`.
 
 Never flashed by this project's lanes, and nothing verified on the real panel

@@ -1805,3 +1805,35 @@ rootfs (both slots) `502e1833a357eeda4f40493df4b8b4d82dd2b3363262002dbf7b7ad658f
   tap-to-play; page harness 66/66 (new `playlists auto-refresh` test, 23
   checks); `verify_image.py` 38/38; Chrome 69 compat PASS; two builds
   identical. Not flashed.
+
+## 1.3.0-portrait.25 - animated boot splash
+
+UI pass + splash source (`ui/index.html`, `ui/style.css`, `ui/app-main.js`,
+`ui/splash-bg.png`, `splash/make_splash.py`, `splash/check_splash.py`). Output
+zip `OS3Thing-1.3.0-portrait.25.zip` (507,176,427 bytes), SHA-256
+`e71dcef214bdd42f659cd9e6606b0df1af344e6d202a511ff568d90e6a93f3da`; rootfs
+(both slots) `13960ff97b2ff59dcd292cd584d9ac9924a7730ce1405072eb0ecfd00a530fe5`.
+
+- **Where the animation can live.** The boot splash before Chromium is the
+  still `logo.dump` `bootup_spotify` BMP (U-Boot) and the still
+  `/etc/weston/background.png` (weston) - neither is HTML, and no script runs
+  before Chromium. The animation is therefore the Chromium page's
+  `#boot-splash` overlay: the instant the page paints it shows the same
+  picture and animates the rabbit for one 1.4 s loop, then fades to the
+  dashboard.
+- **Same picture.** `splash/make_splash.py` now also writes
+  `splash-wordmark-480x800.png` (background + wordmark, no rabbit), copied to
+  `ui/splash-bg.png`. The overlay draws the rabbit as SVG with the same path
+  data as `#mascot-tpl` and the same placement as the bitmap (translate
+  125.963 178.254, scale 2.20874 = 226 px wide, top y=180, centred x=240).
+- **Animation.** CSS keyframes: bop 11 px, ears flop, 1.4 deg sway, arc eye
+  blink once per 1.4 s loop. Rim-less cream `#EBE8E2` + black ink; no hats in
+  the splash art. Overlay `z-index: 4096` over `#121212`.
+- **Dismissal.** 1250 ms after init, or on the first key / wheel / tap; 300 ms
+  fade then the node is removed. `window.__dash.bootSplash()` seam.
+- Tests: page harness 67/67 (new `boot splash` test, 26 checks);
+  `check_splash.py` 22/22 (3 new); `verify_image.py` 38/38; compat PASS; two
+  builds identical. Headless preview: `tests/run_boot_splash_preview.mjs` and
+  `tests/make_boot_splash_gif.py` -> `tests/screenshots/boot_splash_anim/`
+  (8 PNG frames at 480x800) and `tests/screenshots/boot_splash_anim.gif`.
+- Not flashed; not verified on the real panel.

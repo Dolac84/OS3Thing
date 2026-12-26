@@ -1969,3 +1969,72 @@ body.is-veiled #bunny-svg * { animation-play-state: paused; }
   color: var(--accent);
   word-break: break-all;
 }
+
+/* ---- portrait.25: animated boot splash -----------------------------------
+   Painted at page load over the dashboard, using the same layout and colours
+   as the still U-Boot/weston splash: #121212 background, wordmark in
+   splash-bg.png, and the rabbit as SVG (cream fill, black ink, no keyline).
+   It bops, its ears flop and the arc eye blinks once per 1.4 s loop; app-main.js
+   adds .is-out after one short pass (or on the first tap/key/wheel) and removes
+   the node after the fade. No hats/headgear in the splash art. */
+#boot-splash {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 480px;
+  height: 800px;
+  z-index: 4096;
+  background: #121212;
+  overflow: hidden;
+  opacity: 1;
+  transition: opacity 0.28s ease;
+}
+#boot-splash.is-out { opacity: 0; pointer-events: none; }
+#boot-splash .bs-bg,
+#boot-splash .bs-rabbit { position: absolute; left: 0; top: 0; display: block; }
+
+.bs-shape { fill: #ebe8e2; stroke: #000; stroke-width: 4; stroke-linejoin: round; }
+.bs-face { fill: none; stroke: #000; stroke-linecap: round; stroke-linejoin: round; }
+
+.bs-bop {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: bsBop 1.4s ease-in-out infinite;
+}
+.bs-sway {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: bsSway 1.4s ease-in-out infinite;
+}
+.bs-ear { transform-box: fill-box; transform-origin: 50% 100%; }
+.bs-ear-l { animation: bsEarL 1.4s ease-in-out infinite; }
+.bs-ear-r { animation: bsEarR 1.4s ease-in-out infinite; }
+.bs-eye {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: bsBlink 1.4s linear infinite;
+}
+
+@keyframes bsBop {
+  0%, 100% { transform: translateY(0); }
+  28% { transform: translateY(-11px); }
+  56% { transform: translateY(0); }
+  70% { transform: translateY(-4px); }
+  84% { transform: translateY(0); }
+}
+@keyframes bsSway {
+  0%, 100% { transform: rotate(-1.4deg); }
+  50% { transform: rotate(1.4deg); }
+}
+@keyframes bsEarL {
+  0%, 100% { transform: rotate(-7deg); }
+  45% { transform: rotate(5deg); }
+}
+@keyframes bsEarR {
+  0%, 100% { transform: rotate(6deg); }
+  50% { transform: rotate(-5deg); }
+}
+@keyframes bsBlink {
+  0%, 60%, 78%, 100% { transform: scaleY(1); }
+  68% { transform: scaleY(0.12); }
+}
