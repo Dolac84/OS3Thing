@@ -1991,6 +1991,7 @@ body.is-veiled #bunny-svg * { animation-play-state: paused; }
 }
 #boot-splash.is-out { opacity: 0; pointer-events: none; }
 #boot-splash .bs-bg,
+#boot-splash .bs-fx,
 #boot-splash .bs-rabbit { position: absolute; left: 0; top: 0; display: block; }
 
 /* portrait.26: wordmark fill. The base picture has hollow letters; this clip
@@ -2058,4 +2059,70 @@ body.is-veiled #bunny-svg * { animation-play-state: paused; }
 @keyframes bsBlink {
   0%, 60%, 78%, 100% { transform: scaleY(1); }
   68% { transform: scaleY(0.12); }
+}
+
+/* ---- portrait.27: stamp + burst on the hit (t=1.25 s) --------------------
+   These four animations share one 1.70 s timeline that starts at page load
+   (the same clock as the 1.25 s wordmark fill and SPLASH_HOLD_MS = 1700 in
+   app-main.js), so freezing every boot-splash animation at any ms shows the
+   real state:
+     0     - 1.25 s  rabbit bops as before, fx invisible
+     1.25 s          hit: rabbit is at its oversized apex
+     1.35 s          slam: squashed flat on its ground line; shadow, ripple
+                     and the 12 burst rays at full strength
+     1.35 - 1.53 s   burst rays shoot out and fade (done before the fade)
+     1.35 - 1.70 s   rabbit rebounds and settles; splash dismisses at 1.70 s
+   Pivots are fixed in view-box units (ground line 240,470; shadow 240,474;
+   ripple 240,472; burst centre 240,325), so the bop inside never shifts
+   them. Keyframes name only transforms, opacity and the timing function
+   (Chrome 69 has all three). The burst rays are 44 px long, cream #EBE8E2,
+   7 px round-capped: medium comic-impact lines, all above the wordmark. */
+.bs-stamp {
+  transform-box: view-box;
+  transform-origin: 240px 470px;
+  animation: bsStamp 1.7s linear both;
+}
+.bs-shadow {
+  transform-box: view-box;
+  transform-origin: 240px 474px;
+  animation: bsShadow 1.7s linear both;
+}
+.bs-ripple {
+  transform-box: view-box;
+  transform-origin: 240px 472px;
+  animation: bsRipple 1.7s linear both;
+}
+.bs-burst {
+  transform-box: view-box;
+  transform-origin: 240px 325px;
+  animation: bsBurst 1.7s linear both;
+}
+.bs-ray { stroke: #ebe8e2; stroke-width: 7; stroke-linecap: round; }
+
+@keyframes bsStamp {
+  0%, 70% { transform: none; }
+  73.5% { transform: translateY(-46px) scale(1.17); animation-timing-function: cubic-bezier(0.6, 0, 1, 0.55); }
+  79.4% { transform: translateY(0) scale(1.20, 0.66); animation-timing-function: ease-out; }
+  81.2% { transform: translateY(0) scale(1.20, 0.66); }
+  88.2% { transform: translateY(-3px) scale(0.97, 1.04); }
+  94.1% { transform: translateY(0) scale(1.02, 0.98); }
+  100% { transform: none; }
+}
+@keyframes bsShadow {
+  0%, 73.5% { opacity: 0; transform: scale(0.5); }
+  79.4% { opacity: 0.6; transform: scale(1); }
+  88.2% { opacity: 0.5; transform: scale(1); }
+  100% { opacity: 0.35; transform: scale(1); }
+}
+@keyframes bsRipple {
+  0%, 79.4% { opacity: 0; transform: scale(0.3); }
+  80.6% { opacity: 0.9; transform: scale(0.45); }
+  91.8% { opacity: 0; transform: scale(2.8); }
+  100% { opacity: 0; transform: scale(2.8); }
+}
+@keyframes bsBurst {
+  0%, 76% { opacity: 0; transform: scale(0.55); }
+  79.4% { opacity: 1; transform: scale(1); }
+  90% { opacity: 0; transform: scale(1.16); }
+  100% { opacity: 0; transform: scale(1.16); }
 }

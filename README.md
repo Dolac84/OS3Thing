@@ -23,26 +23,60 @@ Spotify, or mira-thing.
 
 | Item | Value |
 | --- | --- |
-| Image zip | `output/OS3Thing-1.3.0-portrait.26.zip` (507,153,489 bytes) |
-| SHA-256 | `ffd785b4f0f0cdda0566b4f4afa6d0ba1e40e312d719ff908087ffba3e79fa8c` |
-| Flash label (meta.json version) | `1.3.0-portrait.26` |
-| `/etc/mira/version.txt` | `v1.3.0-portrait.26` |
+| Image zip | `output/OS3Thing-1.3.0-portrait.27.zip` (507,146,369 bytes) |
+| SHA-256 | `a6bffe6e4d9a6671b682897228f735c10e496553f38a70a06121b6dc50516dd3` |
+| Flash label (meta.json version) | `1.3.0-portrait.27` |
+| `/etc/mira/version.txt` | `v1.3.0-portrait.27` |
 | Rootfs (system_a = system_b) | 541,065,216 bytes = 516 MiB (the slot cap); **466.84 MiB used**, 49.16 MiB free |
 | Stock rootfs used | 487.09 MiB -> **-20.3 MiB** (Mira's UI and Noto fonts removed, our page + Power Grotesk + voice helper + 7 wake models added) |
-| Rootfs SHA-256 (both slots) | `a0501b208fff2e3a103f9af7c2825bcd9b1030dc47c15a3036a2a7ccda776a8e` |
-| Boot splash | 480x800 upright OS3Thing: rim-less traced mascot (cream fill + black ink line) + white "OS3" (#FFFFFF, Power Grotesk) + rabbit orange "Thing" (#FF4D06, Figtree ExtraBold); U-Boot `logo.dump` `bootup_spotify` (RGB565 BMP) + `/etc/weston/background.png` (PNG) are still (portrait.25/26: the page then continues the same picture as an animated overlay whose wordmark starts hollow and fills, see below) |
+| Rootfs SHA-256 (both slots) | `2797b8e2df914ba5c9f76f422d7dca1e23aacbf164c362eda009c7fd95b563f7` |
+| Boot splash | 480x800 upright OS3Thing: rim-less traced mascot (cream fill + black ink line) + white "OS3" (#FFFFFF, Power Grotesk) + rabbit orange "Thing" (#FF4D06, Figtree ExtraBold); U-Boot `logo.dump` `bootup_spotify` (RGB565 BMP) + `/etc/weston/background.png` (PNG) are still (portrait.25/26/27: the page then continues the same picture as an animated overlay whose wordmark starts hollow and fills, then the rabbit stamps into the background with a medium burst on the hit, see below) |
 | Page font | Power Grotesk Regular bundled in `ui/fonts/`; the page uses it throughout (Inter removed) |
 | Voice stack | Mira's own `oww_wake` + `sherpa_asr_server` + models reused unchanged; daemon voice off; page routes transcripts to Spotify + OS3; 7 wake models in `/etc/os3voice/wake/`; on-device **Wake word** picker writes `/var/local/os3voice/wake.name` and prompts a reboot; default still hey_mira |
 | Built / verified | 2026-12-26 (UTC), Luminox |
 
 Re-running `build\build_image.py` produces the same bytes (two consecutive builds
-gave identical zip SHA `ffd785b4...79fa8c` and rootfs SHA).
+gave identical zip SHA `a6bffe6e...516dd3` and rootfs SHA).
 
-Previous builds (`1.3.0-portrait.1` flashed; `.2`-`.25`) and their sidecars are
-kept in `output/`; `1.3.0-portrait.26` supersedes them. From portrait.9 onward
+Previous builds (`1.3.0-portrait.1` flashed; `.2`-`.26`) and their sidecars are
+kept in `output/`; `1.3.0-portrait.27` supersedes them. From portrait.9 onward
 the image is named `OS3Thing-<version>.zip`; older zips keep their names.
 Every build's full changelog is kept per version in
 `output/CHANGELOG-1.3.0-portrait.<n>.md`.
+
+## What changed in 1.3.0-portrait.27: rabbit stamps and bursts on the splash hit
+
+At the end of the wordmark fill (1.25 s) the splash's rabbit now stamps down
+into the background with a medium comic burst around it, then the splash
+dismisses. Full detail in `output/CHANGELOG-1.3.0-portrait.27.md`.
+
+- **Stamp (`ui/index.html`, `ui/style.css`).** The rabbit is wrapped in
+  `.bs-stamp` pivoted at its ground line (240, 470, view-box units). On one
+  1.70 s timeline (`bsStamp`): still bops until 1.19 s, lifts oversized above
+  its ground line (`translateY(-46px) scale(1.17)`) at the 1.25 s hit, slams
+  down squashed flat (`scale(1.20, 0.66)` at 1.35 s), holds the squash, small
+  rebound, settled at 1.70 s. Same rim-less cream `#EBE8E2` + black ink art.
+- **Impact (`ui/index.html`, `ui/style.css`).** A new `.bs-fx` SVG behind the
+  rabbit: a black contact shadow ellipse at (240, 474) (opacity 0 -> 0.6 at
+  impact), a cream ripple ring that expands from the contact point (constant
+  stroke width), and 12 medium radial burst lines (44 px long, 7 px round
+  caps, cream) around the rabbit centre (240, 325). The rays stay above the
+  wordmark ink box (lowest end y=517; wordmark top y~537) and never cover it.
+  Burst is out at 1.35 s, fades by 1.53 s, gone before the splash fade.
+- **Timing (`ui/app-main.js`).** `SPLASH_HIT_MS` 1250 (fill full -> stamp),
+  `SPLASH_HOLD_MS` 1700 (auto-dismiss 450 ms later, so the stamp is seen),
+  fade 300 ms (node removed ~2.0 s after init; was ~1.55 s - +0.45 s hold).
+  Early key/wheel/tap dismissal unchanged. `bootSplash()` seam now returns
+  `{present, dismissed, progress, hit, stamping}`.
+- **Checks**: page harness **67/67** (boot splash test 79 checks: stamp/burst
+  structure, ray length/placement above the wordmark, seam hit/stamping at
+  1.25 s, hold+dismiss timing, frozen-timeline states at 1150/1250/1300/1370/
+  1470/1580/1700 ms); `check_splash.py` 27/27; `verify_image.py` 38/38;
+  compat PASS; two builds identical. Headless preview:
+  `tests/screenshots/boot_splash_fill/frame-00..13.png` (14 frames, 0..1700 ms)
+  and `boot_splash_fill.gif` (real-time durations, 197,386 bytes).
+- **Not verified**: the stamp/burst look and its animation cost on the real
+  480x800 panel / 512 MB device (needs a flash).
 
 ## What changed in 1.3.0-portrait.26: wordmark outline fills during the boot splash
 
@@ -702,13 +736,13 @@ is `cache\mira_firmware_v1.3.0.zip` (SHA-256 checked).
 
 ```bat
 cd C:\Users\nonmi\OS3\projects\carthing-portrait
-python build\build_image.py             :: rootfs patch + voice helper + wake models + splash + daemon -> output\OS3Thing-1.3.0-portrait.26.zip
+python build\build_image.py             :: rootfs patch + voice helper + wake models + splash + daemon -> output\OS3Thing-1.3.0-portrait.27.zip
 python build\verify_image.py            :: 38 checks on the output zip (all pass)
 python splash\check_splash.py           :: 27 checks on the splash PNG/BMP/logo.dump (+ wordmark-only and outline PNGs)
 python splash\make_splash.py            :: re-render splash + splash-wordmark-480x800.png + splash-outline-480x800.png (copy to ui/splash-bg.png, ui/splash-outline.png)
 node tests\compat_check.mjs             :: Chrome 69 feature scan of ui\ (0 violations)
 node tests\run_page_tests.mjs           :: Chromium 69 headless at 480x800, 67 tests
-node tests\run_boot_splash_preview.mjs  :: headless 480x800 frames of the wordmark fill (boot_splash_fill/frame-00..07.png)
+node tests\run_boot_splash_preview.mjs  :: headless 480x800 frames of fill -> stamp -> burst (boot_splash_fill/frame-00..13.png, t=0..1700 ms)
 python tests\make_boot_splash_gif.py    :: assemble those frames -> tests\screenshots\boot_splash_fill.gif
 python tests\make_mascot_sheet.py       :: mascot_vs_reference / mascot_face_closeup / mascot_hats_closeup sheets
 node tests\run_voice_helper_test.mjs    :: voice helper + CGI protocol (incl. os3key) vs stub wake/ASR/curl (56 checks)
@@ -739,9 +773,10 @@ Verified off-device (all passing):
   e2fsck clean, UI tree matches `ui/`, version strings, overlay/wake files,
   splash background.png + logo.dump).
 - Two consecutive `build_image.py` runs are byte-identical.
-- `node tests\run_page_tests.mjs`: 67/67 in headless Chromium 69 at 480x800.
+- `node tests\run_page_tests.mjs`: 67/67 in headless Chromium 69 at 480x800
+  (boot splash test 79 checks, including the portrait.27 stamp/burst).
 - `node tests\run_voice_helper_test.mjs`: 56/56; `splash\check_splash.py`:
-  22/22; `node tests\compat_check.mjs`: PASS.
+  27/27; `node tests\compat_check.mjs`: PASS.
 - Details per build in `output/CHANGELOG-1.3.0-portrait.<n>.md`.
 
 Never flashed by this project's lanes, and nothing verified on the real panel

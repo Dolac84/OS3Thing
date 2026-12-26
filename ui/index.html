@@ -16,11 +16,41 @@
      outline-only letters) and the filled wordmark (splash-bg.png) is wiped over
      it left to right, timed to the splash's own 1.25 s lifetime (the page has
      no real boot-progress signal; see ui/README.md). app-main.js fades it out
-     after one short pass. Same paths as #mascot-tpl below. -->
+     after one short pass. Same paths as #mascot-tpl below.
+     portrait.27: at the hit (fill full, t=1.25 s) the rabbit stamps down into
+     the background (oversized above, squashed flat on its ground line, with a
+     contact shadow), a ripple ring spreads from the contact point and 12
+     medium radial burst lines shoot out behind it (all SVG/CSS keyed to the
+     same 1.70 s timeline), then the splash fades as before. -->
 <div id="boot-splash" aria-hidden="true">
   <img class="bs-bg" src="splash-outline.png" width="480" height="800" alt="">
   <div class="bs-fill"><img class="bs-fill-img" src="splash-bg.png" width="480" height="800" alt=""></div>
+  <!-- portrait.27: hit effects behind the rabbit. The ripple ring and the
+       dark contact shadow sit on the ground line (y~474); the 12 burst rays
+       are 44 px long (inner r 148, outer r 192 about the rabbit centre
+       240,325) so they stay above the wordmark ink box (top y~537) and never
+       cover it. All three are invisible until the bsHit timeline reaches the
+       1.25 s hit (style.css). -->
+  <svg class="bs-fx" viewBox="0 0 480 800" width="480" height="800" focusable="false">
+    <ellipse class="bs-ripple" cx="240" cy="472" rx="36" ry="9" fill="none" stroke="#ebe8e2" stroke-width="3" vector-effect="non-scaling-stroke"/>
+    <ellipse class="bs-shadow" cx="240" cy="474" rx="98" ry="15" fill="#000"/>
+    <g class="bs-burst">
+      <line class="bs-ray" x1="388" y1="325" x2="432" y2="325"/>
+      <line class="bs-ray" x1="368.2" y1="399" x2="406.3" y2="421"/>
+      <line class="bs-ray" x1="314" y1="453.2" x2="336" y2="491.3"/>
+      <line class="bs-ray" x1="240" y1="473" x2="240" y2="517"/>
+      <line class="bs-ray" x1="166" y1="453.2" x2="144" y2="491.3"/>
+      <line class="bs-ray" x1="111.8" y1="399" x2="73.7" y2="421"/>
+      <line class="bs-ray" x1="92" y1="325" x2="48" y2="325"/>
+      <line class="bs-ray" x1="111.8" y1="251" x2="73.7" y2="229"/>
+      <line class="bs-ray" x1="166" y1="196.8" x2="144" y2="158.7"/>
+      <line class="bs-ray" x1="240" y1="177" x2="240" y2="133"/>
+      <line class="bs-ray" x1="314" y1="196.8" x2="336" y2="158.7"/>
+      <line class="bs-ray" x1="368.2" y1="251" x2="406.3" y2="229"/>
+    </g>
+  </svg>
   <svg class="bs-rabbit" viewBox="0 0 480 800" width="480" height="800" focusable="false">
+    <g class="bs-stamp">
     <g class="bs-bop">
       <g class="bs-sway">
         <g transform="translate(125.963 178.254) scale(2.20874)">
@@ -33,6 +63,7 @@
           <path class="bs-face bs-eye" d="M 39.8 106.2 C 40.4 104.0 42.8 103.3 45.4 103.3 C 47.9 103.4 50.0 105.4 50.2 109.8" stroke-width="4.2"/>
         </g>
       </g>
+    </g>
     </g>
   </svg>
 </div>

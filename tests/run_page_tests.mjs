@@ -1559,9 +1559,9 @@ test('load: page renders at 480x800 with the full DOM contract ids', async (A) =
   A.ok(await evalJs(visibleExpr('#bunny')), '#bunny visible on home');
 });
 
-// --- 01b: portrait.25/26 animated boot splash + wordmark fill --------------
+// --- 01b: portrait.25/26/27 animated boot splash: fill, stamp, burst -------
 
-test('boot splash: outline wordmark fills over the splash lifetime, then dismisses itself', async (A) => {
+test('boot splash: outline wordmark fills, rabbit stamps and bursts on the hit, then dismisses itself', async (A) => {
   await cdp.send('Page.navigate', { url: pageUrl });
   const t0 = Date.now();
   await waitFor('boot splash overlay + outline + fill images present', () => evalJs(`(function(){
@@ -1575,7 +1575,7 @@ test('boot splash: outline wordmark fills over the splash lifetime, then dismiss
   const info = await evalJs(`(function(){
     var s = document.getElementById('boot-splash');
     var r = s.getBoundingClientRect();
-    var g = s.querySelector('.bs-rabbit > .bs-bop > .bs-sway > g');
+    var g = s.querySelector('.bs-rabbit .bs-sway > g');
     var st = getComputedStyle;
     var fill = s.querySelector('.bs-fill');
     // freeze the one-shot fill animation at a given offset: restart it, then
@@ -1617,7 +1617,63 @@ test('boot splash: outline wordmark fills over the splash lifetime, then dismiss
       blink: st(s.querySelector('.bs-eye')).animationName,
       blinkDur: st(s.querySelector('.bs-eye')).animationDuration,
       seam: !!(window.__dash && window.__dash.bootSplash && window.__dash.bootSplash().present),
-      seamProgress: window.__dash && window.__dash.bootSplash ? window.__dash.bootSplash().progress : -1
+      seamProgress: window.__dash && window.__dash.bootSplash ? window.__dash.bootSplash().progress : -1,
+      // portrait.27: stamp + burst layer
+      fxPresent: !!s.querySelector('.bs-fx'),
+      fxViewBox: s.querySelector('.bs-fx') ? s.querySelector('.bs-fx').getAttribute('viewBox') : '',
+      stampParent: s.querySelector('.bs-rabbit > .bs-stamp > .bs-bop > .bs-sway > g') ? true : false,
+      stampName: st(s.querySelector('.bs-stamp')).animationName,
+      stampDur: st(s.querySelector('.bs-stamp')).animationDuration,
+      stampOrigin: st(s.querySelector('.bs-stamp')).transformOrigin,
+      stampBox: st(s.querySelector('.bs-stamp')).transformBox,
+      burstName: st(s.querySelector('.bs-burst')).animationName,
+      burstDur: st(s.querySelector('.bs-burst')).animationDuration,
+      burstOrigin: st(s.querySelector('.bs-burst')).transformOrigin,
+      shadowName: st(s.querySelector('.bs-shadow')).animationName,
+      shadowFill: st(s.querySelector('.bs-shadow')).fill,
+      rippleName: st(s.querySelector('.bs-ripple')).animationName,
+      rippleVE: s.querySelector('.bs-ripple') ? s.querySelector('.bs-ripple').getAttribute('vector-effect') : '',
+      rayCount: s.querySelectorAll('.bs-ray').length,
+      rayMinLen: (function () {
+        var out = 999;
+        var ls = s.querySelectorAll('.bs-ray');
+        for (var i = 0; i < ls.length; i++) {
+          var a = ls[i];
+          var dx = a.getAttribute('x2') - a.getAttribute('x1');
+          var dy = a.getAttribute('y2') - a.getAttribute('y1');
+          var len = Math.sqrt(dx * dx + dy * dy);
+          if (len < out) out = len;
+        }
+        return Math.round(out * 10) / 10;
+      })(),
+      rayMaxLen: (function () {
+        var out = 0;
+        var ls = s.querySelectorAll('.bs-ray');
+        for (var i = 0; i < ls.length; i++) {
+          var a = ls[i];
+          var dx = a.getAttribute('x2') - a.getAttribute('x1');
+          var dy = a.getAttribute('y2') - a.getAttribute('y1');
+          var len = Math.sqrt(dx * dx + dy * dy);
+          if (len > out) out = len;
+        }
+        return Math.round(out * 10) / 10;
+      })(),
+      rayMaxY: (function () {
+        var out = 0;
+        var ls = s.querySelectorAll('.bs-ray');
+        for (var i = 0; i < ls.length; i++) {
+          var a = ls[i];
+          var y1 = parseFloat(a.getAttribute('y1')), y2 = parseFloat(a.getAttribute('y2'));
+          if (y1 > out) out = y1;
+          if (y2 > out) out = y2;
+        }
+        return Math.round(out * 10) / 10;
+      })(),
+      rayStroke: st(s.querySelector('.bs-ray')).stroke,
+      rayWidth: st(s.querySelector('.bs-ray')).strokeWidth,
+      preHitBurstOp: st(s.querySelector('.bs-burst')).opacity,
+      preHitShadowOp: st(s.querySelector('.bs-shadow')).opacity,
+      preHitRippleOp: st(s.querySelector('.bs-ripple')).opacity
     };
   })()`);
   A.eq(info.present, true, 'boot splash overlay is in the DOM');
@@ -1646,15 +1702,115 @@ test('boot splash: outline wordmark fills over the splash lifetime, then dismiss
   A.eq(info.blinkDur, '1.4s', 'blink loop shares the 1.4 s cycle');
   A.eq(info.seam, true, 'window.__dash.bootSplash() seam reports the overlay present');
   A.ok(info.seamProgress >= 0 && info.seamProgress <= 1, 'bootSplash().progress is in 0..1 while up (' + info.seamProgress + ')');
+  // portrait.27: stamp + burst layer
+  A.eq(info.fxPresent, true, 'hit-effects SVG (.bs-fx) is in the overlay behind the rabbit');
+  A.eq(info.fxViewBox, '0 0 480 800', 'fx layer shares the 480x800 viewBox');
+  A.eq(info.stampParent, true, 'rabbit sits inside the .bs-stamp wrapper (bop/sway/geometry unchanged underneath)');
+  A.eq(info.stampName, 'bsStamp', 'stamp animation is applied to the rabbit wrapper');
+  A.eq(info.stampDur, '1.7s', 'stamp shares the 1.70 s boot-splash timeline');
+  A.eq(info.stampOrigin, '240px 470px', 'stamp pivot is the rabbit ground line (240, 470)');
+  A.eq(info.stampBox, 'view-box', 'stamp transform-box is the SVG view-box (pivot does not follow the bop)');
+  A.eq(info.burstName, 'bsBurst', 'burst animation is applied to the ray group');
+  A.eq(info.burstDur, '1.7s', 'burst shares the 1.70 s timeline');
+  A.eq(info.burstOrigin, '240px 325px', 'burst radiates about the rabbit centre (240, 325)');
+  A.eq(info.shadowName, 'bsShadow', 'contact shadow animation is applied');
+  A.eq(info.shadowFill, 'rgb(0, 0, 0)', 'contact shadow is black (darkens the background under the rabbit)');
+  A.eq(info.rippleName, 'bsRipple', 'ripple ring animation is applied');
+  A.eq(info.rippleVE, 'non-scaling-stroke', 'ripple ring keeps a constant stroke width while it expands');
+  A.eq(info.rayCount, 12, '12 radial burst lines around the rabbit');
+  A.ok(info.rayMinLen >= 43 && info.rayMaxLen <= 45, 'burst lines are medium length (~44 px, ' + info.rayMinLen + '..' + info.rayMaxLen + ')');
+  A.ok(info.rayMaxY <= 530, 'burst lines stay above the wordmark ink box (top y~537; lowest ray end y=' + info.rayMaxY + ')');
+  A.eq(info.rayStroke, 'rgb(235, 232, 226)', 'burst lines are mascot cream #EBE8E2');
+  A.eq(info.rayWidth, '7px', 'burst lines are 7 px medium thickness');
+  A.eq(info.preHitBurstOp, '0', 'burst is invisible before the hit');
+  A.eq(info.preHitShadowOp, '0', 'contact shadow is invisible before the hit');
+  A.eq(info.preHitRippleOp, '0', 'ripple ring is invisible before the hit');
 
   await shot(A, 'boot_splash_anim', 'screen');
 
-  await waitFor('boot splash removed without input', () => evalJs("!document.getElementById('boot-splash')"), 4000, 25);
+  // the hit state arrives at the end of the 1.25 s fill and stays on for the
+  // short hold (SPLASH_HOLD_MS = 1700) before the splash dismisses
+  const hitState = await waitFor('bootSplash seam reports the hit (fill full)', () => evalJs(`(function(){
+    var b = window.__dash && window.__dash.bootSplash && window.__dash.bootSplash();
+    return b && b.hit && b.stamping ? b : null;
+  })()`), 2400, 20);
+  A.eq(!!hitState, true, 'hit state activates at the end of the wordmark fill (bootSplash().hit + stamping)');
+  A.eq(hitState && hitState.progress, 1, 'progress is 1 at the hit');
+  A.eq(hitState && hitState.present, true, 'overlay is still up for the stamp after the hit');
+
+  await waitFor('boot splash removed without input', () => evalJs("!document.getElementById('boot-splash')"), 4500, 25);
   const elapsed = Date.now() - t0;
-  A.ok(elapsed >= 1100 && elapsed <= 4500, 'overlay stayed for one short pass then faded out (' + elapsed + ' ms since navigate)');
+  A.ok(elapsed >= 1750 && elapsed <= 5000, 'overlay held 450 ms past the hit for the stamp, then faded 300 ms (' + elapsed + ' ms since navigate)');
   A.eq(await evalJs("window.__dash.bootSplash().present"), false, 'overlay node is gone; dashboard is in front');
   A.eq(await evalJs("window.__dash.bootSplash().dismissed"), true, 'bootSplash seam reports dismissed');
   A.eq(await evalJs("window.__dash.bootSplash().progress"), 1, 'bootSplash seam reports progress 1 at dismissal');
+  A.eq(await evalJs("window.__dash.bootSplash().hit"), true, 'bootSplash seam reports the hit happened');
+  A.eq(await evalJs("window.__dash.bootSplash().stamping"), false, 'stamping state clears when the splash dismisses');
+
+  // Frozen-timeline read of the portrait.27 stamp/burst (same 1.70 s timeline).
+  // Restart every boot-splash animation paused at a negative delay so the
+  // frozen local time is exactly ms, independent of page uptime.
+  await cdp.send('Page.navigate', { url: pageUrl });
+  await waitFor('boot splash overlay + images present again', () => evalJs(`(function(){
+    var s = document.getElementById('boot-splash');
+    var bg = s && s.querySelector('.bs-bg');
+    var fi = s && s.querySelector('.bs-fill-img');
+    return !!(bg && bg.complete && bg.naturalWidth === 480 && fi && fi.complete && fi.naturalWidth === 480);
+  })()`), 4000, 10);
+  const frozen = await evalJs(`(function(){
+    var st = document.getElementById('bs-test-style');
+    if (!st) { st = document.createElement('style'); st.id = 'bs-test-style'; document.head.appendChild(st); }
+    function mat(el) {
+      var t = getComputedStyle(el).transform;
+      var m = /matrix\\(([^)]+)\\)/.exec(t);
+      if (!m) return null;
+      var p = m[1].split(',').map(function (v) { return Math.round(parseFloat(v) * 100) / 100; });
+      return { sx: p[0], sy: p[3], tx: p[4], ty: p[5] };
+    }
+    function at(ms) {
+      st.textContent = '#boot-splash *{animation:none !important;}';
+      void document.body.offsetWidth;
+      st.textContent = '#boot-splash *{animation-play-state:paused !important;animation-delay:-' + ms + 'ms !important;}';
+      void document.body.offsetWidth;
+      var cs = getComputedStyle;
+      var q = function (sel) { return document.querySelector('#boot-splash ' + sel); };
+      return {
+        stamp: mat(q('.bs-stamp')),
+        burstOp: Math.round(parseFloat(cs(q('.bs-burst')).opacity) * 1000) / 1000,
+        shadowOp: Math.round(parseFloat(cs(q('.bs-shadow')).opacity) * 1000) / 1000,
+        rippleOp: Math.round(parseFloat(cs(q('.bs-ripple')).opacity) * 1000) / 1000
+      };
+    }
+    var out = { t1150: at(1150), t1250: at(1250), t1300: at(1300), t1370: at(1370),
+                t1470: at(1470), t1580: at(1580), t1700: at(1700) };
+    st.textContent = '';
+    return out;
+  })()`);
+  // before the lift (starts at 1.19 s) nothing has stamped
+  A.ok(!frozen.t1150.stamp || (Math.abs(frozen.t1150.stamp.sx - 1) < 0.01 && Math.abs(frozen.t1150.stamp.ty) < 0.5),
+    '1150 ms: rabbit still at rest (no stamp before the fill completes)', frozen.t1150);
+  A.eq(frozen.t1150.burstOp, 0, '1150 ms: burst still hidden');
+  // 1250 ms = hit: rabbit oversized above its ground line
+  A.ok(frozen.t1250.stamp && frozen.t1250.stamp.sx >= 1.15 && frozen.t1250.stamp.ty <= -40,
+    '1250 ms hit: rabbit is oversized above the ground line (apex before the slam)', frozen.t1250);
+  A.eq(frozen.t1250.burstOp, 0, '1250 ms hit: burst not out yet (it fires on the slam)');
+  // 1300 ms: falling
+  A.ok(frozen.t1300.stamp && frozen.t1300.stamp.ty < -10 && frozen.t1300.stamp.ty > -46,
+    '1300 ms: rabbit is mid-drop between the apex and the ground', frozen.t1300);
+  // 1370 ms = slam/impact: squashed flat on the ground line, shadow + ripple + burst on
+  A.ok(frozen.t1370.stamp && frozen.t1370.stamp.sx >= 1.15 && frozen.t1370.stamp.sy <= 0.7 && Math.abs(frozen.t1370.stamp.ty) <= 3,
+    '1370 ms impact: rabbit squashed flat on its ground line (wide, short, no drop)', frozen.t1370);
+  A.ok(frozen.t1370.burstOp >= 0.85, '1370 ms impact: burst lines are out at full strength (' + frozen.t1370.burstOp + ')');
+  A.ok(frozen.t1370.shadowOp >= 0.55, '1370 ms impact: contact shadow is dark under the rabbit (' + frozen.t1370.shadowOp + ')');
+  A.ok(frozen.t1370.rippleOp >= 0.85, '1370 ms impact: ripple ring is active (' + frozen.t1370.rippleOp + ')');
+  // burst fades fast and is gone before the splash fade begins at 1700 ms
+  A.ok(frozen.t1470.burstOp > 0.2 && frozen.t1470.burstOp < 0.5, '1470 ms: burst is fading (' + frozen.t1470.burstOp + ')');
+  A.eq(frozen.t1580.burstOp, 0, '1580 ms: burst has cleared, well before the splash fade');
+  A.eq(frozen.t1580.rippleOp, 0, '1580 ms: ripple ring has cleared');
+  A.eq(frozen.t1580.shadowOp >= 0.4, true, '1580 ms: contact shadow still grounds the rabbit (' + frozen.t1580.shadowOp + ')');
+  A.ok(!frozen.t1700.stamp || (Math.abs(frozen.t1700.stamp.sx - 1) < 0.01 && Math.abs(frozen.t1700.stamp.ty) < 0.5),
+    '1700 ms: rabbit settled back to rest when the splash dismisses', frozen.t1700);
+  A.eq(frozen.t1700.burstOp, 0, '1700 ms: burst is gone at the splash dismiss');
 
   // early dismissal: the first key press takes the splash away before its timer
   await cdp.send('Page.navigate', { url: pageUrl });

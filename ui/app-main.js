@@ -34,20 +34,29 @@
 
   // index.html paints #boot-splash over the dashboard; the still picture it
   // matches is what U-Boot and weston show before Chromium starts. The overlay
-  // loops its rabbit animation and wipes the wordmark fill across it, then
-  // dismisses after one short pass (SPLASH_MIN_MS, so boot time never waits on
-  // it) or on the first tap, key or wheel. Fade is 280 ms, then the node is
-  // removed. The wordmark fill is timed to this same 1250 ms: the page has no
-  // real boot-progress signal (see ui/README.md).
-  var SPLASH_MIN_MS = 1250;
+  // loops its rabbit animation and wipes the wordmark fill across it (1.25 s),
+  // then the rabbit stamps into the background and the burst fires on that hit
+  // (portrait.27: CSS `bsStamp`/`bsBurst` share the same 1.70 s timeline), and
+  // the overlay dismisses after one short pass (SPLASH_HOLD_MS: 450 ms past
+  // the hit, so boot time never waits on it) or on the first tap, key or wheel.
+  // Fade is 300 ms, then the node is removed. The wordmark fill and hit are
+  // timed: the page has no real boot-progress signal (see ui/README.md).
+  var SPLASH_HIT_MS = 1250;
+  var SPLASH_HOLD_MS = 1700;
   var SPLASH_FADE_MS = 300;
   var splashOff = false;
   var splashStart = 0;
 
+  function splashElapsed() {
+    if (!splashStart) return 0;
+    var e = Date.now() - splashStart;
+    return e < 0 ? 0 : e;
+  }
+
   function splashProgress() {
     if (splashOff) return 1;
     if (!splashStart) return 0;
-    var p = (Date.now() - splashStart) / SPLASH_MIN_MS;
+    var p = splashElapsed() / SPLASH_HIT_MS;
     return p < 0 ? 0 : (p > 1 ? 1 : p);
   }
 
@@ -72,7 +81,7 @@
     document.addEventListener('keydown', dismissBootSplash, true);
     document.addEventListener('wheel', dismissBootSplash, true);
     document.addEventListener('pointerdown', dismissBootSplash, true);
-    window.setTimeout(dismissBootSplash, SPLASH_MIN_MS);
+    window.setTimeout(dismissBootSplash, SPLASH_HOLD_MS);
   }
 
   // ---------------------------------------------------------------------------
@@ -116,8 +125,11 @@
       loadPlaylists: loadPlaylists, playPlaylist: playPlaylist,
       openSettings: openSettings, closeSettings: closeSettings,
       bootSplash: function () {
+        var elapsed = splashElapsed();
         return { present: !!document.getElementById('boot-splash'), dismissed: splashOff,
-                 progress: Math.round(splashProgress() * 1000) / 1000 };
+                 progress: Math.round(splashProgress() * 1000) / 1000,
+                 hit: elapsed >= SPLASH_HIT_MS,
+                 stamping: elapsed >= SPLASH_HIT_MS && !splashOff };
       }
     };
 

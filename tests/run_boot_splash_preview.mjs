@@ -1,20 +1,23 @@
 #!/usr/bin/env node
 /*
- * OS3Thing portrait.26 - headless preview of the boot splash wordmark fill.
+ * OS3Thing portrait.27 - headless preview of the boot splash fill, stamp and
+ * burst.
  *
  * Loads the real ui/ page in headless Chromium 69 at 480x800, freezes the
- * #boot-splash CSS animations at 8 timestamps across the 1.25 s wordmark fill
- * (negative animation-delay + paused) and saves each frame: frame-00 is the
- * empty outline at t=0, in-between frames are partial fills, frame-07 is the
- * full fill at t=1250 ms. The rabbit keeps its 1.4 s loop across the capture.
- * tests/make_boot_splash_gif.py assembles the frames into a GIF.
+ * #boot-splash CSS animations at 14 timestamps across the whole 1.70 s
+ * timeline (negative animation-delay + paused) and saves each frame:
+ *   frame-00..05  wordmark fill (0 .. 1250 ms; frame 05 is the hit, fill full)
+ *   frame-06..10  stamp + burst (1300 .. 1410 ms: oversized apex, slam, rays)
+ *   frame-11..13  rebound, settle, burst gone (1470 .. 1700 ms)
+ * The rabbit keeps its 1.4 s loop across the capture.
+ * tests/make_boot_splash_gif.py assembles the frames into a real-time GIF.
  *
- * The splash's own 1250 ms auto-dismiss timer is suppressed for the capture
- * only (setTimeout with delay 1250 is skipped) so all 8 frames come from the
- * one live overlay.
+ * The splash's own 1700 ms auto-dismiss timer (SPLASH_HOLD_MS) is suppressed
+ * for the capture only (setTimeout with delay 1700 is skipped) so all 14
+ * frames come from the one live overlay.
  *
  * Usage: node tests/run_boot_splash_preview.mjs [--chrome <exe>]
- * Output: tests/screenshots/boot_splash_fill/frame-00.png .. frame-07.png
+ * Output: tests/screenshots/boot_splash_fill/frame-00.png .. frame-13.png
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -33,7 +36,11 @@ const argv = process.argv.slice(2);
 const argVal = (flag, def) => { const i = argv.indexOf(flag); return i >= 0 && argv[i + 1] ? argv[i + 1] : def; };
 const CHROME = argVal('--chrome', process.env.CHROME69 || DEFAULT_CHROME);
 
-const W = 480, H = 800, FRAMES = 8, FILL_MS = 1250;
+const W = 480, H = 800, FILL_MS = 1250;
+// timestamps (ms) of the single 1.70 s boot-splash timeline; must match
+// FRAME_TIMES in tests/make_boot_splash_gif.py
+const TIMES = [0, 250, 500, 750, 1000, 1200, 1250, 1300, 1340, 1370, 1410, 1470, 1560, 1700];
+const FRAMES = TIMES.length;
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'application/javascript', '.png': 'image/png', '.otf': 'font/otf', '.ttf': 'font/ttf' };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -114,9 +121,9 @@ async function main() {
     await cdp.send('Page.enable');
     await cdp.send('Runtime.enable');
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
-    // suppress the overlay's own 1250 ms dismiss so every frame is the live splash
+    // suppress the overlay's own 1700 ms dismiss so every frame is the live splash
     await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
-      source: "(function(){var st=window.setTimeout;window.setTimeout=function(fn,ms){if(ms===1250)return 0;return st.apply(window,arguments);};})();"
+      source: "(function(){var st=window.setTimeout;window.setTimeout=function(fn,ms){if(ms===1700)return 0;return st.apply(window,arguments);};})();"
     });
     await cdp.send('Page.navigate', { url: base + '/index.html' });
     const evalJs = async (expr) => {
@@ -136,20 +143,40 @@ async function main() {
       await sleep(100);
     }
     for (let i = 0; i < FRAMES; i++) {
-      const ms = Math.round(i * FILL_MS / (FRAMES - 1));
+      const ms = TIMES[i];
+      // Restart every boot-splash animation from scratch (animation: none, then
+      // reflow) and re-create it paused with a negative delay, so the frozen
+      // local time is exactly ms regardless of how long the page has been up.
       await evalJs(`(function(){
         var st = document.getElementById('bs-preview-style');
         if (!st) { st = document.createElement('style'); st.id = 'bs-preview-style'; document.head.appendChild(st); }
-        st.textContent = '#boot-splash *{animation-play-state:paused !important;animation-delay:-${ms}ms !important;}';
+        st.textContent = '#boot-splash *{animation:none !important;}';
+        void document.body.offsetWidth;
         return true;
       })()`);
-      await sleep(120);
+      await sleep(30);
+      await evalJs(`(function(){
+        var st = document.getElementById('bs-preview-style');
+        st.textContent = '#boot-splash *{animation-play-state:paused !important;animation-delay:-${ms}ms !important;}';
+        void document.body.offsetWidth;
+        return true;
+      })()`);
+      await sleep(90);
+      const fx = await evalJs(`(function(){
+        var st = getComputedStyle;
+        var q = function(sel){ var e = document.querySelector('#boot-splash ' + sel); return e ? st(e) : null; };
+        var b = q('.bs-burst'), s = q('.bs-stamp'), sh = q('.bs-shadow'), rp = q('.bs-ripple');
+        return { burstOp: b ? b.opacity : null, stampTf: s ? s.transform : null,
+                 shadowOp: sh ? sh.opacity : null, rippleOp: rp ? rp.opacity : null };
+      })()`);
       const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
       const file = path.join(OUT_DIR, `frame-${String(i).padStart(2, '0')}.png`);
       fs.writeFileSync(file, Buffer.from(shot.data, 'base64'));
-      console.log('wrote', path.relative(TESTS_DIR, file), 't=' + ms + 'ms');
+      console.log('wrote', path.relative(TESTS_DIR, file), 't=' + ms + 'ms',
+        'burstOp=' + fx.burstOp, 'shadowOp=' + fx.shadowOp, 'rippleOp=' + fx.rippleOp,
+        'stamp=' + fx.stampTf);
     }
-    console.log('frames done: ' + FRAMES + ' @ ' + W + 'x' + H + ' headless Chromium 69');
+    console.log('frames done: ' + FRAMES + ' @ ' + W + 'x' + H + ' headless Chromium 69 (fill -> stamp -> burst)');
   } finally {
     try { if (cdp) cdp.close(); } catch (e) {}
     try { spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: 15000 }); } catch (e) {}
