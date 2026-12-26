@@ -1364,6 +1364,9 @@ async function ensureMock() {
 async function reloadPage(url) {
   await cdp.send('Page.navigate', { url });
   await waitFor('page reloaded', () => evalJs('!!(window.__dash && window.__dash.state && document.readyState === "complete" && document.body && document.body.getAttribute("data-card") === "home")'), 15000, 100);
+  // portrait.25: the boot splash overlay sits over the dashboard for one short
+  // loop (~1.25 s + fade) after every load; wait it out so tests act on the page.
+  await waitFor('boot splash dismissed', () => evalJs("!document.getElementById('boot-splash')"), 6000, 25);
   await sleep(150);
 }
 
@@ -1554,6 +1557,80 @@ test('load: page renders at 480x800 with the full DOM contract ids', async (A) =
   A.eq(ci.veil, false, '#veil hidden on load');
   A.eq(ci.screensaver, false, '#screensaver hidden on load');
   A.ok(await evalJs(visibleExpr('#bunny')), '#bunny visible on home');
+});
+
+// --- 01b: portrait.25 animated boot splash ---------------------------------
+
+test('boot splash: overlay shows the splash art, animates the rabbit, and dismisses itself', async (A) => {
+  await cdp.send('Page.navigate', { url: pageUrl });
+  const t0 = Date.now();
+  await waitFor('boot splash overlay + bg image present', () => evalJs(`(function(){
+    var s = document.getElementById('boot-splash');
+    if (!s) return false;
+    var bg = s.querySelector('.bs-bg');
+    return !!(bg && bg.complete && bg.naturalWidth === 480 && bg.naturalHeight === 800);
+  })()`), 4000, 10);
+  const info = await evalJs(`(function(){
+    var s = document.getElementById('boot-splash');
+    var r = s.getBoundingClientRect();
+    var g = s.querySelector('.bs-rabbit > .bs-bop > .bs-sway > g');
+    var st = getComputedStyle;
+    return {
+      present: !!s,
+      rect: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
+      bgColor: st(s).backgroundColor,
+      zIndex: st(s).zIndex,
+      bgLoaded: (function(){ var b = s.querySelector('.bs-bg'); return !!(b && b.complete && b.naturalWidth === 480); })(),
+      transform: g ? g.getAttribute('transform') : '',
+      shapes: s.querySelectorAll('.bs-shape').length,
+      ears: s.querySelectorAll('.bs-ear').length,
+      faces: s.querySelectorAll('.bs-face').length,
+      bop: st(s.querySelector('.bs-bop')).animationName,
+      bopDur: st(s.querySelector('.bs-bop')).animationDuration,
+      earL: st(s.querySelector('.bs-ear-l')).animationName,
+      earR: st(s.querySelector('.bs-ear-r')).animationName,
+      blink: st(s.querySelector('.bs-eye')).animationName,
+      blinkDur: st(s.querySelector('.bs-eye')).animationDuration,
+      seam: !!(window.__dash && window.__dash.bootSplash && window.__dash.bootSplash().present)
+    };
+  })()`);
+  A.eq(info.present, true, 'boot splash overlay is in the DOM');
+  A.eq(info.rect.join(','), '0,0,480,800', 'overlay covers the 480x800 panel');
+  A.eq(info.bgColor, 'rgb(18, 18, 18)', 'overlay background is #121212 (same as the still splash)');
+  A.eq(Number(info.zIndex) >= 1000, true, 'overlay sits above the dashboard (z-index ' + info.zIndex + ')');
+  A.eq(info.bgLoaded, true, 'splash-bg.png (wordmark, no rabbit) loaded at 480x800');
+  A.eq(info.transform, 'translate(125.963 178.254) scale(2.20874)', 'rabbit placed at the still splash geometry (226 px wide, top y=180)');
+  A.eq(info.shapes, 3, 'two ears + head as cream/ink shapes');
+  A.eq(info.ears, 2, 'two independently animated ears');
+  A.eq(info.faces, 4, 'four face strokes incl. the blinking arc eye');
+  A.eq(info.bop, 'bsBop', 'rabbit bop animation is applied');
+  A.eq(info.bopDur, '1.4s', 'bop loop is 1.4 s');
+  A.eq(info.earL, 'bsEarL', 'left ear wiggle animation is applied');
+  A.eq(info.earR, 'bsEarR', 'right ear wiggle animation is applied');
+  A.eq(info.blink, 'bsBlink', 'arc-eye blink animation is applied');
+  A.eq(info.blinkDur, '1.4s', 'blink loop shares the 1.4 s cycle');
+  A.eq(info.seam, true, 'window.__dash.bootSplash() seam reports the overlay present');
+
+  await shot(A, 'boot_splash_anim', 'screen');
+
+  await waitFor('boot splash removed without input', () => evalJs("!document.getElementById('boot-splash')"), 4000, 25);
+  const elapsed = Date.now() - t0;
+  A.ok(elapsed >= 1100 && elapsed <= 4500, 'overlay stayed for one short pass then faded out (' + elapsed + ' ms since navigate)');
+  A.eq(await evalJs("window.__dash.bootSplash().present"), false, 'overlay node is gone; dashboard is in front');
+  A.eq(await evalJs("window.__dash.bootSplash().dismissed"), true, 'bootSplash seam reports dismissed');
+
+  // early dismissal: the first key press takes the splash away before its timer
+  await cdp.send('Page.navigate', { url: pageUrl });
+  await waitFor('boot splash overlay present again', () => evalJs("!!document.getElementById('boot-splash')"), 4000, 10);
+  await keyDown('Escape');
+  await keyUp('Escape');
+  const early = await waitFor('boot splash took the dismissal on the first key', () => evalJs(`(function(){
+    var s = document.getElementById('boot-splash');
+    return !s || s.className.indexOf('is-out') !== -1 || !!window.__dash.bootSplash().dismissed;
+  })()`), 700, 10);
+  A.eq(!!early, true, 'first key press starts the splash fade (no wait for the timer)');
+  await waitFor('boot splash gone after early dismissal', () => evalJs("!document.getElementById('boot-splash')"), 3000, 25);
+  await reloadPage(pageUrl);
 });
 
 // --- 02: clock / date / offset ---------------------------------------------
@@ -5608,6 +5685,7 @@ async function main() {
     await Promise.race([loadDone, sleep(15000).then(() => { throw new Error('page load event timed out'); })]);
     try { await cdp.send('Page.bringToFront'); } catch (e) {}
     await waitFor('page app initialised (window.__dash, document complete)', () => evalJs('!!(window.__dash && window.__dash.state && document.readyState === "complete")'), 6000, 50);
+    await waitFor('boot splash dismissed', () => evalJs("!document.getElementById('boot-splash')"), 6000, 25);
     runStartedAt = Date.now();
 
     const selected = FILTER ? tests.filter((t) => t.name.indexOf(FILTER) !== -1) : tests;

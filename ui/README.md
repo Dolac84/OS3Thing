@@ -776,6 +776,27 @@ with a NOAA-style sunrise equation (no network). Weather cache key:
   `?offline=1` test pages; without it offline pages never contact the helper).
 - `window.__dash = { card, setCard, state, place, weatherUrl, loadWeather, toggleTempUnit, formatTemp, toggleClockFormat, clockMarkup, toggleSaved, syncSaved, fetchSaved, savedState, os3Send, openBt, closeBt, openHotwords, closeHotwords, loadHotwords, pickHotword, hotwordSay, hotwordCurrent, closeRebootPrompt, voiceStart, voiceCancel, voicePoll, voiceCtl, voiceParseSpotify, voiceRunSpotify, openOs3Connect, closeOs3Connect, os3SessionRefresh, os3JwtExp, setNpPage, stepNpPage, loadPlaylists, playPlaylist, openSettings, closeSettings }`. `npPage` is on `state`.
 
+## Animated boot splash (portrait.25)
+
+The Car Thing's U-Boot/weston boot splash is a still bitmap (`splash/`); the
+first thing this page can animate is its own load. `#boot-splash` in
+`index.html` is the same picture as the still splash: `splash-bg.png` (the
+splash bitmap's background + wordmark, no rabbit) plus the rabbit as SVG using
+the `#mascot-tpl` paths, placed at the bitmap's geometry (`translate(125.963
+178.254) scale(2.20874)` = 226 px wide, top y=180, centred on x=240).
+
+- `style.css`: `.bs-bop` (11 px bop), `.bs-ear-l` / `.bs-ear-r` (ear flops),
+  `.bs-sway` (1.4 deg) and `.bs-eye` (arc-eye blink), all on a 1.4 s loop.
+  Cream `#EBE8E2` fill + black ink, no hats (the splash art has none).
+- `app-main.js`: `armBootSplash()` / `dismissBootSplash()` fade the overlay out
+  after 1250 ms (`SPLASH_MIN_MS`) or on the first key / wheel / pointerdown,
+  remove the node after 300 ms, and expose `window.__dash.bootSplash()` ->
+  `{present, dismissed}` for tests. The dashboard runs underneath the whole
+  time, so nothing waits on the animation.
+- Headless preview: `node tests/run_boot_splash_preview.mjs` (8 frames at
+  480x800, `tests/screenshots/boot_splash_anim/`), then
+  `python tests/make_boot_splash_gif.py` -> `tests/screenshots/boot_splash_anim.gif`.
+
 ## Chrome 69 notes
 
 Fonts: Power Grotesk Regular is bundled locally as OpenType

@@ -802,3 +802,36 @@ identical. Not flashed.
   Chromium and the animations on the 512 MB device untested).
 
 Earlier builds: see `output/CHANGELOG-1.3.0-portrait.<n>.md` for each build's own checks.
+
+# portrait.25 (animated boot splash) verification, 2026-12-26 UTC
+
+Built on Luminox from `origin/main` (`d2c426d`). Output:
+`OS3Thing-1.3.0-portrait.25.zip`, 507,176,427 bytes, SHA-256
+`e71dcef214bdd42f659cd9e6606b0df1af344e6d202a511ff568d90e6a93f3da`; rootfs
+`13960ff97b2ff59dcd292cd584d9ac9924a7730ce1405072eb0ecfd00a530fe5`; 466.80 MiB
+used of 516.
+
+| Check | Result |
+| --- | --- |
+| `build/build_image.py` x2 | identical zip SHA-256 `e71dcef2...93f3da`, rootfs SHA-256 `13960ff9...30fe5` |
+| `build/verify_image.py` | 38/38 PASS (new UI file `splash-bg.png` included in the UI tree checks; version = `1.3.0-portrait.25`) |
+| `splash/check_splash.py` | 22/22 PASS (3 new: wordmark-only PNG is 480x800 with flat #121212 where the rabbit was; matches the full splash below y=500; `ui/splash-bg.png` identical) |
+| `tests/compat_check.mjs` | PASS, 0 violations (Chrome 69) |
+| `tests/run_page_tests.mjs` | 67/67 PASS, 0 fatal; new `boot splash` test 26 checks |
+| Headless preview | `tests/run_boot_splash_preview.mjs` (Chromium 69 headless, 480x800): 8 frames at 0..1225 ms of the 1.4 s loop; `tests/make_boot_splash_gif.py` -> `boot_splash_anim.gif`, 89,283 bytes |
+| process cleanup | Chrome tree killed by PID, temp profile removed; no leftover process or port |
+
+What the `boot splash` test proves (headless Chromium 69, 480x800): the overlay
+is present at page load, covers 0,0,480,800 with `#121212` and z-index 4096,
+`splash-bg.png` loaded at 480x800, the rabbit group carries
+`translate(125.963 178.254) scale(2.20874)`, 3 shapes + 2 ears + 4 face strokes,
+the computed animation names are `bsBop` / `bsEarL` / `bsEarR` / `bsBlink` at
+1.4 s, it auto-dismisses after one short pass (elapsed 1.1-4.5 s window from
+navigate), and the first key press starts the fade before the timer.
+
+What the preview frames show: frame 02 the rabbit bobbed up with ears flopped,
+frame 05 the arc eye blinked to a line.
+
+Not verified: how the still-to-animated hand-off looks on the real panel
+(U-Boot BMP -> weston PNG -> Chromium overlay), and per-frame animation cost on
+the 512 MB device. Not flashed.

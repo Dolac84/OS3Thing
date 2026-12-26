@@ -29,6 +29,42 @@
 
 
   // ---------------------------------------------------------------------------
+  // Boot splash (portrait.25)
+  // ---------------------------------------------------------------------------
+
+  // index.html paints #boot-splash over the dashboard; the still picture it
+  // matches is what U-Boot and weston show before Chromium starts. The overlay
+  // loops its rabbit animation until dismissed: after one short pass
+  // (SPLASH_MIN_MS, so boot time never waits on it) or on the first tap, key
+  // or wheel. Fade is 280 ms, then the node is removed.
+  var SPLASH_MIN_MS = 1250;
+  var SPLASH_FADE_MS = 300;
+  var splashOff = false;
+
+  function dismissBootSplash() {
+    if (splashOff) return;
+    splashOff = true;
+    document.removeEventListener('keydown', dismissBootSplash, true);
+    document.removeEventListener('wheel', dismissBootSplash, true);
+    document.removeEventListener('pointerdown', dismissBootSplash, true);
+    var s = document.getElementById('boot-splash');
+    if (!s || !s.parentNode) return;
+    s.className = 'is-out';
+    window.setTimeout(function () {
+      if (s.parentNode) s.parentNode.removeChild(s);
+    }, SPLASH_FADE_MS);
+  }
+
+  function armBootSplash() {
+    if (!document.getElementById('boot-splash')) return;
+    splashOff = false;
+    document.addEventListener('keydown', dismissBootSplash, true);
+    document.addEventListener('wheel', dismissBootSplash, true);
+    document.addEventListener('pointerdown', dismissBootSplash, true);
+    window.setTimeout(dismissBootSplash, SPLASH_MIN_MS);
+  }
+
+  // ---------------------------------------------------------------------------
   // Init
   // ---------------------------------------------------------------------------
 
@@ -67,8 +103,13 @@
       voiceCtl: voiceCtl, voiceParseSpotify: voiceParseSpotify, voiceRunSpotify: voiceRunSpotify,
       setNpPage: setNpPage, stepNpPage: stepNpPage,
       loadPlaylists: loadPlaylists, playPlaylist: playPlaylist,
-      openSettings: openSettings, closeSettings: closeSettings
+      openSettings: openSettings, closeSettings: closeSettings,
+      bootSplash: function () {
+        return { present: !!document.getElementById('boot-splash'), dismissed: splashOff };
+      }
     };
+
+    armBootSplash();
 
     pollObserver();
     pollAux();

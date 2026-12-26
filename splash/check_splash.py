@@ -146,6 +146,19 @@ def main():
           all(abs(a - b) <= 12 for a, b in zip(oavg, (0xFF, 0x4D, 0x06))),
           "avg %s" % (oavg,))
 
+    # ---- portrait.25: wordmark-only picture for the page's animated splash ----
+    wm_path = os.path.join(HERE, "splash-wordmark-480x800.png")
+    ui_bg = os.path.join(PROJECT, "ui", "splash-bg.png")
+    wm = Image.open(wm_path).convert("RGB")
+    check("wordmark-only PNG is 480x800 and flat #121212 where the rabbit was",
+          wm.size == (480, 800) and all(wm.getpixel((x, y)) == (0x12, 0x12, 0x12)
+                                        for y in range(160, 500, 8) for x in range(60, 420, 8)),
+          str(wm.size))
+    check("wordmark-only PNG matches the full splash below y=500 (identical wordmark)",
+          all(wm.getpixel((x, y)) == px[x, y] for y in range(500, 800) for x in range(480)))
+    check("ui/splash-bg.png == splash/splash-wordmark-480x800.png",
+          os.path.isfile(ui_bg) and sha(open(ui_bg, "rb").read()) == sha(open(wm_path, "rb").read()))
+
     # ---- logo.dump ----
     logo = open(logo_path, "rb").read()
     n_items = struct.unpack_from("<I", logo, 0x14)[0]

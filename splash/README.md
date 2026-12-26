@@ -79,3 +79,12 @@ portrait.22: mascot redrawn to the traced rim-less drawing (same paths as
 `ui/index.html #mascot-tpl`: cream fill + black ink line, no white keyline,
 measured face); wordmark "OS3" white, "Thing" rabbit orange `#FF4D06`; ink box
 centred on x=240.
+
+portrait.25: `make_splash.py` also writes `splash-wordmark-480x800.png` - the
+same background and wordmark with no rabbit - copied to `ui/splash-bg.png`.
+The U-Boot/weston pictures stay still (a BMP and a PNG cannot move); the
+Chromium page paints `#boot-splash` over the dashboard with that wordmark and
+the rabbit as animated SVG, so boot continues from the still frame into the
+same picture (see `ui/README.md`, "Animated boot splash"). `check_splash.py`
+verifies the wordmark-only PNG matches the full splash below y=500 and is
+byte-identical to `ui/splash-bg.png`.

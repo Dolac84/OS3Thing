@@ -61,6 +61,21 @@
       "detail": "avg (253, 76, 6)"
     },
     {
+      "name": "wordmark-only PNG is 480x800 and flat #121212 where the rabbit was",
+      "ok": true,
+      "detail": "(480, 800)"
+    },
+    {
+      "name": "wordmark-only PNG matches the full splash below y=500 (identical wordmark)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "ui/splash-bg.png == splash/splash-wordmark-480x800.png",
+      "ok": true,
+      "detail": ""
+    },
+    {
       "name": "logo.dump has the 2 stock items (bootup_spotify, burn_mode)",
       "ok": true,
       "detail": "['bootup_spotify', 'burn_mode']"
@@ -96,7 +111,7 @@
       "detail": ""
     }
   ],
-  "passed": 19,
+  "passed": 22,
   "failed": 0,
   "metrics": {
     "mascot_bbox": [

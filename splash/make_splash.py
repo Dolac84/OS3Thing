@@ -208,12 +208,19 @@ def cap_size(path, text, target_cap, axes=None):
     return int(round(target_cap * 200.0 / (bb[3] - bb[1])))
 
 
-def render():
-    """Return the 480x800 RGB splash image."""
+def render(with_mascot=True):
+    """Return the 480x800 RGB splash image.
+
+    portrait.25: with_mascot=False renders the background + wordmark only
+    (splash-wordmark-480x800.png -> ui/splash-bg.png). The page's animated boot
+    splash puts the same wordmark behind its SVG rabbit, so the hand-off from
+    this still bitmap to the page loses nothing but the rabbit.
+    """
     img = Image.new("RGB", (W * SS, H * SS), BG)
     dr = ImageDraw.Draw(img)
 
-    draw_mascot(img, W * SS / 2.0, MASCOT_TOP * SS, MASCOT_W * SS)
+    if with_mascot:
+        draw_mascot(img, W * SS / 2.0, MASCOT_TOP * SS, MASCOT_W * SS)
 
     pg_path = os.path.join(FONTS, "PowerGrotesk-Regular.otf")
     fig_path = os.path.join(FONTS, "Figtree[wght].ttf")
@@ -306,6 +313,12 @@ def main():
     rgb = render()
     png_path = os.path.join(a.out_dir, "splash-480x800.png")
     rgb.save(png_path, optimize=True)
+
+    # portrait.25: background + wordmark only; copied to ui/splash-bg.png for
+    # the page's animated boot splash (the rabbit is drawn as SVG in the page).
+    wm = render(with_mascot=False)
+    wm_path = os.path.join(a.out_dir, "splash-wordmark-480x800.png")
+    wm.save(wm_path, optimize=True)
 
     # stock BMP header (first 138 bytes) from Mira 1.3.0's logo.dump
     stock_dump = None
