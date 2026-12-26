@@ -872,14 +872,14 @@ and its cost on the 512 MB device. Not flashed.
 # portrait.27 (boot splash stamp + burst) verification, 2026-12-26 UTC
 
 Built on Luminox from `origin/main` (`6da27f8`). Output:
-`OS3Thing-1.3.0-portrait.27.zip`, 507,146,369 bytes, SHA-256
-`a6bffe6e4d9a6671b682897228f735c10e496553f38a70a06121b6dc50516dd3`; rootfs
-`2797b8e2df914ba5c9f76f422d7dca1e23aacbf164c362eda009c7fd95b563f7`; 466.84 MiB
+`OS3Thing-1.3.0-portrait.27.zip`, 507,141,391 bytes, SHA-256
+`07a875d0779fbcaa1ca460ec4a51ded7b53afda79018ee68eaac6ab6190a5849`; rootfs
+`e79aaedb9dcf0fe1f7d452b7b7b4936ef67e81fe6b279da73e3f55d8b26e0a68`; 466.84 MiB
 used of 516.
 
 | Check | Result |
 | --- | --- |
-| `build/build_image.py` x2 | identical zip SHA-256 `a6bffe6e...516dd3`, rootfs SHA-256 `2797b8e2...563f7` |
+| `build/build_image.py` x2 | identical zip SHA-256 `07a875d0...0a5849`, rootfs SHA-256 `e79aaedb...0a68` |
 | `build/verify_image.py` | 38/38 PASS (13 top-level UI files unchanged; version = `1.3.0-portrait.27`) |
 | `splash/check_splash.py` | 27/27 PASS (splash assets unchanged) |
 | `tests/compat_check.mjs` | PASS, 0 violations (Chrome 69) |

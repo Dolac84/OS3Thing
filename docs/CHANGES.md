@@ -1881,9 +1881,9 @@ UI pass + splash source (`ui/index.html`, `ui/style.css`, `ui/app-main.js`,
 
 UI pass (`ui/index.html`, `ui/style.css`, `ui/app-main.js`), tests, docs,
 version strings (`meta.json`, `/etc/mira/version.txt`). Output zip
-`OS3Thing-1.3.0-portrait.27.zip` (507,146,369 bytes), SHA-256
-`a6bffe6e4d9a6671b682897228f735c10e496553f38a70a06121b6dc50516dd3`; rootfs
-(both slots) `2797b8e2df914ba5c9f76f422d7dca1e23aacbf164c362eda009c7fd95b563f7`.
+`OS3Thing-1.3.0-portrait.27.zip` (507,141,391 bytes), SHA-256
+`07a875d0779fbcaa1ca460ec4a51ded7b53afda79018ee68eaac6ab6190a5849`; rootfs
+(both slots) `e79aaedb9dcf0fe1f7d452b7b7b4936ef67e81fe6b279da73e3f55d8b26e0a68`.
 
 - **Stamp.** `ui/index.html`: the splash rabbit is wrapped in `.bs-stamp`
   (pivot 240, 470 = its ground line, view-box units). `ui/style.css`: one
