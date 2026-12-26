@@ -95,9 +95,15 @@
       </div>
     </div>
 
-    <!-- rabbit mascot scene (drawn to the rabbit.tech mascot: block head, two blades, X eye + arc eye) -->
-    <div class="bunny-stage" id="bunny">
-      <svg id="bunny-svg" viewBox="0 0 360 300" width="360" height="300" aria-hidden="true" focusable="false">
+    <!-- rabbit mascot scene: rabbit-tech sticker style (cream fill, black line, white
+         die-cut keyline), head-only, two tapered blade ears, slash + X eye + arc eye.
+         The drawing itself lives once in #mascot-tpl below and is cloned into this
+         svg and the OS3 card corner by buildMascot(). Scene = stars, moon, zzz, hill;
+         the shared pulse layer + rabbit are appended after the hill. The home-card
+         state (default / weather / music / OS3 query) is `data-mascot` on #bunny;
+         only one accessory set shows at a time. -->
+    <div class="bunny-stage mascot-root" id="bunny" data-mascot="default">
+      <svg id="bunny-svg" viewBox="0 0 360 300" width="360" height="300" focusable="false">
         <defs>
           <radialGradient id="moonGlow" cx="50%" cy="50%" r="50%">
             <stop offset="0%" stop-color="#ffe7b8" stop-opacity="0.50"/>
@@ -108,6 +114,29 @@
             <stop offset="0%" stop-color="#333872"/>
             <stop offset="100%" stop-color="#141838"/>
           </linearGradient>
+          <!-- clips the scarf stripes to the scarf wrap + tail (shared by both instances) -->
+          <!-- clips the headphone band to the two ear silhouettes: that copy is
+               painted after the ears so the band crosses them, while the copy
+               painted before the head stays hidden wherever it overlaps the head -->
+          <clipPath id="mascot-ear-clip">
+            <path d="M 2.51 9.15 C 2.22 6.36 3.47 3.86 5.78 3.09 C 7.13 2.6 8.86 2.7 11.17 3.47 L 37.74 12.71 Q 40.82 13.87 41.78 16.95 L 53.91 42.84 C 47.36 52.76 38.51 58.15 30.62 57.95 C 26.57 57.76 24.07 56.12 21.95 53.53 Z"/>
+            <path d="M 67.96 15.89 C 67.96 10.11 69.41 7.51 72.39 7.22 C 74.9 7.03 76.82 8.57 78.55 11.36 L 94.53 26.96 Q 97.8 30.04 97.8 34.66 L 97.42 77.59 Q 97.61 81.44 93.38 80.29 L 68.73 56.22 Q 67.77 55.07 67.77 53.14 Z"/>
+          </clipPath>
+          <clipPath id="mascot-scarf-clip">
+            <path d="M 2.89 109.74 Q 23.11 117.44 52.95 119.37 Q 82.79 117.44 99.15 109.74 L 99.15 124.18 Q 82.79 136.69 52.95 137.66 Q 23.11 136.69 2.89 124.18 Z"/>
+            <path d="M 98.19 111.67 Q 110.7 103.97 122.26 109.74 Q 126.11 117.44 118.4 123.22 L 110.7 131.88 Q 103 132.84 98.19 124.18 Z"/>
+          </clipPath>
+          <!-- portrait.23 ear clips: the region ABOVE each hat's crown curve (body
+               space). Applied to the .ear-slot wrappers while that hat shows, so the
+               ears stop at the crown line and no ear base/outline shows beside or
+               below the hat (only the ear tip pokes out above the crown outline).
+               The crown path itself is painted after the ears and covers the cut. -->
+          <clipPath id="mascot-hat-clip-cold">
+            <path d="M 4.6 62 C 4.6 37 22 20 52 18.6 C 82 20 99.4 37 99.4 62 L 140 62 L 140 -40 L -40 -40 L -40 62 Z"/>
+          </clipPath>
+          <clipPath id="mascot-hat-clip-rainy">
+            <path d="M 6 60 C 6 35 22 21.5 52 20.5 C 82 21.5 98 35 98 60 L 140 60 L 140 -40 L -40 -40 L -40 60 Z"/>
+          </clipPath>
         </defs>
 
         <!-- scene stars -->
@@ -128,8 +157,8 @@
           <circle cx="327" cy="31" r="2.4" fill="#f2d6a8" opacity="0.6"/>
         </g>
 
-        <!-- little drifting zzz (rabbit brand orange) -->
-        <g class="zzz" fill="none" stroke="#ff4d06" stroke-linecap="round" stroke-linejoin="round">
+        <!-- little drifting zzz (page accent; hidden while the mascot dances or is queried) -->
+        <g class="zzz" fill="none" stroke="#ffcf8a" stroke-linecap="round" stroke-linejoin="round">
           <path class="z z1" d="M268 92 h9 l-9 10 h9" stroke-width="2.2"/>
           <path class="z z2" d="M282 78 h7 l-7 8 h7" stroke-width="2"/>
           <path class="z z3" d="M293 66 h5 l-5 6 h5" stroke-width="1.8"/>
@@ -138,37 +167,185 @@
         <!-- hill -->
         <ellipse cx="180" cy="300" rx="250" ry="62" fill="url(#hillGrad)"/>
 
-        <!-- listening pulse waves: painted behind the rabbit (before it in the SVG),
-             expanding from the mascot's centre; the rabbit covers their middle. -->
-        <g class="pulse-layer" id="bunny-pulses" aria-hidden="true">
-          <circle class="pulse p1" cx="180" cy="190" r="30"/>
-          <circle class="pulse p2" cx="180" cy="190" r="30"/>
-          <circle class="pulse p3" cx="180" cy="190" r="30"/>
-        </g>
-
-        <!-- rabbit mascot: authored in the 1080px mascot quad, scaled onto the stage.
-             .bunny-hop carries the stronger hop/sway. -->
-        <g class="bunny-hop">
-          <g class="bunny-body" transform="translate(-55.6 -82.2) scale(0.436)">
-            <!-- ears (animated separately) -->
-            <g class="ear ear-l">
-              <path class="m-ear" d="M302 240 Q300 218 322 214 L352 218 L556 436 Q550 458 522 464 L452 472 L392 448 Z"/>
-            </g>
-            <g class="ear ear-r">
-              <path class="m-ear" d="M622 258 Q620 232 650 240 L767 368 L767 586 Q768 604 784 613 L784 630 L640 512 L622 500 Z"/>
-            </g>
-            <!-- head -->
-            <path class="m-head" d="M318 628 Q318 604 342 598 L627 487 L784 612 L784 728 Q784 744 772 754 L596 858 Q556 880 512 862 L352 792 Q336 784 326 770 L318 756 Z"/>
-            <!-- face: slash at the left edge, X eye, arc eye (cut-outs, dark) -->
-            <path class="m-face" d="M317.8 641 Q338.6 660.2 348.2 697" fill="none" stroke-width="10.4" stroke-linecap="round"/>
-            <path class="m-face" d="M399.7 712.8 L421.3 783.2" fill="none" stroke-width="12" stroke-linecap="round"/>
-            <path class="m-face" d="M368.1 727.3 L432.9 769.7" fill="none" stroke-width="12" stroke-linecap="round"/>
-            <path class="m-face" d="M464.8 766.6 Q516 707.4 567.2 763.4" fill="none" stroke-width="18.4" stroke-linecap="round"/>
-          </g>
-        </g>
+        <!-- shared mascot (pulse layer + rabbit) is inserted here by buildMascot() -->
       </svg>
     </div>
 
+    <!-- Single source of the rabbit mascot drawing. Cloned by buildMascot() into
+         #bunny-svg (home stage) and #os3-mascot-svg (OS3 card corner) so there is
+         one drawing, not two drifting copies. Traced from the reference GIF frame
+         (frame 0 of rabbit_r1_playful): body space 103x135, placed by
+         translate(75.59 8.19) scale(2.0272) in the 360x300 stage; body fill footprint
+         201x264 px on screen. Path coordinates are the line-centre outline: the trace
+         inset by half the 4-unit line (x' = x * 0.9626 + 1.93), so the drawn outer
+         edge lands on the traced silhouette. Drawn RIM-LESS (portrait.22): flat
+         cream fill #EBE8E2 + black ink line only, no white die-cut keyline.
+         Face and accessories are sized from measurements of the same sticker
+         (head box = x 6.26..100.79, y 41.6..131.78 in body units):
+           slash/hook  ink x 0.044..0.134, y 0.524..0.607 of head box, stroke 3.8
+           X eye       ink x 0.146..0.254, y 0.648..0.783, stroke 3.8
+           arc eye     ink x 0.337..0.483, y 0.662..0.760, stroke 4.2
+         Layers, back to front:
+           .acc.a-music  band + left cup (behind the head)
+           .m-head       head (peaked ridge, 45-degree slot under the right ear)
+           .ear-slot     wrapper per ear; holds .ear-l / .ear-r (tapered blade ears,
+                         left leans ~25 deg, right flares to 99.6). Under the beanie
+                         and rain hat the wrapper is CSS-clipped to the region above
+                         the hat crown curve (#mascot-hat-clip-cold / -rainy), so the
+                         ear stops at the hat outline (portrait.23)
+           .acc.a-music  band copy clipped to the ears (crosses them in front)
+           .m-face       slash/hook at the left edge, X eye, heavier arc eye
+           .acc front    sunglasses, rain hat, knit beanie, ski goggles, scarf,
+                         headphones right cup, AR one-eye display + arm/module
+         Hats and head gear (rain hat, beanie, ski goggles, sunglasses) are painted
+         AFTER the ears so they sit over the ear bases with the ear tips showing
+         above; the beanie and rain hat crowns also span the full head width and
+         their ear clip removes everything below the crown curve (no ear base or
+         ear outline beside/below the hat). The headphone band keeps its own rule
+         (in front of the ears, behind the head). State lives on the .mascot-root
+         wrapper's data-mascot attribute. -->
+    <svg id="mascot-tpl" width="0" height="0" aria-hidden="true" focusable="false">
+      <!-- listening pulse rings: painted before the rabbit so it covers their middle -->
+      <g class="pulse-layer" aria-hidden="true">
+        <circle class="pulse p1" cx="175.2" cy="146.32" r="28.88"/>
+        <circle class="pulse p2" cx="175.2" cy="146.32" r="28.88"/>
+        <circle class="pulse p3" cx="175.2" cy="146.32" r="28.88"/>
+      </g>
+      <g class="bunny-hop">
+        <g class="bunny-body" transform="translate(75.59 8.19) scale(2.0272)">
+
+          <!-- music, behind the head: the headband's left leg and the left cup are
+               painted BEFORE the head, so the opaque head fill, its ink line and the
+               face strokes cover them - the band tucks behind the head's left edge
+               (never over the face or eye) and the left cup shows only as the outer
+               crescent, like the reference headset sticker. The band is drawn again
+               after the ears, clipped to the ear silhouettes, so it passes IN FRONT
+               of the ears. -->
+          <g class="acc a-music">
+            <path class="m-band" d="M 5.3 102.04 C 5.3 61.61 25.03 32.73 52.95 32.73 C 80.86 32.73 100.6 61.61 100.6 102.04"/>
+            <circle class="m-cup" cx="4.34" cy="103.97" r="13.09"/>
+            <circle class="m-driver" cx="4.34" cy="103.97" r="5.39"/>
+            <circle class="m-driver-dot" cx="4.34" cy="103.97" r="2.12"/>
+          </g>
+
+          <!-- head: peaked ridge between the ears, 45-degree slot edge under the
+               right ear, chamfered bottom corners, vertical sides at x 4.5 / 102.7 -->
+          <path class="m-head" d="M 57.28 41.78 L 64.69 41.59 L 99.63 77.01 Q 100.79 78.55 100.79 81.34 L 100.79 102.04 Q 100.79 108.78 94.63 113.21 L 68.16 127.65 Q 64.02 131.78 53.33 131.78 Q 42.65 131.78 38.51 127.65 L 12.04 113.21 Q 6.26 108.78 6.26 102.04 L 6.26 77.49 Q 6.26 72.01 10.21 69.5 Z"/>
+
+          <!-- ears: tapered blade ears (left leans out ~25 deg, right flares).
+               Each sits in an .ear-slot wrapper that does not animate: under the
+               beanie / rain hat CSS clips the wrapper to the region above the hat's
+               crown curve (#mascot-hat-clip-cold / -rainy), so the ear base stops
+               at the hat outline and only the tip pokes out above it. The inner
+               .ear groups still do the ear-flick rotation. -->
+          <g class="ear-slot"><g class="ear ear-l"><path class="m-ear" d="M 2.51 9.15 C 2.22 6.36 3.47 3.86 5.78 3.09 C 7.13 2.6 8.86 2.7 11.17 3.47 L 37.74 12.71 Q 40.82 13.87 41.78 16.95 L 53.91 42.84 C 47.36 52.76 38.51 58.15 30.62 57.95 C 26.57 57.76 24.07 56.12 21.95 53.53 Z"/></g></g>
+          <g class="ear-slot"><g class="ear ear-r"><path class="m-ear" d="M 67.96 15.89 C 67.96 10.11 69.41 7.51 72.39 7.22 C 74.9 7.03 76.82 8.57 78.55 11.36 L 94.53 26.96 Q 97.8 30.04 97.8 34.66 L 97.42 77.59 Q 97.61 81.44 93.38 80.29 L 68.73 56.22 Q 67.77 55.07 67.77 53.14 Z"/></g></g>
+
+          <!-- music, in front of the ears: the same band clipped to the ears (see
+               #mascot-ear-clip); the head still covers it where it overlaps the head -->
+          <g class="acc a-music" clip-path="url(#mascot-ear-clip)">
+            <path class="m-band" d="M 5.3 102.04 C 5.3 61.61 25.03 32.73 52.95 32.73 C 80.86 32.73 100.6 61.61 100.6 102.04"/>
+          </g>
+
+          <!-- face: cut-out strokes only, sized from the reference sticker -
+               slash/hook at the left edge (x 0.04..0.13, y 0.52..0.61 of the head
+               box), X eye (0.15..0.25, 0.65..0.78), heavier arc eye (0.34..0.48,
+               0.66..0.76). No mouth, no nose. -->
+          <path class="m-face" d="M 12.4 93.6 C 12.5 92.0 13.5 90.9 14.9 90.9 C 16.2 90.9 17.0 92.3 17.0 94.4" stroke-width="3.8"/>
+          <path class="m-face" d="M 22.0 102.2 L 28.6 110.2" stroke-width="3.8"/>
+          <path class="m-face" d="M 28.6 102.2 L 22.0 110.2" stroke-width="3.8"/>
+          <path class="m-face" d="M 39.8 106.2 C 40.4 104.0 42.8 103.3 45.4 103.3 C 47.9 103.4 50.0 105.4 50.2 109.8" stroke-width="4.2"/>
+
+          <!-- accessory parts in front of the head; hats sit OVER the ear bases
+               (painted after the ears), ear tips poke out above them -->
+
+          <g class="acc a-sunny">
+            <path class="m-arm" d="M 14.6 102.9 L 7.4 100.2"/>
+            <path class="m-arm" d="M 55.5 101.8 L 98.8 95.9"/>
+            <circle class="m-frame" cx="24.8" cy="106.2" r="9.9"/>
+            <circle class="m-frame" cx="45.6" cy="105.8" r="9.9"/>
+            <path class="m-arm" d="M 34.4 103.5 Q 35.1 102.4 35.9 103.4"/>
+            <circle class="m-lens" cx="24.8" cy="106.2" r="6.4"/>
+            <circle class="m-lens" cx="45.6" cy="105.8" r="6.4"/>
+            <path class="m-glint" d="M 21.3 109.3 l 4.8 -5.0"/>
+            <path class="m-glint" d="M 42.1 108.9 l 4.8 -5.0"/>
+          </g>
+
+          <!-- rain hat (bucket hat): the crown spans the full head width (portrait.23)
+               so the ears are clipped at its top curve (see #mascot-hat-clip-rainy)
+               and only the tips emerge above the crown outline. -->
+          <g class="acc a-rainy">
+            <path class="m-hat" d="M 6 60 C 6 35 22 21.5 52 20.5 C 82 21.5 98 35 98 60 Z"/>
+            <path class="m-hat-a" d="M 6 52 Q 52 43 98 52 L 98 60 Q 52 51 6 60 Z"/>
+            <path class="m-hat" d="M 3.0 58.5 Q 52 50.5 101.0 58.5 Q 104.5 66.5 96.5 72.5 Q 52 64.0 7.5 72.5 Q -0.5 66.5 3.0 58.5 Z"/>
+          </g>
+
+          <!-- knit beanie: crown spans the full head width and the cuff wraps the
+               head sides (portrait.23); ears clip at the crown curve
+               (#mascot-hat-clip-cold) so no ear base shows around the beanie. -->
+          <g class="acc a-cold">
+            <circle class="m-pom" cx="52.0" cy="10.2" r="8.2"/>
+            <path class="m-hat" d="M 4.6 62 C 4.6 37 22 20 52 18.6 C 82 20 99.4 37 99.4 62 Z"/>
+            <path class="m-knit" d="M 21 52 C 21 41 26 31 34 24.5"/>
+            <path class="m-knit" d="M 33 48 C 34 39 38 29 43 22.5"/>
+            <path class="m-knit" d="M 44 46.5 C 45 37 47 27 50 20.3"/>
+            <path class="m-knit" d="M 60 46.5 C 59 37 57 27 54 20.3"/>
+            <path class="m-knit" d="M 71 48 C 70 39 66 29 61 22.5"/>
+            <path class="m-knit" d="M 83 52 C 83 41 78 31 70 24.5"/>
+            <path class="m-hat-a" d="M 2.8 53.6 Q 52 43.4 101.2 53.6 L 101.2 67.2 Q 52 57.0 2.8 67.2 Z"/>
+            <path class="m-rib" d="M 16 51.4 L 16 64.7"/>
+            <path class="m-rib" d="M 28 49.9 L 28 63.2"/>
+            <path class="m-rib" d="M 40 49.0 L 40 62.3"/>
+            <path class="m-rib" d="M 52 48.7 L 52 62.0"/>
+            <path class="m-rib" d="M 64 49.0 L 64 62.3"/>
+            <path class="m-rib" d="M 76 49.9 L 76 63.2"/>
+            <path class="m-rib" d="M 88 51.4 L 88 64.7"/>
+          </g>
+
+          <g class="acc a-snowy">
+            <path class="m-strap" d="M 4.5 98.5 Q 52 92.5 99.5 97.5 L 99.5 111.0 Q 52 105.5 4.5 112.5 Z"/>
+            <rect class="m-frame" x="12.5" y="87.5" width="52.0" height="28.0" rx="13.0"/>
+            <rect class="m-lens" x="16.8" y="91.4" width="43.4" height="20.2" rx="9.5"/>
+            <path class="m-glint" d="M 24.5 101.4 l 8.2 -5.2"/>
+            <path class="m-glint" d="M 38.0 102.2 l 4.2 -2.6"/>
+          </g>
+
+          <g class="acc a-windy">
+            <path class="m-cloth-fill" d="M 2.89 109.74 Q 23.11 117.44 52.95 119.37 Q 82.79 117.44 99.15 109.74 L 99.15 124.18 Q 82.79 136.69 52.95 137.66 Q 23.11 136.69 2.89 124.18 Z"/>
+            <path class="m-cloth-fill" d="M 98.19 111.67 Q 110.7 103.97 122.26 109.74 Q 126.11 117.44 118.4 123.22 L 110.7 131.88 Q 103 132.84 98.19 124.18 Z"/>
+            <g class="m-stripes" clip-path="url(#mascot-scarf-clip)">
+              <path d="M 17.33 109.74 L 14.44 138.62"/>
+              <path d="M 33.7 113.59 L 31.77 140.54"/>
+              <path d="M 52.95 115.52 L 52.95 141.51"/>
+              <path d="M 72.2 113.59 L 73.16 140.54"/>
+              <path d="M 88.56 110.7 L 90.49 138.62"/>
+              <path d="M 107.82 103.97 L 105.89 134.77"/>
+              <path d="M 119.37 106.85 L 121.29 132.84"/>
+            </g>
+            <path class="m-cloth-line" d="M 2.89 109.74 Q 23.11 117.44 52.95 119.37 Q 82.79 117.44 99.15 109.74 L 99.15 124.18 Q 82.79 136.69 52.95 137.66 Q 23.11 136.69 2.89 124.18 Z"/>
+            <path class="m-cloth-line" d="M 98.19 111.67 Q 110.7 103.97 122.26 109.74 Q 126.11 117.44 118.4 123.22 L 110.7 131.88 Q 103 132.84 98.19 124.18 Z"/>
+            <rect class="m-knot" x="92.41" y="108.78" width="13.48" height="18.29" rx="4.81"/>
+          </g>
+
+          <g class="acc a-music">
+            <circle class="m-cup" cx="99.63" cy="102.04" r="13.09"/>
+            <circle class="m-driver" cx="99.63" cy="102.04" r="5.39"/>
+            <circle class="m-driver-dot" cx="99.63" cy="102.04" r="2.12"/>
+            <path class="m-cup-hl" d="M 94.0 96.2 Q 91.0 99.0 91.2 103.6"/>
+          </g>
+
+          <g class="acc a-query">
+            <path class="m-arm" d="M 65.4 100.8 L 93.4 94.3"/>
+            <rect class="m-module" x="84.71" y="88.08" width="13.48" height="11.55" rx="3.37"/>
+            <rect class="m-visorf" x="33.5" y="92.5" width="32.0" height="24.5" rx="8.0"/>
+            <rect class="m-lens" x="36.9" y="96.4" width="25.2" height="16.9" rx="5.0"/>
+            <rect class="m-hud" x="39.8" y="101.2" width="11.2" height="4.2" rx="2.1"/>
+            <rect class="m-hud m-hud-dim" x="52.7" y="101.2" width="6.0" height="4.2" rx="2.1"/>
+            <path class="m-hud-line" d="M 40.0 108.4 h 8.2"/>
+          </g>
+        </g>
+      </g>
+    </svg>
     <div class="np-strip" id="home-np-strip">
       <span class="np-strip-ic" aria-hidden="true">
         <svg class="note-ic" viewBox="0 0 24 24" width="16" height="16"><path d="M9 18.2a2.6 2.6 0 1 1-1.6-2.4V6.2l10-2.4v10.9a2.6 2.6 0 1 1-1.6-2.4V8.1L9 9.7z" fill="currentColor"/></svg>
@@ -182,13 +359,14 @@
       </button>
     </div>
 
-    <div class="home-hint" id="home-hint">Dial · swipe · 1–4 · Hold back = settings · Press dial to talk</div>
+    <div class="home-hint" id="home-hint">Dial · swipe · 1–3 · Hold back = settings · Press dial to talk</div>
   </section>
 
   <!-- ============================== PLAYING ============================== -->
   <!-- Vertically paged: page 0 = album art + controls, page 1 = live lyrics,
-       page 2 = playlists. Swipe up/down moves between pages; a horizontal
-       swipe still changes cards. The dial wheel scrolls the page's list. -->
+       page 2 = playlists. Swipe up/down moves between pages and wraps
+       (2 -> 0, 0 -> 2); a horizontal swipe still changes cards. The dial
+       wheel scrolls the page's list. -->
   <section class="card card-playing" id="card-playing" hidden>
     <header class="card-head">
       <div class="eyebrow"><span class="live-dot" aria-hidden="true"></span>Now Playing</div>
@@ -199,7 +377,7 @@
       <div class="np-page np-page-controls" data-np-page="0">
         <div class="np-full">
           <div class="art-wrap">
-            <img id="np-art" class="art" alt="Album art" width="336" height="336">
+            <img id="np-art" class="art" alt="Album art" width="336" height="336" draggable="false">
           </div>
           <div class="np-meta">
             <div id="np-title" class="np-title">—</div>
@@ -274,73 +452,12 @@
       </div>
     </div>
 
+    <!-- Vertical page stack indicator: a column of dots at the right edge,
+         vertically centred (only the playing card has these). -->
     <div id="np-page-dots" class="np-page-dots" aria-hidden="true">
       <span class="np-dot is-active" data-np-dot="0"></span>
       <span class="np-dot" data-np-dot="1"></span>
       <span class="np-dot" data-np-dot="2"></span>
-    </div>
-  </section>
-
-  <!-- ============================== STATUS ============================== -->
-  <section class="card card-status" id="card-status" hidden>
-    <header class="card-head">
-      <div class="eyebrow">Status</div>
-      <div id="status-updated" class="head-meta"></div>
-    </header>
-
-    <div class="status-scroll">
-      <div class="section-label">Connection</div>
-      <div class="panel">
-        <div class="row">
-          <span class="row-label">Network</span>
-          <span id="status-network" class="row-val dot" data-state="unknown">Unknown</span>
-        </div>
-        <div class="row">
-          <span class="row-label">Bluetooth tether</span>
-          <span id="status-btnet" class="row-val dot" data-state="unknown">Unknown</span>
-        </div>
-        <div class="row">
-          <span class="row-label">Daemon</span>
-          <span id="status-daemon" class="row-val dot" data-state="unknown">Connecting…</span>
-        </div>
-        <div class="row">
-          <span class="row-label">Spotify</span>
-          <span id="status-auth" class="row-val dot" data-state="unknown">Unknown</span>
-        </div>
-      </div>
-
-      <div class="section-label">Bluetooth devices</div>
-      <div id="status-btdevices" class="panel bt-list">
-        <div class="bt-empty">No paired devices</div>
-      </div>
-
-      <div class="section-label">Sky</div>
-      <div class="panel">
-        <div class="row">
-          <span class="row-label">Location</span>
-          <span id="status-location" class="row-val">Maple Valley, WA</span>
-        </div>
-        <div class="row">
-          <span class="row-label">Sunrise</span>
-          <span id="status-sunrise" class="row-val">--:--</span>
-        </div>
-        <div class="row">
-          <span class="row-label">Sunset</span>
-          <span id="status-sunset" class="row-val">--:--</span>
-        </div>
-        <div class="row">
-          <span class="row-label">Day length</span>
-          <span id="status-daylength" class="row-val">--</span>
-        </div>
-        <div class="row">
-          <span class="row-label">Weather</span>
-          <span id="status-weather" class="row-val">Connecting…</span>
-        </div>
-        <div class="row">
-          <span class="row-label">Clock offset</span>
-          <span id="status-offset" class="row-val">UTC-08:00 (-480 min)</span>
-        </div>
-      </div>
     </div>
   </section>
 
@@ -358,6 +475,7 @@
         <button class="os3-chip" type="button" data-prompt="What's on my plate today?">What's on my plate?</button>
         <button class="os3-chip" type="button" data-prompt="Anything I should know right now?">Anything new?</button>
         <button class="os3-chip" type="button" data-prompt="Give me a one-line status of what you're working on.">Running tasks</button>
+        <button class="os3-chip" type="button" data-prompt="What should I do next?">What's next?</button>
       </div>
       <div class="os3-voice">
         <button id="os3-mic" class="os3-mic" type="button" aria-label="Talk to OS3">
@@ -367,6 +485,15 @@
         <span id="os3-voice-hint" class="os3-voice-hint">Say “hey Mira” or tap Talk</span>
       </div>
     </div>
+
+    <!-- OS3 card corner: a second instance of the same rabbit drawing (cloned from
+         #mascot-tpl). OS3-only states: AR one-eye display while a query is in
+         flight, listening pulses while the helper listens, otherwise plain.
+         Sized by --os3-mascot-w; sits right of the chips/Talk row, above the nav
+         dots; the prompts and voice row keep clear of it (margin-right). -->
+    <div class="os3-mascot mascot-root" id="os3-mascot" data-mascot="default" aria-hidden="true">
+      <svg id="os3-mascot-svg" viewBox="44 -28 268 322" width="268" height="322" focusable="false"></svg>
+    </div>
   </section>
 </main>
 
@@ -374,7 +501,6 @@
 <nav id="nav" aria-label="Cards">
   <button class="nav-dot is-active" type="button" data-card="home" aria-label="Home"></button>
   <button class="nav-dot" type="button" data-card="playing" aria-label="Now playing"></button>
-  <button class="nav-dot" type="button" data-card="status" aria-label="Status"></button>
   <button class="nav-dot" type="button" data-card="os3" aria-label="OS3"></button>
 </nav>
 
@@ -437,37 +563,100 @@
 </div>
 
 <!-- Settings sheet: the only entry is a long press of Back (left of the dial);
-     it is not a card, so swipe and the dial never land on it. -->
+     it is not a card, so swipe, the dial and the presets never land on it.
+     Below the three entries it carries the Status content (connection,
+     Bluetooth devices, sky) in the same scroll column. -->
 <div id="settings-overlay" class="sheet" hidden>
   <div class="sheet-head">
     <div class="eyebrow">Settings</div>
     <button id="settings-close" class="sheet-close" type="button">Close</button>
   </div>
   <div class="sheet-body">
-    <div class="panel settings-list">
-      <button id="settings-bt" class="settings-row" type="button">
-        <span class="settings-row-main">
-          <span class="settings-row-name">Bluetooth</span>
-          <span class="settings-row-sub">Pair / manage devices</span>
-        </span>
-        <svg class="settings-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
-      <button id="settings-hw" class="settings-row" type="button">
-        <span class="settings-row-main">
-          <span class="settings-row-name">Wake word</span>
-          <span class="settings-row-sub"><span id="hw-current">Hey Mira</span></span>
-        </span>
-        <svg class="settings-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
-      <button id="settings-os3" class="settings-row" type="button">
-        <span class="settings-row-main">
-          <span class="settings-row-name">Connect OS3</span>
-          <span id="os3-conn-state" class="settings-row-sub">No token</span>
-        </span>
-        <svg class="settings-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
+    <div class="settings-scroll">
+      <div class="panel settings-list">
+        <button id="settings-bt" class="settings-row" type="button">
+          <span class="settings-row-main">
+            <span class="settings-row-name">Bluetooth</span>
+            <span class="settings-row-sub">Pair / manage devices</span>
+          </span>
+          <svg class="settings-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button id="settings-hw" class="settings-row" type="button">
+          <span class="settings-row-main">
+            <span class="settings-row-name">Wake word</span>
+            <span class="settings-row-sub"><span id="hw-current">Hey Mira</span></span>
+          </span>
+          <svg class="settings-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button id="settings-os3" class="settings-row" type="button">
+          <span class="settings-row-main">
+            <span class="settings-row-name">Connect OS3</span>
+            <span id="os3-conn-state" class="settings-row-sub">No token</span>
+          </span>
+          <svg class="settings-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+
+      <div class="section-label settings-section-head">
+        <span>Status</span>
+        <span id="status-updated" class="section-meta"></span>
+      </div>
+
+      <div class="section-label">Connection</div>
+      <div class="panel">
+        <div class="row">
+          <span class="row-label">Network</span>
+          <span id="status-network" class="row-val dot" data-state="unknown">Unknown</span>
+        </div>
+        <div class="row">
+          <span class="row-label">Bluetooth tether</span>
+          <span id="status-btnet" class="row-val dot" data-state="unknown">Unknown</span>
+        </div>
+        <div class="row">
+          <span class="row-label">Daemon</span>
+          <span id="status-daemon" class="row-val dot" data-state="unknown">Connecting…</span>
+        </div>
+        <div class="row">
+          <span class="row-label">Spotify</span>
+          <span id="status-auth" class="row-val dot" data-state="unknown">Unknown</span>
+        </div>
+      </div>
+
+      <div class="section-label">Bluetooth devices</div>
+      <div id="status-btdevices" class="panel bt-list">
+        <div class="bt-empty">No paired devices</div>
+      </div>
+
+      <div class="section-label">Sky</div>
+      <div class="panel">
+        <div class="row">
+          <span class="row-label">Location</span>
+          <span id="status-location" class="row-val">Maple Valley, WA</span>
+        </div>
+        <div class="row">
+          <span class="row-label">Sunrise</span>
+          <span id="status-sunrise" class="row-val">--:--</span>
+        </div>
+        <div class="row">
+          <span class="row-label">Sunset</span>
+          <span id="status-sunset" class="row-val">--:--</span>
+        </div>
+        <div class="row">
+          <span class="row-label">Day length</span>
+          <span id="status-daylength" class="row-val">--</span>
+        </div>
+        <div class="row">
+          <span class="row-label">Weather</span>
+          <span id="status-weather" class="row-val">Connecting…</span>
+        </div>
+        <div class="row">
+          <span class="row-label">Clock offset</span>
+          <span id="status-offset" class="row-val">UTC-08:00 (-480 min)</span>
+        </div>
+      </div>
+
+      <div class="bt-help">Hold the Back button (left of the dial) for about a second to open Settings. A short press closes an open sheet or returns Home.</div>
     </div>
-    <div class="bt-help">Hold the Back button (left of the dial) for about a second to open Settings. A short press closes an open sheet or returns Home.</div>
   </div>
 </div>
 
@@ -492,6 +681,15 @@
   <div id="screensaver-time">00:00</div>
 </div>
 
-<script src="app.js"></script>
+<!-- Plain scripts, no bundler (Chromium 69). Order matters: each part publishes
+     to window.__ct; later parts alias what they need at load time. -->
+<script src="app-core.js"></script>
+<script src="app-data.js"></script>
+<script src="app-render.js"></script>
+<script src="app-sheets.js"></script>
+<script src="app-os3.js"></script>
+<script src="app-voice.js"></script>
+<script src="app-input.js"></script>
+<script src="app-main.js"></script>
 </body>
 </html>

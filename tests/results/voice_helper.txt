@@ -21,6 +21,13 @@ PASS  CGI /hotword rejects an unknown model
 PASS  CGI /hotword rejects a path-like id
 PASS  rejected ids do not change wake.name
 PASS  CGI /hotword list shows the saved selection
+PASS  CGI /backlight reports the panel on
+PASS  CGI /backlight reports current brightness
+PASS  CGI /backlight?state=off writes brightness 0
+PASS  CGI /backlight?state=off saves the previous level
+PASS  a second off keeps the saved brightness
+PASS  CGI /backlight?state=on restores the exact level
+PASS  CGI /backlight answers 503 with no writable device
 PASS  CGI /os3key sends CORS *
 PASS  CGI /os3key reports no token before handover
 PASS  CGI /os3key refuses ?token=1 from the tether host
@@ -47,4 +54,4 @@ PASS  helper exits on SIGTERM
 PASS  no stub child processes left running
 PASS  helper loads the selected wake model on restart (jarvis.tflite)
 PASS  helper does not load hey_mira.tflite when jarvis is selected
-{"passed":49,"failed":0,"total":49}
+{"passed":56,"failed":0,"total":56}
