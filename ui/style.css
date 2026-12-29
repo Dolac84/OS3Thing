@@ -391,9 +391,9 @@ body.is-veiled .np-page.is-page-prev { animation-play-state: paused; }
    tapered blade ears. One drawing lives in #mascot-tpl and is cloned into
    #bunny-svg (home) and #os3-mascot-svg (OS3 card corner); each instance is a
    .mascot-root whose data-mascot attribute shows exactly one .acc accessory set.
-   Artwork is drawn in a 103x135 body space (traced from the reference GIF frame)
-   and placed by .bunny-body's translate(75.59 8.19) scale(2.0272) inside the
-   360x300 stage; the path numbers are the traced outline inset by half the line
+   Artwork is drawn in a 103x139 body space (canonical mark proportions, width:height
+   0.74, ears top 40%) and placed by .bunny-body's translate(79.05 11.5) scale(1.96)
+   inside the 360x300 stage; the path numbers are the traced outline inset by half the line
    (x * 0.9626 + 1.93) so the drawn outer edge lands on the trace.
    The hop/sway wrapper moves the whole mascot; the ear-flick groups (.ear-l /
    .ear-r) rotate about their own base. */
@@ -416,9 +416,9 @@ body.is-veiled .np-page.is-page-prev { animation-play-state: paused; }
   75% { transform: translate(3px, -9px) rotate(1deg); }
 }
 
-/* body-space strokes: outline 4, face 3.8 / 4.2 (sized from the reference face).
+/* body-space strokes: outline 6.2 (~6% of mark width, style guide), face 6.2 / 7.0.
    Portrait.22: rim-less - cream fill + black ink line only, no white keyline. */
-.m-head, .m-ear { fill: #ebe8e2; stroke: #000; stroke-width: 4; stroke-linejoin: round; }
+.m-head, .m-ear { fill: #ebe8e2; stroke: #000; stroke-width: 6.2; stroke-linejoin: round; }
 .m-face { fill: none; stroke: #000; stroke-linecap: round; stroke-linejoin: round; }
 
 .ear, .ear-l, .ear-r, .ear-l-key, .ear-r-key {
@@ -464,32 +464,32 @@ body.is-veiled .np-page.is-page-prev { animation-play-state: paused; }
 #bunny[data-mascot="query"] .zzz { display: none; }
 
 /* accessory paint: flat fills only, same black line weight, accent = page --accent */
-.m-hat { fill: #ebe8e2; stroke: #000; stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; }
-.m-hat-a { fill: #ffcf8a; stroke: #000; stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; }
-.m-hatf { fill: #ffcf8a; stroke: #000; stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; }
-.m-bandfill { fill: #ffcf8a; stroke: #000; stroke-width: 3.4; stroke-linejoin: round; }
-.m-strap { fill: #161a2a; stroke: #000; stroke-width: 4; stroke-linejoin: round; }
-.m-frame { fill: #ffcf8a; stroke: #000; stroke-width: 4; }
-.m-visorf { fill: #ffcf8a; stroke: #000; stroke-width: 4; stroke-linejoin: round; }
-.m-lens { fill: #101420; stroke: #000; stroke-width: 2.6; }
+.m-hat { fill: #ebe8e2; stroke: #000; stroke-width: 6.2; stroke-linejoin: round; stroke-linecap: round; }
+.m-hat-a { fill: #ffcf8a; stroke: #000; stroke-width: 6.2; stroke-linejoin: round; stroke-linecap: round; }
+.m-hatf { fill: #ffcf8a; stroke: #000; stroke-width: 6.2; stroke-linejoin: round; stroke-linecap: round; }
+.m-bandfill { fill: #ffcf8a; stroke: #000; stroke-width: 5.2; stroke-linejoin: round; }
+.m-strap { fill: #161a2a; stroke: #000; stroke-width: 6.2; stroke-linejoin: round; }
+.m-frame { fill: #ffcf8a; stroke: #000; stroke-width: 6.2; }
+.m-visorf { fill: #ffcf8a; stroke: #000; stroke-width: 6.2; stroke-linejoin: round; }
+.m-lens { fill: #101420; stroke: #000; stroke-width: 3.4; }
 .m-glint { fill: none; stroke: #f7f0e2; stroke-width: 1.8; stroke-linecap: round; }
-.m-arm { fill: none; stroke: #000; stroke-width: 4.2; stroke-linecap: round; }
-.m-rib { fill: none; stroke: #000; stroke-width: 2.6; stroke-linecap: round; }
-.m-knit { fill: none; stroke: #000; stroke-width: 2.4; stroke-linecap: round; }
-.m-cup-hl { fill: none; stroke: #000; stroke-width: 2.4; stroke-linecap: round; }
-.m-pom { fill: #ffcf8a; stroke: #000; stroke-width: 4; }
+.m-arm { fill: none; stroke: #000; stroke-width: 6.5; stroke-linecap: round; }
+.m-rib { fill: none; stroke: #000; stroke-width: 3.4; stroke-linecap: round; }
+.m-knit { fill: none; stroke: #000; stroke-width: 3.2; stroke-linecap: round; }
+.m-cup-hl { fill: none; stroke: #000; stroke-width: 3.2; stroke-linecap: round; }
+.m-pom { fill: #ffcf8a; stroke: #000; stroke-width: 6.2; }
 .m-cloth-fill { fill: #ebe8e2; stroke: none; }
-.m-cloth-line { fill: none; stroke: #000; stroke-width: 4; stroke-linejoin: round; }
+.m-cloth-line { fill: none; stroke: #000; stroke-width: 6.2; stroke-linejoin: round; }
 .m-stripes { fill: none; stroke: #ffcf8a; stroke-width: 7.5; }
-.m-knot { fill: #ffcf8a; stroke: #000; stroke-width: 4; }
-.m-band { fill: none; stroke: #000; stroke-width: 8; stroke-linecap: round; }
-.m-cup { fill: #ffcf8a; stroke: #000; stroke-width: 4; }
+.m-knot { fill: #ffcf8a; stroke: #000; stroke-width: 6.2; }
+.m-band { fill: none; stroke: #000; stroke-width: 10.5; stroke-linecap: round; }
+.m-cup { fill: #ffcf8a; stroke: #000; stroke-width: 6.2; }
 .m-driver { fill: #000; }
 .m-driver-dot { fill: #ffcf8a; }
 .m-hud { fill: #ffcf8a; }
 .m-hud-dim { opacity: 0.55; }
 .m-hud-line { fill: none; stroke: #ffcf8a; stroke-width: 2.4; stroke-linecap: round; }
-.m-module { fill: #ffcf8a; stroke: #000; stroke-width: 3.6; }
+.m-module { fill: #ffcf8a; stroke: #000; stroke-width: 5.6; }
 
 /* Listening: perked, faster ears and hop, plus pulse waves that ring out from
    the centre of the mascot. The wave layer comes before the rabbit in the SVG,
@@ -2028,7 +2028,7 @@ body.is-veiled #bunny-svg * { animation-play-state: paused; }
   to { width: 372px; }
 }
 
-.bs-shape { fill: #ebe8e2; stroke: #000; stroke-width: 4; stroke-linejoin: round; }
+.bs-shape { fill: #ebe8e2; stroke: #000; stroke-width: 6.2; stroke-linejoin: round; }
 .bs-face { fill: none; stroke: #000; stroke-linecap: round; stroke-linejoin: round; }
 
 .bs-bop {
@@ -2700,3 +2700,118 @@ body.theme-winthing #screensaver-time {
   color: var(--wa-green);
   text-shadow: 0 0 44px rgba(61, 255, 110, 0.35);
 }
+
+/* ===========================================================================
+   portrait.29: motion + ambient effects (quality setting: off / subtle / full)
+   ===========================================================================
+   Everything here is transform/opacity only (plus one blur filter on the
+   album-art glow and one canvas behind the content). The Settings sheet's
+   "Motion & ambient" row sets body[data-fx]; body.is-reduced-motion (from the
+   OS prefers-reduced-motion query) disables slides, particles and the glow
+   pulse whatever the level is. */
+
+/* one ambient canvas behind the content: dust sprites + parallax frame budget */
+#ambient {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 480px;
+  height: 800px;
+  z-index: 1;
+  pointer-events: none;
+  display: block;
+}
+body[data-fx="off"] #ambient { display: none; }
+
+/* album art: breathing glow behind the art (blurred, scaled copy of the art) */
+.art-wrap { position: relative; }
+.art-wrap .art { position: relative; z-index: 1; }
+.art-glow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 340px;
+  height: 340px;
+  margin: -170px 0 0 -170px;
+  border-radius: 24px;
+  object-fit: cover;
+  filter: blur(26px) saturate(1.15);
+  opacity: 0.32;
+  transform: scale(1.08);
+  animation: artGlow 5.6s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 0;
+}
+@keyframes artGlow {
+  0%, 100% { opacity: 0.30; transform: scale(1.08); }
+  50% { opacity: 0.56; transform: scale(1.17); }
+}
+body[data-fx="off"] .art-glow { animation: none; opacity: 0; }
+body[data-fx="full"] .art-glow { filter: blur(30px) saturate(1.22); }
+body.is-reduced-motion .art-glow { animation: none; opacity: 0.22; transform: scale(1.04); }
+body.is-reduced-motion #ambient { display: none; }
+
+/* outgoing card / page slide: 160 ms, fade + 22 px opposite the incoming side */
+@keyframes cardLeaveNext {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(-22px); }
+}
+@keyframes cardLeavePrev {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(22px); }
+}
+.card.is-leave-next { animation: cardLeaveNext 160ms cubic-bezier(0.4, 0, 0.8, 1) both; }
+.card.is-leave-prev { animation: cardLeavePrev 160ms cubic-bezier(0.4, 0, 0.8, 1) both; }
+@keyframes npPageLeaveNext {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(-22px); }
+}
+@keyframes npPageLeavePrev {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(22px); }
+}
+.np-page.is-leave-next { animation: npPageLeaveNext 160ms cubic-bezier(0.4, 0, 0.8, 1) both; }
+.np-page.is-leave-prev { animation: npPageLeavePrev 160ms cubic-bezier(0.4, 0, 0.8, 1) both; }
+body.is-veiled .card.is-leave-next,
+body.is-veiled .card.is-leave-prev,
+body.is-veiled .np-page.is-leave-next,
+body.is-veiled .np-page.is-leave-prev { animation-play-state: paused; }
+
+/* list settle: short spring (~300 ms) on list rows when a list page is shown */
+@keyframes listSettle {
+  0% { opacity: 0.3; transform: translateY(9px); }
+  60% { opacity: 1; transform: translateY(-2px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+.is-settling > * { animation: listSettle 300ms cubic-bezier(0.2, 0.9, 0.3, 1.12) both; }
+.is-settling > *:nth-child(2) { animation-delay: 18ms; }
+.is-settling > *:nth-child(3) { animation-delay: 36ms; }
+.is-settling > *:nth-child(4) { animation-delay: 54ms; }
+.is-settling > *:nth-child(5) { animation-delay: 72ms; }
+.is-settling > *:nth-child(6) { animation-delay: 90ms; }
+.is-settling > *:nth-child(7) { animation-delay: 108ms; }
+.is-settling > *:nth-child(8) { animation-delay: 126ms; }
+
+/* quality off / reduced motion: no slides at all (the switch is instant) */
+body[data-fx="off"] .card.is-enter-next,
+body[data-fx="off"] .card.is-enter-prev,
+body[data-fx="off"] .card.is-leave-next,
+body[data-fx="off"] .card.is-leave-prev,
+body[data-fx="off"] .np-page.is-page-next,
+body[data-fx="off"] .np-page.is-page-prev,
+body[data-fx="off"] .np-page.is-leave-next,
+body[data-fx="off"] .np-page.is-leave-prev,
+body[data-fx="off"] .is-settling > *,
+body.is-reduced-motion .card.is-enter-next,
+body.is-reduced-motion .card.is-enter-prev,
+body.is-reduced-motion .card.is-leave-next,
+body.is-reduced-motion .card.is-leave-prev,
+body.is-reduced-motion .np-page.is-page-next,
+body.is-reduced-motion .np-page.is-page-prev,
+body.is-reduced-motion .np-page.is-leave-next,
+body.is-reduced-motion .np-page.is-leave-prev,
+body.is-reduced-motion .is-settling > * { animation: none !important; }
+
+/* prefers-reduced-motion is honoured through body.is-reduced-motion (set by
+   app-sheets.js / app-main.js from window.matchMedia); no @media block so the
+   style sheet stays Chromium-69 clean. */

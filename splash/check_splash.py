@@ -31,9 +31,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(HERE)
 BASE_ZIP = os.path.join(PROJECT, "cache", "mira_firmware_v1.3.0.zip")
 
-# vector mascot bounds from ui/index.html #mascot-tpl paths + the 4-unit ink
-# line (x0,y0,x1,y1 in the 103x135 body space; portrait.22 traced mascot)
-VECTOR_BOUNDS = (0.51, 0.6, 102.79, 133.78)
+# vector mascot bounds from ui/index.html #mascot-tpl paths + the 6.2-unit ink
+# line (x0,y0,x1,y1 in the 103x139 body space; portrait.29 canonical-proportion
+# mark: aspect 0.74, ears top 40%). The pixel bbox below measures the cream
+# fill, so the expected ratio uses the bounds inset by the ink line.
+VECTOR_BOUNDS = (-0.59, -0.54, 103.89, 142.1)
+VECTOR_LINE = 6.2
 
 
 def sha(b):
@@ -105,7 +108,8 @@ def main():
                 xs.append(x)
                 ys.append(y)
     mw, mh = max(xs) - min(xs) + 1, max(ys) - min(ys) + 1
-    vr = (VECTOR_BOUNDS[2] - VECTOR_BOUNDS[0]) / float(VECTOR_BOUNDS[3] - VECTOR_BOUNDS[1])
+    vr = ((VECTOR_BOUNDS[2] - VECTOR_BOUNDS[0] - VECTOR_LINE) /
+          float(VECTOR_BOUNDS[3] - VECTOR_BOUNDS[1] - VECTOR_LINE))
     got = mw / float(mh)
     check("mascot aspect ratio matches the vector mark (no horizontal squish)",
           abs(got - vr) / vr < 0.02, "pixel %dx%d = %.3f vs vector %.3f" % (mw, mh, got, vr))

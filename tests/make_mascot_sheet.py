@@ -69,8 +69,8 @@ W, H = 1260, 1010
 sheet = Image.new("RGB", (W, H), BG)
 d = ImageDraw.Draw(sheet)
 
-d.text((24, 14), "OS3Thing mascot (portrait.23) vs reference GIF frame 0", font=f_title, fill=CREAM)
-d.text((24, 44), "Rim-less rabbit-tech drawing: flat cream fill + black ink line, no white keyline. Traced from frame 0 of rabbit_r1_playful_animated.gif (middle sticker); face sized from the measured reference. Unofficial rabbit-styled work; the character is rabbit inc.'s.", font=f_small, fill=DIM)
+d.text((24, 14), "OS3Thing mascot (portrait.29) vs reference GIF frame 0", font=f_title, fill=CREAM)
+d.text((24, 44), "Rim-less rabbit-tech drawing: flat cream fill + black ink line. Canonical mark proportions (0.74 aspect, ears 40%, head 58%) with 6-8% strokes; face from the sticky-note vocabulary (slash, X, arc). Unofficial rabbit-styled work; the character is rabbit inc.'s.", font=f_small, fill=DIM)
 
 # --- top row: reference | new default | measured notes ----------------------
 top_y, top_h = 72, 360
@@ -84,22 +84,21 @@ sheet.paste(ref, (x + (272 - ref.width) // 2, top_y + 40 + (top_h - 48 - ref.hei
 
 x = 312
 d.rounded_rectangle((x, top_y, x + 340, top_y + top_h), radius=14, fill=CARD, outline=EDGE)
-d.text((x + 12, top_y + 8), "NEW - portrait.23 default (home, 480x800)", font=f_cap, fill=ACCENT)
+d.text((x + 12, top_y + 8), "NEW - portrait.29 default (home, 480x800)", font=f_cap, fill=ACCENT)
 sheet.paste(new, (x + (340 - new.width) // 2, top_y + 40 + (top_h - 48 - new.height) // 2))
 
 x = 670
 d.rounded_rectangle((x, top_y, x + 566, top_y + top_h), radius=14, fill=CARD, outline=EDGE)
 d.text((x + 14, top_y + 8), "Measured: silhouette + face proportions", font=f_cap, fill=ACCENT)
 notes = [
-    "Silhouette IoU 0.959 against the traced frame 0 (gate >= 0.93)",
-    "body aspect 0.763 (reference 0.763); ears unchanged from the trace",
-    "Face measured from the sticker face (ink box / head box):",
-    "  slash/hook  x 0.045..0.134, y 0.526..0.607  stroke 0.040 of head W",
-    "  X eye       x 0.146..0.256, y 0.651..0.782  stroke 0.040",
-    "  arc eye     x 0.333..0.487, y 0.661..0.780  stroke 0.044 (heavier)",
-    "Reference (same sticker): 0.044..0.134 / 0.524..0.607",
-    "                          0.154..0.254 / 0.649..0.785",
-    "                          0.334..0.484 / 0.660..0.764",
+    "Canonical mark: aspect 0.741; ears top 40%, head lower 58%",
+    "Silhouette IoU 0.840 vs rabbit-favicon mark (gate >= 0.82)",
+    "ridge between ears at 0.388 of height (target ~0.40)",
+    "Ink line 6.2 units (6.0% of mark width, style guide 6-8%)",
+    "Face strokes: slash/X 6.2 (6.6% of head W), arc 7.0 (7.4%)",
+    "  slash/hook  x 0.032..0.146, y 0.509..0.623",
+    "  X eye       x 0.134..0.269, y 0.634..0.799",
+    "  arc eye     x 0.318..0.502, y 0.641..0.799 (heavier)",
     "Rim-less: cream #EBE8E2 fill + black line, no white keyline",
     "Hats/head gear painted over the ears; ear tips poke out above",
     "Beanie/rain hat clip the ears at the crown line: no ear base below",
@@ -201,14 +200,14 @@ s_ref = 430.0 / 100.1
 ref_big = ref_full.resize((int(ref_full.width * s_ref), int(ref_full.height * s_ref)), Image.LANCZOS)
 new_big = render_big_face()
 # head box on the 600x720 stage: viewBox 44 -28 268 322, body translate(75.59 8.19) scale(2.0272)
-def sx(x): return (75.59 + x * 2.0272 - 44) * (600.0 / 268.0)
-def sy(y): return (8.19 + y * 2.0272 + 28) * (720.0 / 322.0)
-head_box = (sx(6.26), sy(41.6), sx(100.79), sy(131.78))   # 99.1, 269.8 .. 528.2, 679.1
+def sx(x): return (79.05 + x * 1.96 - 44) * (600.0 / 268.0)
+def sy(y): return (11.5 + y * 1.96 + 28) * (720.0 / 322.0)
+head_box = (sx(6.26), sy(57.22), sx(100.79), sy(139.0))   # canonical lower ~58% head
 
 CW, CH = 1180, 690
 cu = Image.new("RGB", (CW, CH), BG)
 dc = ImageDraw.Draw(cu)
-dc.text((24, 14), "Face proportions: reference sticker (left) vs portrait.23 default (right), head box matched at 430 px", font=f_title, fill=CREAM)
+dc.text((24, 14), "Face proportions: reference sticker (left) vs portrait.29 default (right), head box matched at 430 px", font=f_title, fill=CREAM)
 dc.text((24, 44), "Drawn face: headless Chromium 69 render of ui/index.html #mascot-tpl at 600x720 (same markup + CSS), scaled 1.0x. Reference: frame 0, rabbit_r1_playful_animated.gif (middle sticker), 4.3x.", font=f_small, fill=DIM)
 
 # reference: head-box left at x=60, top at y=100
@@ -228,15 +227,15 @@ left_lines = [
     "arc eye  0.334..0.484  x  0.660..0.764",
 ]
 right_lines = [
-    "slash    0.045..0.134  x  0.526..0.607",
-    "X eye    0.146..0.256  x  0.651..0.782",
-    "arc eye  0.333..0.487  x  0.661..0.780",
+    "slash    0.032..0.146  x  0.509..0.623",
+    "X eye    0.134..0.269  x  0.634..0.799",
+    "arc eye  0.318..0.502  x  0.641..0.799",
 ]
 for i in range(3):
     dc.text((60, 574 + i * 22), left_lines[i], font=f_small, fill=CREAM)
     dc.text((640, 574 + i * 22), right_lines[i], font=f_small, fill=CREAM)
-dc.text((60, 648), "stroke width / head width:  slash 0.040,  X 0.040,  arc 0.044  (reference 0.040 / 0.040 / 0.044; the arc is the heavier stroke)", font=f_small, fill=DIM)
-dc.text((60, 666), "tolerance 0.02 of the head box on every edge; the old goofy face had the arc at 0.24 of head width (reference 0.15).", font=f_small, fill=DIM)
+dc.text((60, 648), "portrait.29 stroke widths: slash 6.2, X 6.2, arc 7.0 body units (~6.6% / 7.4% of head width; style guide 6-8%)", font=f_small, fill=DIM)
+dc.text((60, 666), "tolerance 0.04 of the head box (heavier ink strokes grow the ink boxes); arc remains the heavier stroke.", font=f_small, fill=DIM)
 
 out2 = os.path.join(SHOTS, "mascot_face_closeup.png")
 cu.save(out2)

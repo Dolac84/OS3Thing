@@ -124,6 +124,31 @@ The choice persists in `localStorage` key `carthing.theme.v1` (`'winthing'` |
 `app-input.js` (row click) and `app-main.js` (applied in `init` before the first
 render; `window.__dash.setTheme/toggleTheme/theme()` test seam).
 
+### Motion & ambient (portrait.29)
+
+One quality choice in the Settings sheet, row `#settings-fx` ("Motion &
+ambient: Subtle" / "Tap to switch to ..."), persisted in `localStorage`
+`carthing.fx.v1` and cycling `subtle` (default) -> `full` -> `off`.
+`body[data-fx]` drives the CSS and JS; `window.__dash.setFx / cycleFx / fx() /
+ambient()` expose it.
+
+- **Navigation motion.** Cards and playing pages keep the 220 ms slide + fade
+  (`cardEnter*`, `npPage*`, transform + opacity, 28 px); the outgoing playing
+  page slides out 160 ms (`.is-leave-*`). Lyrics/playlist lists settle with a
+  ~300 ms spring (`.is-settling > *`). Cards still hide the old card at once.
+- **Album art.** `#np-art-glow` is a blurred, scaled copy of the art breathing
+  behind it (`artGlow` 5.6 s). Pointer parallax on `.art-wrap` (transform only)
+  eases toward the pointer, capped at 4 px (subtle) / 6 px (full) each way.
+- **Ambient field.** One `#ambient` 480x800 canvas behind the content draws
+  flat LCD dust squares (14 subtle / 30 full; WinThing green + accent, cream on
+  Mira). Stopped under the veil/screensaver, when the page is hidden, at fx off
+  and under `body.is-reduced-motion`.
+- **Reduced motion** comes from `window.matchMedia('(prefers-reduced-motion:
+  reduce)')` -> `body.is-reduced-motion`: no slides, no particles, no glow
+  pulse. No `@media` block, so the CSS stays Chromium-69 clean.
+- No analyser/FFT was added (the WinThing 19-bar `#np-spectrum` stays an
+  activity indicator), and no per-element box-shadows.
+
 ### The rabbit mascot
 
 The home-card character is drawn in the rabbit-tech style and **traced from
@@ -134,9 +159,15 @@ inc.'s character, used here unofficially, not ours). Head only, cream fill
 (no white die-cut keyline / sticker rim); the page accent `#ffcf8a` goes on
 accessories only (never on the rabbit).
 
-**Geometry (body space 103x135, aspect 0.763 = the canonical favicon mark).**
-The silhouette was isolated from the frame (cream fill + black line), cropped
-to its bounding box and scaled to 103x135:
+**Geometry (body space 103x139, aspect 0.74 = the canonical favicon mark;
+portrait.29 remapped to the style-guide proportions: ears top ~40%, ridge at
+y 57.2, head lower ~58%).** The silhouette was traced from the GIF frame,
+cropped to its bounding box, then remapped piecewise (ears stretched, head
+compressed) to the canonical favicon proportions and scaled to 103x139. Ink
+line 6.2 units (6.0% of mark width); face strokes 6.2 / 6.2 / 7.0 (6.6% /
+7.4% of head width, arc heaviest), matching the style guide's 6-8% range.
+Placed by `.bunny-body`'s `translate(79.05 11.5) scale(1.96)` in the 360x300
+stage. The earlier traced silhouette details:
 
 - head: vertical sides at x 4.5 / 102.7; peaked ridge between the ears at
   y ~41 (crotch at 30.7% height); top-left shoulder sloping down to the left

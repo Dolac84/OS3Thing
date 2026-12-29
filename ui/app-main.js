@@ -27,6 +27,7 @@
   var voiceParseSpotify = CT.voiceParseSpotify; var voicePoll = CT.voicePoll; var voiceRunSpotify = CT.voiceRunSpotify; var voiceStart = CT.voiceStart;
   var weatherUrl = CT.weatherUrl; var wireInput = CT.wireInput;
   var applyTheme = CT.applyTheme; var initialTheme = CT.initialTheme; var setTheme = CT.setTheme; var toggleTheme = CT.toggleTheme;
+  var applyFx = CT.applyFx; var initialFx = CT.initialFx; var setFx = CT.setFx; var cycleFx = CT.cycleFx;
 
 
   // ---------------------------------------------------------------------------
@@ -86,6 +87,153 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Motion + ambient effects (portrait.29)
+  // One 480x800 canvas behind the content draws a capped field of drifting LCD
+  // dust squares (subtle 14, full 30). The loop is paused when the quality is
+  // off, the OS asks for reduced motion, the veil/screensaver dims the screen,
+  // or the page is hidden. Album-art parallax (pointer move) eases toward the
+  // pointer, capped at 4 px (subtle) / 6 px (full) each direction, and is
+  // applied to .art-wrap (transform only).
+  // ---------------------------------------------------------------------------
+
+  var ambientCtx = null;
+  var ambientRaf = 0;
+  var ambientLast = 0;
+  var ambientParticles = [];
+  var artWrapEl = null;
+  var artPar = { tx: 0, ty: 0, x: 0, y: 0, max: 4 };
+
+  function fxLevel() {
+    return state.fx === 'full' ? 'full' : (state.fx === 'subtle' ? 'subtle' : 'off');
+  }
+
+  function ambientAllowed() {
+    if (fxLevel() === 'off') return false;
+    if (document.body.classList.contains('is-reduced-motion')) return false;
+    if (document.hidden) return false;
+    if (state.veil || state.screensaver) return false;
+    return true;
+  }
+
+  function ambientCount() {
+    return fxLevel() === 'full' ? 30 : 14;
+  }
+
+  function seedParticles() {
+    var want = ambientCount();
+    while (ambientParticles.length > want) ambientParticles.pop();
+    while (ambientParticles.length < want) {
+      ambientParticles.push({
+        x: Math.random() * 480,
+        y: Math.random() * 800,
+        vx: (Math.random() - 0.5) * 0.018,
+        vy: -0.006 - Math.random() * 0.022,
+        size: 1 + Math.floor(Math.random() * 3),
+        phase: Math.random() * 6.283,
+        tw: 0.0006 + Math.random() * 0.0012,
+        green: Math.random() < 0.72
+      });
+    }
+  }
+
+  function drawAmbient(now) {
+    ambientRaf = 0;
+    if (!ambientAllowed()) return;
+    if (!ambientCtx) return;
+    if (!ambientLast) ambientLast = now;
+    var dt = Math.min(64, now - ambientLast);
+    ambientLast = now;
+    var ctx = ambientCtx;
+    ctx.clearRect(0, 0, 480, 800);
+    var win = state.theme !== 'mira';
+    var full = fxLevel() === 'full';
+    for (var i = 0; i < ambientParticles.length; i++) {
+      var p = ambientParticles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (p.y < -6) { p.y = 806; p.x = Math.random() * 480; }
+      if (p.x < -6) p.x = 486;
+      if (p.x > 486) p.x = -6;
+      var a = 0.10 + 0.16 * (0.5 + 0.5 * Math.sin(p.phase + now * p.tw));
+      if (!full) a *= 0.72;
+      // WinThing: mostly green LCD dust; Mira: warm cream dust.
+      if (win) ctx.fillStyle = p.green ? 'rgba(61,255,110,' + a.toFixed(3) + ')' : 'rgba(255,207,138,' + a.toFixed(3) + ')';
+      else ctx.fillStyle = 'rgba(247,240,226,' + a.toFixed(3) + ')';
+      ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+    }
+    // album-art parallax easing on the same frame budget
+    if (artWrapEl) {
+      var dx = artPar.tx - artPar.x;
+      var dy = artPar.ty - artPar.y;
+      if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) {
+        artPar.x += dx * 0.16;
+        artPar.y += dy * 0.16;
+        artWrapEl.style.transform = 'translate3d(' + artPar.x.toFixed(2) + 'px,' + artPar.y.toFixed(2) + 'px,0)';
+      }
+    }
+    ambientRaf = window.requestAnimationFrame(drawAmbient);
+  }
+
+  function ambientKick() {
+    if (!ambientAllowed()) {
+      if (ambientRaf) { window.cancelAnimationFrame(ambientRaf); ambientRaf = 0; }
+      ambientLast = 0;
+      ambientParticles.length = 0;
+      if (ambientCtx) ambientCtx.clearRect(0, 0, 480, 800);
+      resetParallax();
+      return;
+    }
+    seedParticles();
+    if (!ambientRaf) ambientRaf = window.requestAnimationFrame(drawAmbient);
+  }
+
+  function resetParallax() {
+    artPar.tx = 0; artPar.ty = 0; artPar.x = 0; artPar.y = 0;
+    if (artWrapEl) artWrapEl.style.transform = '';
+  }
+
+  function onArtPointer(e) {
+    if (state.card !== 'playing' || state.npPage !== 0) return;
+    if (!motionOn()) return;
+    var r = artWrapEl.getBoundingClientRect();
+    var cx = r.left + r.width / 2;
+    var cy = r.top + r.height / 2;
+    var max = fxLevel() === 'full' ? 6 : 4;
+    artPar.max = max;
+    artPar.tx = Math.max(-max, Math.min(max, (e.clientX - cx) / 180 * max));
+    artPar.ty = Math.max(-max, Math.min(max, (e.clientY - cy) / 180 * max));
+  }
+
+  function motionOn() {
+    return fxLevel() !== 'off' && !document.body.classList.contains('is-reduced-motion');
+  }
+
+  function initAmbient() {
+    var cv = el.ambient || document.getElementById('ambient');
+    if (cv && cv.getContext) {
+      try { ambientCtx = cv.getContext('2d'); } catch (e) { ambientCtx = null; }
+    }
+    artWrapEl = document.querySelector('.art-wrap');
+    CT.fxChanged = function () { ambientKick(); };
+    document.addEventListener('pointermove', onArtPointer, { passive: true });
+    document.addEventListener('pointerleave', function () {
+      artPar.tx = 0; artPar.ty = 0;
+    }, { passive: true });
+    document.addEventListener('visibilitychange', function () { ambientKick(); });
+    if (window.matchMedia) {
+      try {
+        var mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+        var onMq = function () {
+          document.body.classList.toggle('is-reduced-motion', !!mq.matches);
+          ambientKick();
+        };
+        if (mq.addEventListener) mq.addEventListener('change', onMq);
+        else if (mq.addListener) mq.addListener(onMq);
+      } catch (e) {}
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // Init
   // ---------------------------------------------------------------------------
 
@@ -98,6 +246,10 @@
     // portrait.28: theme class on <body> before the first dashboard render
     // (default WinThing; the long-press Back Settings row switches it live).
     applyTheme(initialTheme());
+    // portrait.29: ambient canvas + parallax, then the saved quality level
+    // (default subtle; body[data-fx] drives the CSS effects).
+    initAmbient();
+    applyFx(initialFx());
 
     if (el.clockLocation) setText(el.clockLocation, PLACE.name);
     if (el.statusLocation) setText(el.statusLocation, PLACE.name);
@@ -130,6 +282,16 @@
       openSettings: openSettings, closeSettings: closeSettings,
       setTheme: setTheme, toggleTheme: toggleTheme,
       theme: function () { return state.theme; },
+      setFx: setFx, cycleFx: cycleFx, kickAmbient: ambientKick,
+      fx: function () { return state.fx; },
+      ambient: function () {
+        return {
+          level: fxLevel(), particles: ambientParticles.length, raf: !!ambientRaf,
+          reduced: document.body.classList.contains('is-reduced-motion'),
+          parallax: { x: artPar.x, y: artPar.y, max: artPar.max },
+          glowSrc: el.npArtGlow ? el.npArtGlow.getAttribute('src') : null
+        };
+      },
       bootSplash: function () {
         var elapsed = splashElapsed();
         return { present: !!document.getElementById('boot-splash'), dismissed: splashOff,

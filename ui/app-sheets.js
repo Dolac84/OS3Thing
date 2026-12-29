@@ -12,7 +12,8 @@
   var fetchWithTimeout = CT.fetchWithTimeout; var knownList = CT.knownList; var loopNudge = CT.loopNudge; var pollAux = CT.pollAux;
   var prefRead = CT.prefRead; var prefWrite = CT.prefWrite; var setAttr = CT.setAttr; var setClass = CT.setClass;
   var setHidden = CT.setHidden; var setText = CT.setText; var state = CT.state;
-  var THEME_DEFAULT = CT.THEME_DEFAULT; var THEME_KEY = CT.THEME_KEY; var voiceCtl = CT.voiceCtl; var voiceEnabled = CT.voiceEnabled;
+  var THEME_DEFAULT = CT.THEME_DEFAULT; var THEME_KEY = CT.THEME_KEY;
+  var FX_KEY = CT.FX_KEY; var FX_DEFAULT = CT.FX_DEFAULT; var voiceCtl = CT.voiceCtl; var voiceEnabled = CT.voiceEnabled;
 
   // Functions in later parts: resolved through CT at call time
   function closeOs3Connect() { return CT.closeOs3Connect.apply(null, arguments); }
@@ -316,6 +317,7 @@
     if (!el.settingsOverlay) return;
     setHidden(el.settingsOverlay, !state.settingsOpen);
     renderThemeSetting();
+    renderFxSetting();
   }
 
   // ---------------------------------------------------------------------------
@@ -367,6 +369,63 @@
   function initialTheme() {
     var v = prefRead(THEME_KEY, THEME_DEFAULT);
     return normalizeTheme(v);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Motion + ambient quality (portrait.29). One setting, three levels, cycled
+  // from the Settings sheet: 'off' -> 'subtle' (default) -> 'full' -> 'off'.
+  // Applied as body[data-fx]; the CSS/JS effects read that attribute. The OS
+  // prefers-reduced-motion choice also adds body.is-reduced-motion, which
+  // disables slides, particles and the glow pulse whatever the quality is.
+  // ---------------------------------------------------------------------------
+
+  var FX_LEVELS = ['off', 'subtle', 'full'];
+
+  function fxLabel(level) {
+    return level === 'full' ? 'Full' : (level === 'off' ? 'Off' : 'Subtle');
+  }
+
+  function normalizeFx(level) {
+    return FX_LEVELS.indexOf(level) === -1 ? FX_DEFAULT : level;
+  }
+
+  function renderFxSetting() {
+    var cur = normalizeFx(state.fx);
+    var next = FX_LEVELS[(FX_LEVELS.indexOf(cur) + 1) % FX_LEVELS.length];
+    setText(el.settingsFxName, 'Motion & ambient: ' + fxLabel(cur));
+    setText(el.settingsFxSub, 'Tap to switch to ' + fxLabel(next));
+    setAttr(el.settingsFx, 'aria-label', 'Motion and ambient: ' + fxLabel(cur) + '. Tap to switch to ' + fxLabel(next));
+  }
+
+  var reducedMotionQuery = null;
+  function prefersReducedMotion() {
+    if (!reducedMotionQuery && window.matchMedia) {
+      try { reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)'); } catch (e) { reducedMotionQuery = null; }
+    }
+    return !!(reducedMotionQuery && reducedMotionQuery.matches);
+  }
+
+  function applyFx(level) {
+    state.fx = normalizeFx(level);
+    var b = document.body;
+    if (b && b.setAttribute) b.setAttribute('data-fx', state.fx);
+    if (b && b.classList) setClass(b, 'is-reduced-motion', prefersReducedMotion());
+    renderFxSetting();
+    if (typeof CT.fxChanged === 'function') CT.fxChanged();
+  }
+
+  function setFx(level) {
+    applyFx(level);
+    prefWrite(FX_KEY, state.fx);
+  }
+
+  function cycleFx() {
+    var cur = FX_LEVELS.indexOf(normalizeFx(state.fx));
+    setFx(FX_LEVELS[(cur + 1) % FX_LEVELS.length]);
+  }
+
+  function initialFx() {
+    return normalizeFx(prefRead(FX_KEY, FX_DEFAULT));
   }
 
   function openSettings() {
@@ -433,4 +492,5 @@
   CT.renderSettings = renderSettings; CT.schedulePairOff = schedulePairOff; CT.setBtMsg = setBtMsg; CT.setHwMsg = setHwMsg;
   CT.startDiscTimer = startDiscTimer; CT.startPairMode = startPairMode; CT.stopPairMode = stopPairMode;
   CT.applyTheme = applyTheme; CT.initialTheme = initialTheme; CT.setTheme = setTheme; CT.toggleTheme = toggleTheme;
+  CT.applyFx = applyFx; CT.initialFx = initialFx; CT.setFx = setFx; CT.cycleFx = cycleFx; CT.prefersReducedMotion = prefersReducedMotion;
 })(window.__ct = window.__ct || {});

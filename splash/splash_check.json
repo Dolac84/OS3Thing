@@ -23,17 +23,17 @@
     {
       "name": "BMP pixels match the PNG render after RGB565 quantisation (mean<=2.5, max<=8)",
       "ok": true,
-      "detail": "mean 2.014, max 5"
+      "detail": "mean 1.968, max 5"
     },
     {
       "name": "splash is not blank",
       "ok": true,
-      "detail": "16329 sampled non-bg px"
+      "detail": "16668 sampled non-bg px"
     },
     {
       "name": "mascot aspect ratio matches the vector mark (no horizontal squish)",
       "ok": true,
-      "detail": "pixel 208x275 = 0.756 vs vector 0.768"
+      "detail": "pixel 198x280 = 0.707 vs vector 0.720"
     },
     {
       "name": "mascot is horizontally centred",
@@ -108,12 +108,12 @@
     {
       "name": "both logo.dump items carry a valid CRC-32 and stock magic",
       "ok": true,
-      "detail": "bootup_spotify 40cca410, burn_mode 9925c7c9"
+      "detail": "bootup_spotify 8e34c640, burn_mode 9925c7c9"
     },
     {
       "name": "bootup_spotify payload == splash/bootup_spotify.bmp",
       "ok": true,
-      "detail": "a4f01e1bb58573e2"
+      "detail": "6b13052e3b85f2ab"
     },
     {
       "name": "burn_mode picture byte-identical to stock 1.3.0",
@@ -140,12 +140,12 @@
   "failed": 0,
   "metrics": {
     "mascot_bbox": [
-      208,
-      275
+      198,
+      280
     ],
-    "mascot_ratio": 0.7564,
-    "vector_ratio": 0.768,
-    "mean_px_diff": 2.014,
+    "mascot_ratio": 0.7071,
+    "vector_ratio": 0.7203,
+    "mean_px_diff": 1.968,
     "max_px_diff": 5,
     "wordmark_x": [
       54,
@@ -162,9 +162,9 @@
       6
     ],
     "hashes": {
-      "splash_png": "56308b5333ecc694b1560f94b8af6e275dd2e1ebbc020a4a9ca485d89c7f5511",
-      "bootup_bmp": "a4f01e1bb58573e24d7b59cf1b1962dbb41be8b9cd03969d000cbb80827de468",
-      "logo_dump": "b582e5174764d5a2d1fbeb8c769119d15e1fee36ca6b56bf8844b9f1f5eef2c3"
+      "splash_png": "761017f92170116c9ef2228f76b8c25c34709feebf4634c175e89f7ec74a53c0",
+      "bootup_bmp": "6b13052e3b85f2ab7980b61843c589ccb93b4037bc335add86605ad2714dd4f5",
+      "logo_dump": "ba4b6784a2521485ab59ab44749e2df41162ceedb0c01bc791c6a5226ca909ed"
     }
   }
 }

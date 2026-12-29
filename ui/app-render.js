@@ -389,6 +389,9 @@
     img.__want = want;
     img.__usingFallback = !src;
     img.src = want;
+    // portrait.29: the breathing glow behind the art is a blurred copy of it.
+    var glow = el.npArtGlow;
+    if (glow && glow.__want !== want) { glow.__want = want; glow.src = want; }
   }
 
   function renderPlaying() {
@@ -451,6 +454,52 @@
 
   var npPageAnimTimer = 0;
   var npPageAnimNode = null;
+  var npPageLeaveTimer = 0;
+  var npPageLeaveNode = null;
+  var listSettleTimer = 0;
+  var listSettleNodes = [];
+
+  function motionOn() {
+    return state.fx !== 'off' && !document.body.classList.contains('is-reduced-motion');
+  }
+
+  // Outgoing page slide (160 ms) + short list settle spring (~300 ms) on the
+  // incoming lyrics / playlist list (portrait.29).
+  function playNpPageLeave(node, dir) {
+    if (npPageLeaveTimer) { clearTimeout(npPageLeaveTimer); npPageLeaveTimer = 0; }
+    if (npPageLeaveNode && npPageLeaveNode !== node) { npPageLeaveNode.classList.remove('is-leave-next', 'is-leave-prev'); setHidden(npPageLeaveNode, true); }
+    npPageLeaveNode = node;
+    node.classList.remove('is-page-next', 'is-page-prev', 'is-leave-next', 'is-leave-prev');
+    void node.offsetWidth;
+    node.classList.add(dir > 0 ? 'is-leave-next' : 'is-leave-prev');
+    npPageLeaveTimer = setTimeout(function () {
+      if (npPageLeaveNode) {
+        npPageLeaveNode.classList.remove('is-leave-next', 'is-leave-prev');
+        setHidden(npPageLeaveNode, true);
+        npPageLeaveNode = null;
+      }
+      npPageLeaveTimer = 0;
+    }, CT.CARD_LEAVE_MS + 40);
+  }
+
+  function playListSettle(node) {
+    if (!motionOn() || !node) return;
+    var lists = node.querySelectorAll('.np-lyrics-lines, .np-playlists-list');
+    for (var i = 0; i < lists.length; i++) {
+      var l = lists[i];
+      if (!l || l.hidden) continue;
+      l.classList.remove('is-settling');
+      void l.offsetWidth;
+      l.classList.add('is-settling');
+      listSettleNodes.push(l);
+    }
+    if (listSettleTimer) clearTimeout(listSettleTimer);
+    listSettleTimer = setTimeout(function () {
+      for (var j = 0; j < listSettleNodes.length; j++) listSettleNodes[j].classList.remove('is-settling');
+      listSettleNodes = [];
+      listSettleTimer = 0;
+    }, 760);
+  }
 
   // Same slide+fade as the horizontal card change (220 ms, opacity 0.55 -> 1,
   // 28 px from the side it came from), vertical here: next page (swipe up)
@@ -478,12 +527,19 @@
     n = ((n % NP_PAGE_COUNT) + NP_PAGE_COUNT) % NP_PAGE_COUNT;
     if (n === state.npPage) return;
     var prev = state.npPage;
+    var stepDir = dir || (n > prev ? 1 : -1);
+    var prevPage = document.querySelector('.np-page[data-np-page="' + prev + '"]');
     state.npPage = n;
     notePlaylistsFocus(); // paging onto page 2 = playlists page focus gain
     renderNpPages();
     if (n === 1) scrollLyricToCurrent();
     var page = document.querySelector('.np-page[data-np-page="' + n + '"]');
-    playNpPageIntro(page, dir || (n > prev ? 1 : -1));
+    if (motionOn() && prevPage && !state.veil && !state.screensaver &&
+        !prevPage.classList.contains('is-page-next') && !prevPage.classList.contains('is-page-prev')) {
+      playNpPageLeave(prevPage, stepDir);
+    }
+    playNpPageIntro(page, stepDir);
+    playListSettle(page);
   }
 
   function stepNpPage(step) {

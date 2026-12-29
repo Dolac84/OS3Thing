@@ -19,6 +19,7 @@
   var endLyricsHold = CT.endLyricsHold; var setLyricsHold = CT.setLyricsHold;
   var stopPairMode = CT.stopPairMode; var toggleClockFormat = CT.toggleClockFormat; var toggleSaved = CT.toggleSaved; var toggleTempUnit = CT.toggleTempUnit;
   var toggleTheme = CT.toggleTheme;
+  var CARD_LEAVE_MS = CT.CARD_LEAVE_MS; var cycleFx = CT.cycleFx;
   var voiceCancel = CT.voiceCancel; var voiceStart = CT.voiceStart; var voiceToggle = CT.voiceToggle;
 
 
@@ -28,6 +29,42 @@
 
   var cardIntroTimer = 0;
   var cardIntroNode = null;
+  var cardLeaveTimer = 0;
+  var cardLeaveNode = null;
+
+  // Motion is active unless the quality is 'off' or the OS asks for reduced
+  // motion (portrait.29). Used to skip the outgoing slide and other effects.
+  function motionOn() {
+    return state.fx !== 'off' && !document.body.classList.contains('is-reduced-motion');
+  }
+
+  // Outgoing card slide (160 ms, transform + opacity only): runs while the
+  // incoming card's 220 ms entrance plays, then the old card is hidden.
+  function playCardLeave(node, dir) {
+    if (cardLeaveTimer) { clearTimeout(cardLeaveTimer); cardLeaveTimer = 0; }
+    if (cardLeaveNode && cardLeaveNode !== node) { cardLeaveNode.classList.remove('is-leave-next', 'is-leave-prev'); setHidden(cardLeaveNode, true); }
+    cardLeaveNode = node;
+    node.classList.remove('is-enter-next', 'is-enter-prev', 'is-leave-next', 'is-leave-prev');
+    void node.offsetWidth;
+    node.classList.add(dir > 0 ? 'is-leave-next' : 'is-leave-prev');
+    cardLeaveTimer = setTimeout(function () {
+      if (cardLeaveNode) {
+        cardLeaveNode.classList.remove('is-leave-next', 'is-leave-prev');
+        setHidden(cardLeaveNode, true);
+        cardLeaveNode = null;
+      }
+      cardLeaveTimer = 0;
+    }, CARD_LEAVE_MS + 40);
+  }
+
+  function cancelCardLeave() {
+    if (cardLeaveTimer) { clearTimeout(cardLeaveTimer); cardLeaveTimer = 0; }
+    if (cardLeaveNode) {
+      cardLeaveNode.classList.remove('is-leave-next', 'is-leave-prev');
+      setHidden(cardLeaveNode, true);
+      cardLeaveNode = null;
+    }
+  }
 
   // Direction of a card change for the slide transition: +1 = next card (enters
   // from the right), -1 = previous (enters from the left), 0 = none.
@@ -60,11 +97,13 @@
     if (CARDS.indexOf(name) === -1) return;
     var prevName = state.card;
     var dir = cardDir(prevName, name);
+    var prevNode = prevName ? el['card' + prevName.charAt(0).toUpperCase() + prevName.slice(1)] : null;
     state.card = name;
     notePlaylistsFocus(); // playlists page focus gain (playing card, page 2)
     if (document.body.getAttribute('data-card') !== name) {
       document.body.setAttribute('data-card', name);
     }
+    cancelCardLeave();
     for (var i = 0; i < CARDS.length; i++) {
       var c = el['card' + CARDS[i].charAt(0).toUpperCase() + CARDS[i].slice(1)];
       setHidden(c, CARDS[i] !== name);
@@ -562,6 +601,7 @@
     // Settings sheet (long-press Back only) and its entries
     if (el.settingsClose) el.settingsClose.addEventListener('click', function () { closeSettings(); });
     if (el.settingsTheme) el.settingsTheme.addEventListener('click', function () { toggleTheme(); });
+    if (el.settingsFx) el.settingsFx.addEventListener('click', function () { cycleFx(); });
     if (el.settingsBt) el.settingsBt.addEventListener('click', function () { closeSettings(); openBt(); });
     if (el.settingsHw) el.settingsHw.addEventListener('click', function () { closeSettings(); openHotwords(); });
     if (el.settingsOs3) el.settingsOs3.addEventListener('click', function () { closeSettings(); openOs3Connect(); });

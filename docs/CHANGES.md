@@ -1968,3 +1968,38 @@ strings (`meta.json`, `/etc/mira/version.txt`). Output zip
   `winthing-settings.png` in `C:\Users\nonmi\OS3\os3thing-winamp-skin\`; the
   design-pass mock CSS was darkened to the same palette.
 - Not flashed; look, animation cost and contrast not verified on the real panel.
+
+## 1.3.0-portrait.29 - motion + ambient effects (off / subtle / full) and canonical-proportion mascot art
+
+UI pass (`ui/index.html`, `ui/style.css`, `ui/app-core.js`, `ui/app-sheets.js`,
+`ui/app-render.js`, `ui/app-input.js`, `ui/app-main.js`), splash, tests, docs,
+version strings (`meta.json`, `/etc/mira/version.txt`). Output zip
+`OS3Thing-1.3.0-portrait.29.zip` (507,044,810 bytes), SHA-256
+`7bbf720b3b2eabd39eaf525654d532b826a29f5256bd3245a56eeef0e87f04ba`; rootfs
+(both slots) `0a8c2e246f376231986f9ed8f68b29cfafcf943efe6acd48330245cfc11f9e52`;
+466.89 MiB used of 516.
+
+- **Motion + ambient quality (`Settings` -> `Motion & ambient`).** Persisted
+  `carthing.fx.v1`, default `subtle`, cycles `subtle -> full -> off -> subtle`;
+  `body[data-fx]` drives CSS/JS. Seams `window.__dash.setFx / cycleFx / fx() /
+  ambient()`. 220 ms card/page slide-in (existing, transform + opacity);
+  outgoing playing page slides out 160 ms; lyrics/playlist lists settle with a
+  ~300 ms spring; blurred copied-art glow breathing behind the art
+  (`#np-art-glow`); pointer parallax on `.art-wrap` capped at 4 px (subtle) /
+  6 px (full); one `#ambient` canvas behind the content with 14 (subtle) / 30
+  (full) flat LCD dust sprites, paused under veil/screensaver, hidden page,
+  off quality or `body.is-reduced-motion` (set from `window.matchMedia`; no
+  `@media` block so Chromium 69 stays clean). No analyser/FFT added.
+- **Mascot art** remapped to the canonical mark proportions: body 103x139,
+  aspect 0.74, ears top 40% (ridge 0.40), head lower 58%; line 6.2
+  (6.0% of mark width), face strokes 6.2 / 6.2 / 7.0 (6.6% / 7.4% of head
+  width, arc heaviest), same slash + X + arc face; accessories rescaled with
+  the head and matched line weight; hats over the ear bases with tips above
+  and the beanie/rain-hat ear clips following the new crown; rim-less kept.
+  Splash and `ui/splash-bg.png` / `ui/splash-outline.png` regenerated.
+- **Tests.** Page harness 69/69 (new motion + ambient test, 58 checks);
+  mascot gates updated to the style guide (IoU vs the canonical
+  `rabbit-favicon` mark >= 0.82 measured 0.840, aspect 0.74, ridge 0.388,
+  face strokes 6-8% of mark width); `check_splash.py` 27/27;
+  `verify_image.py` 38/38; compat PASS; two builds byte-identical.
+- Not flashed; not verified on the real panel.

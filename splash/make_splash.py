@@ -16,7 +16,7 @@ Design (portrait.22)
   background  #121212  (matches weston background-color 0xff121212)
   mascot      the OS3Thing rabbit mascot from ui/index.html (#mascot-tpl),
               rim-less: flat cream #EBE8E2 fill + black ink line, no white
-              keyline. Traced 103x135 body space (head, two blade ears), face
+              keyline. Traced 103x139 body space (head, two blade ears), face
               sized from the reference sticker (slash/hook, X eye, heavier arc
               eye). Same path data as the page, scaled to 226 px wide.
   "OS3"       Power Grotesk Regular, WHITE (#FFFFFF) (portrait.22; was orange).
@@ -68,21 +68,21 @@ WORD_CAP = 58                 # cap height in px, same for both halves
 WORD_BASELINE = 595
 WORD_GAP = 4
 
-# ---- mascot geometry: identical to ui/index.html #mascot-tpl (103x135 body
+# ---- mascot geometry: identical to ui/index.html #mascot-tpl (103x139 body
 # space traced from frame 0 of rabbit_r1_playful_animated.gif), rim-less ------
-EAR_L = "M 2.51 9.15 C 2.22 6.36 3.47 3.86 5.78 3.09 C 7.13 2.6 8.86 2.7 11.17 3.47 L 37.74 12.71 Q 40.82 13.87 41.78 16.95 L 53.91 42.84 C 47.36 52.76 38.51 58.15 30.62 57.95 C 26.57 57.76 24.07 56.12 21.95 53.53 Z"
-EAR_R = "M 67.96 15.89 C 67.96 10.11 69.41 7.51 72.39 7.22 C 74.9 7.03 76.82 8.57 78.55 11.36 L 94.53 26.96 Q 97.8 30.04 97.8 34.66 L 97.42 77.59 Q 97.61 81.44 93.38 80.29 L 68.73 56.22 Q 67.77 55.07 67.77 53.14 Z"
-HEAD = "M 57.28 41.78 L 64.69 41.59 L 99.63 77.01 Q 100.79 78.55 100.79 81.34 L 100.79 102.04 Q 100.79 108.78 94.63 113.21 L 68.16 127.65 Q 64.02 131.78 53.33 131.78 Q 42.65 131.78 38.51 127.65 L 12.04 113.21 Q 6.26 108.78 6.26 102.04 L 6.26 77.49 Q 6.26 72.01 10.21 69.5 Z"
+EAR_L = "M 2.51 11.74 C 2.22 7.83 3.47 4.33 5.78 3.25 C 7.13 2.56 8.86 2.7 11.17 3.78 L 37.74 16.73 Q 40.82 18.36 41.78 22.67 L 53.91 58.34 C 47.36 67.34 38.51 72.23 30.62 72.05 C 26.57 71.87 24.07 70.39 21.95 68.04 Z"
+EAR_R = "M 67.96 21.19 C 67.96 13.09 69.41 9.44 72.39 9.03 C 74.9 8.77 76.82 10.93 78.55 14.84 L 94.53 36.7 Q 97.8 41.02 97.8 47.49 L 97.42 89.86 Q 97.61 93.35 93.38 92.31 L 68.73 70.48 Q 67.77 69.44 67.77 67.69 Z"
+HEAD = "M 57.28 57.38 L 64.69 57.21 L 99.63 89.33 Q 100.79 90.73 100.79 93.26 L 100.79 112.03 Q 100.79 118.14 94.63 122.16 L 68.16 135.25 Q 64.02 139 53.33 139 Q 42.65 139 38.51 135.25 L 12.04 122.16 Q 6.26 118.14 6.26 112.03 L 6.26 89.77 Q 6.26 84.8 10.21 82.52 Z"
 # Face strokes: measured from the reference sticker face (head-box ratios in
 # ui/index.html; slash/hook, X eye x2, heavier arc eye), stroke widths in the
-# 103x135 body space.
+# 103x139 body space.
 FACE = [
-    ("M 12.4 93.6 C 12.5 92.0 13.5 90.9 14.9 90.9 C 16.2 90.9 17.0 92.3 17.0 94.4", 3.8),
-    ("M 22.0 102.2 L 28.6 110.2", 3.8),
-    ("M 28.6 102.2 L 22.0 110.2", 3.8),
-    ("M 39.8 106.2 C 40.4 104.0 42.8 103.3 45.4 103.3 C 47.9 103.4 50.0 105.4 50.2 109.8", 4.2),
+    ("M 12.4 104.38 C 12.5 102.93 13.5 101.93 14.9 101.93 C 16.2 101.93 17 103.2 17 105.1", 6.2),
+    ("M 22 112.18 L 28.6 119.43", 6.2),
+    ("M 28.6 112.18 L 22 119.43", 6.2),
+    ("M 39.8 115.8 C 40.4 113.81 42.8 113.17 45.4 113.17 C 47.9 113.26 50 115.08 50.2 119.07", 7.0),
 ]
-LINE = 4.0            # black outline weight in body units
+LINE = 6.2            # black outline weight in body units (6% of mark width)
 CREAM = (0xEB, 0xE8, 0xE2)   # #EBE8E2
 INK = (0, 0, 0)
 

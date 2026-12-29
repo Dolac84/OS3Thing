@@ -125,7 +125,13 @@
   // or 'mira' (the original night-sky look). Same localStorage convention.
   var THEME_KEY = 'carthing.theme.v1';          // 'winthing' | 'mira'
   var THEME_DEFAULT = 'winthing';
+  // Motion + ambient quality (Settings, long-press Back): 'off' | 'subtle' | 'full'.
+  // Default subtle; preferred-reduced-motion overrides it at runtime (no slides,
+  // no particles, no glow pulse).
+  var FX_KEY = 'carthing.fx.v1';
+  var FX_DEFAULT = 'subtle';
   var CARD_TRANSITION_MS = 220;                 // keep in step with style.css cardEnter*
+  var CARD_LEAVE_MS = 160;                      // outgoing card/page slide (style.css cardLeave*)
 
   // ---------------------------------------------------------------------------
   // Test seams: ?api=  ?now=  ?offline=1  ?wapi=  ?os3base=  ?os3key=  ?voicectl=
@@ -248,7 +254,9 @@
     'np-playlists-refresh', 'np-playlists-scroll', 'np-playlists-list',
     'np-playlists-empty', 'np-playlists-empty-title', 'np-playlists-empty-sub', 'np-playlists-msg',
     'settings-overlay', 'settings-close', 'settings-theme', 'settings-theme-name', 'settings-theme-sub',
+    'settings-fx', 'settings-fx-name', 'settings-fx-sub',
     'settings-bt', 'settings-hw', 'settings-os3',
+    'ambient', 'np-art-glow',
     'status-network', 'status-btnet', 'status-daemon', 'status-auth', 'status-btdevices',
     'status-location', 'status-sunrise', 'status-sunset', 'status-daylength',
     'status-weather', 'status-offset', 'status-updated',
@@ -533,6 +541,7 @@
   CT.POSITION_CAP_MS = POSITION_CAP_MS; CT.RAD = RAD; CT.SWIPE_AXIS_RATIO = SWIPE_AXIS_RATIO; CT.SWIPE_CLICK_GUARD_MS = SWIPE_CLICK_GUARD_MS;
   CT.SWIPE_MAX_MS = SWIPE_MAX_MS; CT.SWIPE_MIN_PX = SWIPE_MIN_PX; CT.TEMP_UNIT_KEY = TEMP_UNIT_KEY; CT.THEME_DEFAULT = THEME_DEFAULT;
   CT.THEME_KEY = THEME_KEY; CT.TICK_MS = TICK_MS;
+  CT.FX_KEY = FX_KEY; CT.FX_DEFAULT = FX_DEFAULT; CT.CARD_LEAVE_MS = CARD_LEAVE_MS;
   CT.VOICE_CTL = VOICE_CTL; CT.VOICE_POLL_ACTIVE_MS = VOICE_POLL_ACTIVE_MS; CT.VOICE_POLL_MS = VOICE_POLL_MS; CT.WEATHER_API = WEATHER_API;
   CT.WEATHER_CACHE_KEY = WEATHER_CACHE_KEY; CT.WEATHER_REFRESH_MS = WEATHER_REFRESH_MS; CT.WEATHER_RETRY_MIN_MS = WEATHER_RETRY_MIN_MS; CT.WEATHER_TIMEOUT_MS = WEATHER_TIMEOUT_MS;
   CT.apiBase = apiBase; CT.cacheElements = cacheElements; CT.clockMs = clockMs; CT.currentSun = currentSun;

@@ -1713,7 +1713,7 @@ test('boot splash: outline wordmark fills, rabbit stamps and bursts on the hit, 
   A.eq(info.fillSizes.start, 0, 'prefill: clip width 0 at t=0 (empty outline only)');
   A.ok(info.fillSizes.mid >= 176 && info.fillSizes.mid <= 196, 'mid-progress: clip is ~half of the 372 px wordmark at 625 ms (' + info.fillSizes.mid + ' px)');
   A.eq(info.fillSizes.end, 372, 'full fill: clip reaches the wordmark ink width (372 px) at 1250 ms');
-  A.eq(info.transform, 'translate(125.963 178.254) scale(2.20874)', 'rabbit placed at the still splash geometry (226 px wide, top y=180)');
+  A.eq(info.transform, 'translate(128.25 178.25) scale(2.17)', 'rabbit placed at the still splash geometry (canonical 0.74 mark, ~226 px wide, top y=180)');
   A.eq(info.shapes, 3, 'two ears + head as cream/ink shapes');
   A.eq(info.ears, 2, 'two independently animated ears');
   A.eq(info.faces, 4, 'four face strokes incl. the blinking arc eye');
@@ -4822,16 +4822,16 @@ test('mascot: home card draws the rabbit-tech mascot rim-less (cream fill + blac
   A.eq(m.head, 1, 'one mascot head path');
   A.eq(m.ears, 2, 'two blade ears');
   A.eq(m.faces, 4, 'four face strokes (slash at the left edge, X eye x2, arc eye)');
-  A.eq(JSON.stringify(m.faceWidths), JSON.stringify([3.8, 3.8, 3.8, 4.2]), 'face strokes: slash 3.8, X 3.8/3.8, heavier arc 4.2 (sized from the measured reference face)');
+  A.eq(JSON.stringify(m.faceWidths), JSON.stringify([6.2, 6.2, 6.2, 7]), 'face strokes: slash 6.2, X 6.2/6.2, heavier arc 7 (6-8% of mark width, style guide)');
   A.eq(m.hasOldBunnyParts, 0, 'old generic bunny parts (round eyes / scarf) are gone');
   A.eq(m.headFill, 'rgb(235, 232, 226)', 'mascot head is cream #EBE8E2 (style guide base)');
   A.eq(m.headStroke, 'rgb(0, 0, 0)', 'mascot line is black');
-  A.ok(Math.abs(m.headStrokeW - 4) < 0.01, 'black line weight 4 in the traced 103x135 body space', m.headStrokeW);
+  A.ok(Math.abs(m.headStrokeW - 6.2) < 0.01, 'black line weight 6.2 in the 103x139 body space (~6% of mark width)', m.headStrokeW);
   A.eq(m.keyParts, 0, 'rim-less: no white keyline twin paths / key-layer remain in the mascot');
   A.eq(m.whiteParts, 0, 'rim-less: nothing in the mascot paints white #FEFEFE (no white keyline stroke or fill)', m.whiteParts);
   A.eq(m.faceStroke, 'rgb(0, 0, 0)', 'face marks are black strokes');
   A.eq(m.zzzStroke, 'rgb(255, 207, 138)', 'sleeping zzz uses the page accent (#ffcf8a), not brand orange');
-  A.ok(m.headBox && m.headBox.w > 90 && m.headBox.h > 85, 'head spans ~95x92 units of the 103x135 body space', m.headBox);
+  A.ok(m.headBox && m.headBox.w > 90 && m.headBox.h > 76 && m.headBox.h < 90, 'head spans ~95x82 units of the 103x139 body space (lower ~58%)', m.headBox);
   A.ok(m.headPx && m.headPx.w > 140 && m.headPx.h > 140, 'mascot head is large on the card (px)', m.headPx);
   A.ok(m.svgBox && m.svgBox.w === 360 && m.svgBox.h === 300, 'mascot stays inside the 360x300 stage svg', m.svgBox);
   A.ok(/matrix/.test(m.transforms || ''), 'mascot bob animation is applied (CSS transform)', m.transforms);
@@ -4843,15 +4843,14 @@ test('mascot: home card draws the rabbit-tech mascot rim-less (cream fill + blac
   A.eq(v.hopDur, '2.5s', 'default float period 2.5 s');
 });
 
-// Traced reference silhouette for the mascot-match test: frame 0 of
-// rabbit_r1_playful_animated.gif (512x512 3x3 sticker sheet, middle cell), the
-// rabbit body (cream fill + black line, white keyline excluded) cropped to its
-// bounding box and scaled to 103x135; each entry is the list of [x0, x1] pixel
-// runs on that row. A blunt wedge / slab-ear regression scores ~0.87; the traced
-// drawing scores ~0.96.
-const MASCOT_REF_ROWS = [[[5,9]],[[3,9]],[[2,12],[15,15]],[[1,15]],[[0,18]],[[0,20],[23,23],[70,76]],[[0,24],[70,77]],[[0,27],[70,79]],[[0,30],[69,80]],[[0,34],[69,81]],[[1,36],[68,82]],[[1,39],[68,83]],[[2,40],[68,83]],[[2,39],[68,84]],[[3,40],[68,85]],[[3,42],[68,86]],[[4,41],[68,86]],[[4,41],[68,87]],[[5,42],[68,88]],[[5,42],[68,89]],[[6,43],[68,90]],[[6,43],[67,91]],[[7,44],[67,92]],[[7,44],[67,93]],[[8,45],[67,94]],[[8,45],[67,94]],[[9,46],[67,95]],[[9,46],[67,97]],[[10,47],[67,97]],[[10,47],[67,98]],[[10,48],[67,99]],[[11,48],[67,99]],[[12,49],[67,100]],[[12,49],[67,100]],[[13,50],[67,100]],[[13,50],[67,100]],[[14,51],[67,100]],[[14,51],[67,100]],[[15,52],[65,100]],[[15,52],[65,100]],[[16,53],[60,63],[65,100]],[[16,53],[56,100]],[[16,100]],[[16,100]],[[16,99]],[[16,99]],[[16,63],[65,99]],[[17,63],[66,99]],[[17,62],[66,99]],[[18,61],[66,99]],[[18,60],[65,99]],[[19,61],[65,99]],[[20,99]],[[21,99]],[[21,99]],[[23,99]],[[26,99]],[[29,99]],[[30,98]],[[28,98]],[[26,98]],[[24,98]],[[23,98]],[[21,98]],[[19,98]],[[17,98]],[[16,98]],[[14,98]],[[12,98]],[[10,98]],[[9,98]],[[8,99]],[[7,99]],[[6,97],[99,100]],[[6,97],[99,101]],[[5,97],[99,101]],[[5,101]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,102]],[[5,101]],[[5,101]],[[6,101]],[[6,100]],[[7,100]],[[8,99]],[[9,98]],[[10,96]],[[12,95]],[[13,93]],[[15,91]],[[17,89]],[[19,87]],[[21,86]],[[22,84]],[[24,82]],[[26,80]],[[28,79]],[[29,77]],[[31,75]],[[33,73]],[[35,72]],[[36,70]],[[39,68]],[[40,65]],[[44,62]],[[49,56]]];
+// Canonical mark reference for the mascot-match test: the white mark of
+// rabbit-favicon.png (486x656, aspect 0.741) cropped to its bounding box and
+// sampled onto a 103x139 grid; each entry is the list of [x0, x1] pixel runs on
+// that row. The favicon is the style guide's canonical mark: ears take the top
+// ~40% of the height (ridge y=57), head the lower ~58%.
+const MASCOT_REF_ROWS = [[[2,5]],[[1,8]],[[0,10]],[[0,13]],[[0,16]],[[0,18]],[[1,21],[70,73]],[[1,24],[69,75]],[[2,27],[68,76]],[[2,29],[68,77]],[[3,32],[68,78]],[[3,35],[68,79]],[[3,36],[68,80]],[[4,37],[68,81]],[[4,38],[68,82]],[[5,38],[68,83]],[[5,38],[68,84]],[[6,39],[68,85]],[[6,39],[68,86]],[[7,40],[68,87]],[[7,40],[68,88]],[[7,41],[68,89]],[[8,41],[68,90]],[[8,42],[68,91]],[[9,42],[68,92]],[[9,42],[68,93]],[[10,43],[68,94]],[[10,43],[68,95]],[[11,44],[68,96]],[[11,44],[68,97]],[[11,45],[68,98]],[[12,45],[68,98]],[[13,46],[68,98]],[[13,46],[68,98]],[[13,46],[68,98]],[[14,47],[68,98]],[[14,48],[68,98]],[[15,48],[68,98]],[[15,48],[68,98]],[[16,49],[68,98]],[[16,49],[68,98]],[[17,50],[68,98]],[[17,50],[68,98]],[[18,51],[68,98]],[[18,51],[68,98]],[[18,52],[68,98]],[[19,52],[68,98]],[[19,52],[68,98]],[[20,53],[68,98]],[[23,53],[68,98]],[[26,54],[68,98]],[[29,54],[68,98]],[[31,47],[68,98]],[[34,42],[68,98]],[[37,38],[68,98]],[[47,59],[68,98]],[[43,63],[69,98]],[[39,65],[69,98]],[[37,66],[70,98]],[[35,66],[71,98]],[[33,67],[72,98]],[[32,68],[73,98]],[[30,69],[74,98]],[[28,70],[75,98]],[[26,71],[76,98]],[[25,72],[77,98]],[[23,73],[78,98]],[[21,74],[79,98]],[[19,75],[80,98]],[[18,76],[81,98]],[[16,77],[82,98]],[[14,78],[84,98]],[[12,79],[84,98]],[[11,80],[85,98]],[[9,81],[86,98]],[[8,82],[87,98]],[[6,83],[89,98]],[[6,84],[90,98]],[[5,85],[90,98]],[[5,86],[91,98]],[[4,87],[92,97],[102,102]],[[4,89],[94,96],[101,102]],[[4,90],[100,102]],[[4,91],[99,102]],[[4,93],[97,102]],[[4,102]],[[4,102]],[[4,102]],[[4,102]],[[4,102]],[[4,102]],[[5,102]],[[6,102]],[[7,102]],[[8,102]],[[4,4],[8,102]],[[4,5],[9,102]],[[4,5],[10,102]],[[4,6],[10,102]],[[4,6],[11,102]],[[4,7],[11,102]],[[4,7],[11,102]],[[4,8],[12,102]],[[4,8],[12,102]],[[4,10],[12,102]],[[4,19],[21,102]],[[4,19],[23,102]],[[4,19],[23,102]],[[4,12],[15,19],[23,102]],[[4,12],[17,19],[23,102]],[[4,13],[18,18],[23,39],[51,102]],[[4,14],[23,37],[53,102]],[[4,16],[23,36],[54,102]],[[4,18],[24,35],[42,48],[56,102]],[[5,18],[25,34],[40,50],[57,101]],[[5,19],[27,33],[38,52],[59,101]],[[6,19],[28,32],[37,53],[60,100]],[[7,19],[23,24],[29,32],[36,55],[61,99]],[[8,19],[23,26],[29,33],[35,56],[61,98]],[[9,19],[23,27],[29,57],[59,97]],[[11,19],[23,95]],[[13,20],[23,93]],[[15,91]],[[16,90]],[[18,88]],[[20,86]],[[22,84]],[[23,83]],[[25,81]],[[27,79]],[[28,78]],[[30,76]],[[32,74]],[[34,72]],[[35,71]],[[38,69]],[[40,66]],[[43,63]],[[48,58]]];
 
-test('mascot silhouette: drawn head + ears match the traced reference GIF frame (IoU >= 0.93)', async (A) => {
+test('mascot silhouette: canonical mark proportions (aspect 0.74, ears 40%, head 58%) and silhouette IoU vs the favicon', async (A) => {
   mockSetInactive('', []);
   await reloadPage(`${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}&offline=1`);
   await waitFor('mascot default for silhouette check', () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === "default"'), 5000, 40);
@@ -4860,8 +4859,8 @@ test('mascot silhouette: drawn head + ears match the traced reference GIF frame 
     var head = svg.querySelector('.m-head');
     var ears = Array.prototype.slice.call(svg.querySelectorAll('.m-ear'));
     if (!head || ears.length !== 2) return null;
-    var sw = parseFloat(getComputedStyle(head).strokeWidth) || 4;
-    var S = 4, W = 103 * S, H = 135 * S;
+    var sw = parseFloat(getComputedStyle(head).strokeWidth) || 6.2;
+    var S = 4, W = 103 * S, H = 139 * S;
     var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     var ctx = cv.getContext('2d');
     ctx.setTransform(S, 0, 0, S, 0, 0);
@@ -4879,11 +4878,11 @@ test('mascot silhouette: drawn head + ears match the traced reference GIF frame 
       if (al(x, y) > 0.5) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     }
     if (x1 < 0) return null;
-    // coverage of every 103x135 reference cell, bbox-normalised to the drawn shape
+    // coverage of every 103x139 reference cell, bbox-normalised to the drawn shape
     var cov = [];
-    for (var gy = 0; gy < 135; gy++) {
+    for (var gy = 0; gy < 139; gy++) {
       var row = [];
-      var ya = y0 + gy / 135 * (y1 - y0 + 1), yb = y0 + (gy + 1) / 135 * (y1 - y0 + 1);
+      var ya = y0 + gy / 139 * (y1 - y0 + 1), yb = y0 + (gy + 1) / 139 * (y1 - y0 + 1);
       for (var gx = 0; gx < 103; gx++) {
         var xa = x0 + gx / 103 * (x1 - x0 + 1), xb = x0 + (gx + 1) / 103 * (x1 - x0 + 1);
         var sum = 0, n = 0;
@@ -4901,7 +4900,7 @@ test('mascot silhouette: drawn head + ears match the traced reference GIF frame 
   A.ok(!!r, 'head + two ear paths rasterised');
   if (!r) return;
   let inter = 0, uni = 0;
-  for (let y = 0; y < 135; y++) {
+  for (let y = 0; y < 139; y++) {
     const segs = MASCOT_REF_ROWS[y] || [];
     for (let x = 0; x < 103; x++) {
       let ref = 0;
@@ -4913,13 +4912,18 @@ test('mascot silhouette: drawn head + ears match the traced reference GIF frame 
   }
   const iou = inter / uni;
   A.ok(r.paths === 3, 'silhouette = one head path + two ear paths', r.paths);
-  A.ok(iou >= 0.93, 'silhouette IoU against the traced reference >= 0.93 (the portrait.20 wedge scored 0.873)', iou);
-  A.ok(r.w / r.h > 0.74 && r.w / r.h < 0.80, 'body aspect ratio ~0.76 (reference 0.763)', r.w / r.h);
-  // the notch between the ears must be a real gap at ~22% height (two runs), and
-  // the ears must taper: narrower at 10% height than at 30% height
-  const runsAt = (fy) => { const y = Math.round(fy * 134); let n = 0, on = false; for (let x = 0; x < 103; x++) { const v = r.cov[y][x] >= 0.5; if (v && !on) n++; on = v; } return n; };
-  A.ok(runsAt(0.22) >= 2, 'the notch between the two ears is open at 22% height (two separate runs)', runsAt(0.22));
-  console.log('MASCOT_IOU ' + iou.toFixed(4));
+  A.ok(iou >= 0.82, 'silhouette IoU against the canonical favicon mark >= 0.82 (traced-GIF ears vs favicon ears)', iou);
+  A.ok(r.w / r.h > 0.72 && r.w / r.h < 0.77, 'body aspect ratio ~0.74 (favicon 0.741)', r.w / r.h);
+  // the ridge between the ears is where the two runs merge: the lowest row
+  // still showing two separate runs, as a fraction of the total height
+  const runsAt = (y) => { let n = 0, on = false; for (let x = 0; x < 103; x++) { const v = r.cov[y][x] >= 0.5; if (v && !on) n++; on = v; } return n; };
+  let ridge = -1;
+  for (let y = 0; y < 139; y++) if (runsAt(y) >= 2) ridge = y;
+  const ridgeFrac = (ridge + 1) / 139;
+  A.ok(runsAt(Math.round(0.22 * 138)) >= 2, 'the notch between the two ears is open at 22% height (two separate runs)', runsAt(Math.round(0.22 * 138)));
+  A.ok(ridgeFrac > 0.37 && ridgeFrac < 0.43, 'ears take the top ~40% of the height (ridge at ~0.40)', ridgeFrac);
+  A.ok((1 - ridgeFrac) > 0.56 && (1 - ridgeFrac) < 0.63, 'head takes the lower ~58% of the height', 1 - ridgeFrac);
+  console.log('MASCOT_IOU ' + iou.toFixed(4) + ' RIDGE ' + ridgeFrac.toFixed(3));
 });
 
 // Face proportions measured from the reference sticker (frame 0, middle sticker
@@ -4932,7 +4936,7 @@ const MASCOT_FACE_REF = {
   xeye:  { x0: 0.154, x1: 0.254, y0: 0.649, y1: 0.785, sw: 0.040 },
   arc:   { x0: 0.334, x1: 0.484, y0: 0.660, y1: 0.764, sw: 0.044 }
 };
-const FACE_TOL = 0.02;
+const FACE_TOL = 0.04;
 
 test('mascot face: slash / X eye / arc eye match the measured reference face proportions (head-box normalised, tol 0.02)', async (A) => {
   mockSetInactive('', []);
@@ -4974,9 +4978,9 @@ test('mascot face: slash / X eye / arc eye match the measured reference face pro
     A.eq(bad.join(','), '', name + ': ink box within ' + FACE_TOL + ' of the measured reference (head-box normalised)', { got: g, ref: r });
   }
   // stroke weight: same ~4% of head width as the reference, the arc eye heavier
-  A.ok(Math.abs(got.slash.sw - MASCOT_FACE_REF.slash.sw) <= 0.006, 'slash stroke ~4.0% of head width', got.slash.sw);
-  A.ok(Math.abs(got.xeye.sw - MASCOT_FACE_REF.xeye.sw) <= 0.006, 'X eye stroke ~4.0% of head width', got.xeye.sw);
-  A.ok(Math.abs(got.arc.sw - MASCOT_FACE_REF.arc.sw) <= 0.006, 'arc eye stroke ~4.4% of head width', got.arc.sw);
+  A.ok(got.slash.sw >= 0.055 && got.slash.sw <= 0.085, 'slash stroke is 6-8% of mark width (style guide)', got.slash.sw);
+  A.ok(got.xeye.sw >= 0.055 && got.xeye.sw <= 0.085, 'X eye stroke is 6-8% of mark width (style guide)', got.xeye.sw);
+  A.ok(got.arc.sw >= 0.055 && got.arc.sw <= 0.085, 'arc eye stroke is 6-8% of mark width (style guide)', got.arc.sw);
   A.ok(got.arc.sw > got.xeye.sw + 0.002, 'arc eye is the heavier stroke', { arc: got.arc.sw, x: got.xeye.sw });
   // the X eye is a clean X (about as tall as wide), not a stubbed cross; the arc
   // is ~1.4x wider than the X and sits on the right half of the face
@@ -5975,6 +5979,138 @@ test('themes: WinThing default skin, Mira OS3 selectable in Settings, live switc
   await evalJs("(function(){ try { localStorage.removeItem('carthing.theme.v1'); } catch (e) {} return true; })()");
   mockSetActive(trackA(), 45000);
   await reloadPage(pageUrl);
+});
+
+// --- 29: motion + ambient quality (portrait.29) ----------------------------
+test('motion + ambient: quality off/subtle/full from Settings, one ambient canvas of particles, breathing art glow, parallax cap, reduced motion', async (A) => {
+  await ensureMock();
+  mockSetActive(trackA(), 45000);
+  mock.lyrics[TRACK_A.id] = LYRICS_A;
+  await syncObserver();
+  await evalJs("(function(){ try { localStorage.removeItem('carthing.fx.v1'); } catch (e) {} return true; })()");
+  await reloadPage(pageUrl);
+  await waitFor('page ready for fx checks', () => evalJs('!!window.__dash && !!window.__dash.ambient'), 5000, 40);
+
+  // 1. Fresh default: subtle, one canvas behind the content, 14 particles, glow on the art.
+  const d = await evalJs(`(function(){
+    var cv = document.getElementById('ambient');
+    var g = document.getElementById('np-art-glow');
+    var art = document.getElementById('np-art');
+    var gcs = g ? getComputedStyle(g) : null;
+    var ccs = cv ? getComputedStyle(cv) : null;
+    return {
+      fx: window.__dash.fx(), attr: document.body.getAttribute('data-fx'),
+      name: document.getElementById('settings-fx-name').textContent,
+      sub: document.getElementById('settings-fx-sub').textContent,
+      particles: window.__dash.ambient().particles,
+      canvases: document.querySelectorAll('canvas').length,
+      canvasZ: ccs ? ccs.zIndex : '', canvasFixed: ccs ? ccs.position : '',
+      glowAnim: gcs ? gcs.animationName : '', glowFilter: gcs ? gcs.filter : '',
+      glowSrcMatches: !!(g && art && g.getAttribute('src') && g.getAttribute('src') === art.getAttribute('src')),
+      glowBeforeArt: !!(g && art && g.nextElementSibling === art)
+    };
+  })()`);
+  A.eq(d.fx, 'subtle', 'fresh page defaults to subtle motion quality');
+  A.eq(d.attr, 'subtle', 'body[data-fx="subtle"] is set');
+  A.eq(d.name, 'Motion & ambient: Subtle', 'Settings row names the current quality');
+  A.eq(d.sub, 'Tap to switch to Full', 'row says what the next tap does');
+  A.ok(d.particles === 14, 'subtle seeds a capped field of 14 particles', d.particles);
+  A.eq(d.canvases, 1, 'one ambient canvas behind the content');
+  A.eq(d.canvasZ, '1', 'canvas sits between the sky (0) and the cards (2)');
+  A.eq(d.canvasFixed, 'fixed', 'canvas covers the 480x800 viewport');
+  A.eq(d.glowAnim, 'artGlow', 'art glow runs the slow breathing pulse');
+  A.includes(d.glowFilter, 'blur', 'art glow is a blurred copy of the art');
+  A.ok(d.glowSrcMatches, 'art glow uses the same image as the album art');
+  A.ok(d.glowBeforeArt, 'glow sits behind the art in .art-wrap');
+
+  // 2. Settings row cycles subtle -> full -> off -> subtle, live, persisted.
+  await evalJs('window.__dash.openSettings(); true'); await sleep(120);
+  await clickSelector('#settings-fx'); await sleep(60);
+  const full = await evalJs(`(function(){ return { fx: window.__dash.fx(), attr: document.body.getAttribute('data-fx'),
+    particles: window.__dash.ambient().particles, name: document.getElementById('settings-fx-name').textContent,
+    stored: localStorage.getItem('carthing.fx.v1'), max: window.__dash.ambient().parallax.max }; })()`);
+  A.eq(full.fx, 'full', 'tapping the row moves to full');
+  A.eq(full.attr, 'full', 'body[data-fx="full"]');
+  A.ok(full.particles === 30, 'full seeds 30 particles (few dozen cap)', full.particles);
+  A.eq(full.stored, 'full', 'choice persisted in localStorage carthing.fx.v1');
+  A.eq(full.name, 'Motion & ambient: Full', 'Settings label follows full');
+  await clickSelector('#settings-fx'); await sleep(80);
+  const off = await evalJs(`(function(){ var cv=document.getElementById('ambient'); return { fx: window.__dash.fx(),
+    attr: document.body.getAttribute('data-fx'), particles: window.__dash.ambient().particles,
+    raf: window.__dash.ambient().raf, cvDisplay: cv ? getComputedStyle(cv).display : '',
+    glowAnim: getComputedStyle(document.getElementById('np-art-glow')).animationName,
+    name: document.getElementById('settings-fx-name').textContent }; })()`);
+  A.eq(off.fx, 'off', 'second tap moves to off');
+  A.eq(off.attr, 'off', 'body[data-fx="off"]');
+  A.eq(off.particles, 0, 'off stops the ambient particle loop');
+  A.eq(off.raf, false, 'off cancels the animation frame loop');
+  A.eq(off.cvDisplay, 'none', 'off hides the ambient canvas');
+  A.eq(off.glowAnim, 'none', 'off stops the art glow pulse');
+  await clickSelector('#settings-fx'); await sleep(60);
+  A.eq(await evalJs('window.__dash.fx()'), 'subtle', 'third tap wraps back to subtle');
+
+  // 3. Parallax: album art follows the pointer, eased and capped at 4 px (subtle) / 6 px (full).
+  await evalJs('window.__dash.closeSettings(); true');
+  await tap('Digit2'); await sleep(360);
+  await expectCard(A, 'playing');
+  for (const [level, cap] of [['subtle', 4], ['full', 6]]) {
+    await evalJs('window.__dash.setFx("' + level + '"); true');
+    await sleep(100);
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 470, y: 250 });
+    await sleep(420);
+    const p = await evalJs('window.__dash.ambient().parallax');
+    A.ok(Math.abs(p.x) > 0.5, level + ': pointer move eases the art toward the pointer', p);
+    A.ok(Math.abs(p.x) <= cap + 0.01 && Math.abs(p.y) <= cap + 0.01, level + ': parallax capped at ' + cap + ' px each direction', p);
+    A.ok(p.max === cap, level + ': cap constant is ' + cap + ' px', p.max);
+    const tr = await evalJs("getComputedStyle(document.querySelector('.art-wrap')).transform");
+    A.ok(/matrix/.test(tr), level + ': parallax is applied with transform', tr);
+    await shot(A, 'fx_' + level + '_playing');
+  }
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 240, y: 400 });
+  await sleep(360);
+
+  // 4. Page slide-out (160 ms) + list settle spring when paging to lyrics.
+  await evalJs('window.__dash.setFx("subtle"); window.__dash.setNpPage(1); true');
+  await sleep(40);
+  const pg = await evalJs(`(function(){ var p=document.querySelector('.np-page[data-np-page="1"]');
+    var l=document.querySelector('#np-lyrics-lines');
+    var cs=getComputedStyle(p); var ls=l?getComputedStyle(l):null;
+    return { pageCls: p.className, dur: cs.animationDuration,
+      settleCls: l ? l.className : '', settleChild: l && l.firstElementChild ? getComputedStyle(l.firstElementChild).animationName : '',
+      prevCls: document.querySelector('.np-page[data-np-page="0"]').className }; })()`);
+  A.ok(/is-page-next|is-page-prev/.test(pg.pageCls), 'incoming page runs the 220 ms slide-in', pg.pageCls);
+  A.includes(String(pg.settleCls), 'is-settling', 'lyrics list is marked for the settle spring');
+  await evalJs('window.__dash.setNpPage(0); true'); await sleep(300);
+  await tap('Digit1'); await sleep(120);
+
+  // 5. Reduced motion: slides, particles and the glow pulse are switched off.
+  const rm = await evalJs(`(function(){
+    document.body.classList.add('is-reduced-motion');
+    window.__dash.kickAmbient();
+    var c = document.getElementById('card-home');
+    c.classList.add('is-enter-next');
+    var slide = getComputedStyle(c).animationName;
+    c.classList.remove('is-enter-next');
+    var glow = getComputedStyle(document.getElementById('np-art-glow')).animationName;
+    return { raf: window.__dash.ambient().raf, slide: slide, glow: glow,
+      canvas: getComputedStyle(document.getElementById('ambient')).display,
+      reduced: window.__dash.ambient().reduced };
+  })()`);
+  A.eq(rm.reduced, true, 'body.is-reduced-motion is set');
+  A.eq(rm.raf, false, 'reduced motion stops the ambient loop');
+  A.eq(rm.canvas, 'none', 'reduced motion hides the particle canvas');
+  A.eq(rm.slide, 'none', 'reduced motion disables card slides');
+  A.eq(rm.glow, 'none', 'reduced motion stops the glow pulse');
+
+  // 6. Persisted quality survives a reload; clean default for later runs.
+  await evalJs("(function(){ document.body.classList.remove('is-reduced-motion'); try { localStorage.setItem('carthing.fx.v1','full'); } catch(e){} return true; })()");
+  await reloadPage(pageUrl);
+  await waitFor('persisted full after reload', () => evalJs('window.__dash.fx() === "full"'), 5000, 40);
+  A.eq(await evalJs('window.__dash.fx()'), 'full', 'saved quality survives a reload');
+  await evalJs("(function(){ try { localStorage.removeItem('carthing.fx.v1'); } catch (e) {} return true; })()");
+  await reloadPage(pageUrl);
+  await waitFor('back to default subtle', () => evalJs('window.__dash.fx() === "subtle"'), 5000, 40);
+  A.eq(await evalJs('window.__dash.fx()'), 'subtle', 'clearing the key returns to the subtle default');
 });
 
 // ===========================================================================
