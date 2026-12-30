@@ -5306,7 +5306,7 @@ test('mascot music: headphones + dance only while playing; paused keeps headphon
   })()`);
   A.ok(order.bandBehindHead && order.headAfterBand, 'headband (behind-head copy) is painted BEFORE the head fill/ink, so the head covers it and the face/eye stay clear', order);
   A.ok(order.bandOverEars && order.earClipRef === 'url(#mascot-ear-clip)' && order.clipPaths === 2, 'headband is painted again after the ears, clipped to the two ear silhouettes (in front of the ear)', order);
-  A.ok(order.leftCupBehindHead, 'left ear cup sits behind the head\'s left edge (only the outer crescent shows)', order);
+  A.ok(order.leftCupBehindHead, 'left ear cup sits behind the head\'s left edge (only the top of the cup shows above the head\'s shoulder)', order);
   A.ok(order.rightCupAfterFace, 'right ear cup stays in front of the head/face', order);
   A.eq(v.zzz, 'none', 'the sleeping zzz is hidden while dancing');
   await shot(A, 'mascot_music_playing');
