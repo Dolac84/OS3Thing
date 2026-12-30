@@ -12,7 +12,7 @@
   var MASCOT_COLD_C = CT.MASCOT_COLD_C; var MASCOT_WINDY_KMH = CT.MASCOT_WINDY_KMH;
   var lyricsCache = CT.lyricsCache; var nowMs = CT.nowMs; var offlineParam = CT.offlineParam; var safeJSON = CT.safeJSON;
   var state = CT.state; var weatherApi = CT.weatherApi;
-  var phoneBase = CT.phoneBase;
+  var prefRead = CT.prefRead; var prefWrite = CT.prefWrite;
 
   // Functions in later parts: resolved through CT at call time
   function openBt() { return CT.openBt.apply(null, arguments); }
@@ -696,7 +696,7 @@
       title: raw.title ? String(raw.title) : '',
       artist: raw.artist ? String(raw.artist) : '',
       album: raw.album ? String(raw.album) : '',
-      art: artPath ? (phoneBase + artPath) : '',
+      art: artPath ? (CT.phoneBase + artPath) : '',
       duration: (typeof raw.duration === 'number' && isFinite(raw.duration) && raw.duration > 0) ? raw.duration : 0,
       position: (typeof raw.position === 'number' && isFinite(raw.position)) ? raw.position : 0,
       playing: !!raw.playing,
@@ -706,9 +706,78 @@
     };
   }
 
+  // The phone's tether address is not fixed: USB tether is always
+  // 172.16.42.1, but Bluetooth tether (bt-pan) hands out a fresh subnet and
+  // the Mira daemon exposes no route/address endpoint to read it. So probe
+  // the candidate bases with GET <base>/ping and lock the first base that
+  // identifies itself as the OS3Thing media helper. A base that answered
+  // before is tried first (persisted in localStorage).
+  var phoneProbeBusy = false;
+  var phoneProbeSeq = 0;
+  var phoneNextProbeAt = 0;
+
+  function phoneSetBase(base) {
+    CT.phoneBase = base;
+    if (base) prefWrite(CT.PHONE_BASE_KEY, base);
+  }
+
+  function phoneCandidates() {
+    var list = [];
+    var saved = prefRead(CT.PHONE_BASE_KEY, '');
+    if (saved) list.push(saved);
+    if (CT.PHONE_DEFAULT && list.indexOf(CT.PHONE_DEFAULT) < 0) list.push(CT.PHONE_DEFAULT);
+    if (CT.PHONE_BT_PAN_DEFAULT && list.indexOf(CT.PHONE_BT_PAN_DEFAULT) < 0) list.push(CT.PHONE_BT_PAN_DEFAULT);
+    return list;
+  }
+
+  function phoneProbeOne(base) {
+    return fetchWithTimeout(base + '/ping', { method: 'GET', cache: 'no-store' }, CT.PHONE_PROBE_TIMEOUT_MS)
+      .then(function (res) {
+        if (!res.ok) throw new Error('http ' + res.status);
+        return res.json();
+      })
+      .then(function (d) {
+        return !!(d && d.ok === true && d.app === 'os3thing-media-helper');
+      });
+  }
+
+  function phoneDiscover() {
+    if (CT.phoneOverride || phoneProbeBusy) return;
+    phoneProbeBusy = true;
+    var seq = ++phoneProbeSeq;
+    var list = phoneCandidates();
+    function next(i) {
+      if (seq !== phoneProbeSeq) { phoneProbeBusy = false; return; }
+      if (i >= list.length) {
+        phoneProbeBusy = false;
+        phoneNextProbeAt = Date.now() + CT.PHONE_PROBE_MS;
+        return;
+      }
+      phoneProbeOne(list[i]).then(function (ok) {
+        if (seq !== phoneProbeSeq) return;
+        if (ok) {
+          phoneProbeBusy = false;
+          phoneSetBase(list[i]);
+          pollPhone();
+        } else {
+          next(i + 1);
+        }
+      }).catch(function () {
+        if (seq !== phoneProbeSeq) return;
+        next(i + 1);
+      });
+    }
+    next(0);
+  }
+
   function pollPhone() {
     if (!CT.phoneEnabled && !CT.params.get('phone')) return;
     if (document.hidden || phoneBusy) return;
+    if (!CT.phoneBase) {
+      state.phone.state = 'offline';
+      if (Date.now() >= phoneNextProbeAt) phoneDiscover();
+      return;
+    }
     phoneBusy = true;
     var seq = ++phoneSeq;
     fetchWithTimeout(CT.phoneBase + '/session', { method: 'GET', cache: 'no-store' }, FETCH_TIMEOUT_MS)
@@ -730,6 +799,13 @@
         if (seq !== phoneSeq) return;
         state.phone.state = 'offline'; // keep the last known session visible
         renderAll();
+        // The base stopped answering: drop it and re-probe on the discovery
+        // cadence (never on every poll tick).
+        if (!CT.phoneOverride && Date.now() >= phoneNextProbeAt) {
+          phoneSetBase('');
+          phoneNextProbeAt = Date.now() + CT.PHONE_PROBE_MS;
+          phoneDiscover();
+        }
       });
   }
 

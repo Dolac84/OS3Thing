@@ -24,7 +24,6 @@
   var hotwordSay = CT.hotwordSay; var loopNudge = CT.loopNudge;
   var renderHotwordControl = CT.renderHotwordControl; var setClass = CT.setClass; var setHidden = CT.setHidden; var setText = CT.setText;
   var state = CT.state; var voiceCtl = CT.voiceCtl; var voiceEnabled = CT.voiceEnabled;
-  var phoneBase = CT.phoneBase;
 
   // ---------------------------------------------------------------------------
   // Mascot OS3-query window: true from a chat being sent until the reply lands.
@@ -78,8 +77,9 @@
   function os3PollStatus() {
     if (os3StatusBusy) return Promise.resolve(state.os3);
     if (!os3BridgeEnabled()) { os3SetStatus('none', ''); return Promise.resolve(state.os3); }
+    if (!CT.phoneBase) { os3SetStatus('offline', ''); return Promise.resolve(state.os3); }
     os3StatusBusy = true;
-    return fetchWithTimeout(phoneBase + '/os3/status', { cache: 'no-store' }, FETCH_TIMEOUT_MS)
+    return fetchWithTimeout(CT.phoneBase + '/os3/status', { cache: 'no-store' }, FETCH_TIMEOUT_MS)
       .then(function (res) {
         if (!res.ok) throw new Error('http ' + res.status);
         return res.json();
@@ -118,9 +118,9 @@
 
   function os3PollReplies() {
     if (os3ReplyBusy) return;
-    if (!os3BridgeEnabled()) return;
+    if (!os3BridgeEnabled() || !CT.phoneBase) return;
     os3ReplyBusy = true;
-    fetchWithTimeout(phoneBase + '/os3/replies?since=' + encodeURIComponent(String(state.os3.cursor || 0)), { cache: 'no-store' }, FETCH_TIMEOUT_MS)
+    fetchWithTimeout(CT.phoneBase + '/os3/replies?since=' + encodeURIComponent(String(state.os3.cursor || 0)), { cache: 'no-store' }, FETCH_TIMEOUT_MS)
       .then(function (res) {
         if (!res.ok) throw new Error('http ' + res.status);
         return res.json();
@@ -162,7 +162,8 @@
     }
     os3Push('user', t, via);
     os3QuerySet(true);
-    fetchWithTimeout(phoneBase + '/os3/send', {
+    if (!CT.phoneBase) { os3QuerySet(false); os3Push('sys', 'Phone bridge not found'); return false; }
+    fetchWithTimeout(CT.phoneBase + '/os3/send', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: t })
@@ -203,7 +204,7 @@
     var noteHtml = '';
     if (st === 'offline') {
       noteHtml = '<b>The phone bridge is not answering.</b> Check the Bluetooth tether and that the OS3Thing Media Helper is running on the phone (' +
-        escapeHtml(phoneBase) + ').';
+        escapeHtml(CT.phoneBase || 'port 8477') + ').';
     } else if (st === 'none') {
       noteHtml = '<b>OS3 is not connected.</b> Open the OS3Thing Media Helper on the phone and save an OS3 gateway key there, ' +
         'or tap <b>Open OS3 browser</b> and sign in to OS3 on the phone.';
@@ -268,7 +269,9 @@
         ? 'Connected. The phone sends to OS3 with its gateway key.'
         : 'Connected. The phone drives the OS3 browser it is signed in to.';
     } else if (state.os3.status === 'offline') {
-      msg = 'The phone bridge is not answering on ' + phoneBase + '.';
+      msg = CT.phoneBase
+        ? 'The phone bridge is not answering on ' + CT.phoneBase + '.'
+        : 'The phone bridge is not answering on port 8477.';
     } else {
       msg = 'Waiting for the phone. Open the OS3Thing Media Helper there: save a gateway key, or tap "Open OS3 browser" and sign in.';
     }

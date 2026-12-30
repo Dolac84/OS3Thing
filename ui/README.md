@@ -689,6 +689,7 @@ reuses the wake-word and Zipformer ASR binaries Mira 1.3.0 already ships
 | `OS3_SCROLL_MIN_PX` / `OS3_SCROLL_MAX_PX` | `24` / `96` | Per-wheel-event OS3 dialog scroll step clamp |
 | `OS3_DRAFT_RENDER_MS` | `80` | Throttle for repeated draft text updates (first draft is immediate) |
 | `DEFAULT_API` | `http://127.0.0.1:3678` | Mira daemon base URL |
+| `PHONE_DEFAULT` / `PHONE_BT_PAN_DEFAULT` / `PHONE_PROBE_MS` / `PHONE_PROBE_TIMEOUT_MS` | `http://172.16.42.1:8477` / `http://10.247.242.69:8477` / `10000` / `1200` | Phone helper discovery: candidates are the last good base (`localStorage['carthing.phoneBase.v1']`), the USB tether base, and the bt-pan gateway measured on the Pixel (Android randomises that subnet per tether session, so it is only a hint). Each candidate is probed with `GET <base>/ping` (answers `{"ok":true,"app":"os3thing-media-helper","port":8477}`) and the first to answer is locked as the phone base. A failing base is dropped and re-probed every `PHONE_PROBE_MS` (never per poll tick). `?phone=<url>` pins one base and skips discovery. The daemon exposes no route/gateway endpoint, so the bt-pan subnet cannot be read from the page |
 | `DEFAULT_OFFSET_MIN` | `-480` | UTC offset used until the daemon reports `utc_offset_min` |
 | `POLL_OBSERVER_MS` | `1500` | `/observer/status` poll interval |
 | `POLL_STATUS_MS` | `5000` | Bluetooth/auth poll interval |

@@ -130,11 +130,21 @@
   var voiceEnabled = !offlineParam || !!voiceParam;
 
   // Phone media helper (companion app on the phone, demo source #2): a small
-  // HTTP endpoint on the phone's Bluetooth tether address. ?phone=<url> overrides.
+  // HTTP endpoint on the phone. The phone's tether address is not fixed: USB
+  // tether is always 172.16.42.1, Bluetooth tether (bt-pan) gets a fresh
+  // subnet from the phone. ?phone=<url> pins one address and skips discovery.
   var PHONE_DEFAULT = 'http://172.16.42.1:8477';
+  // bt-pan gateway measured on the Pixel (10.247.242.69/24). Android hands out
+  // a fresh subnet per tether session, so this is only a hint; the last base
+  // that answered is persisted and tried first.
+  var PHONE_BT_PAN_DEFAULT = 'http://10.247.242.69:8477';
   var PHONE_POLL_MS = 1500;
-  var phoneBase = (params.get('phone') || PHONE_DEFAULT).replace(/\/+$/, '');
-  var phoneEnabled = !offlineParam || !!params.get('phone');
+  var PHONE_PROBE_MS = 10000;                   // discovery retry while no base answers
+  var PHONE_PROBE_TIMEOUT_MS = 1200;            // per-candidate /ping timeout
+  var PHONE_BASE_KEY = 'carthing.phoneBase.v1'; // last base that answered
+  var phoneOverride = (params.get('phone') || '').replace(/\/+$/, '');
+  var phoneBase = phoneOverride;                // '' until discovery locks a helper
+  var phoneEnabled = !offlineParam || !!phoneOverride;
   var frozenNow = null;
   (function () {
     var raw = params.get('now');
@@ -541,7 +551,9 @@
   CT.loopFind = loopFind; CT.loopJobs = loopJobs; CT.loopNudge = loopNudge; CT.loopRun = loopRun;
   CT.loopStart = loopStart; CT.loopTimer = loopTimer; CT.lyricsCache = lyricsCache; CT.nowMs = nowMs;
   CT.offlineParam = offlineParam; CT.pad2 = pad2;
-  CT.PHONE_DEFAULT = PHONE_DEFAULT; CT.PHONE_POLL_MS = PHONE_POLL_MS; CT.phoneBase = phoneBase; CT.phoneEnabled = phoneEnabled;
+  CT.PHONE_DEFAULT = PHONE_DEFAULT; CT.PHONE_BT_PAN_DEFAULT = PHONE_BT_PAN_DEFAULT; CT.PHONE_POLL_MS = PHONE_POLL_MS; CT.PHONE_PROBE_MS = PHONE_PROBE_MS;
+  CT.PHONE_PROBE_TIMEOUT_MS = PHONE_PROBE_TIMEOUT_MS; CT.PHONE_BASE_KEY = PHONE_BASE_KEY;
+  CT.phoneOverride = phoneOverride; CT.phoneBase = phoneBase; CT.phoneEnabled = phoneEnabled;
   CT.params = params; CT.prefRead = prefRead; CT.prefWrite = prefWrite; CT.safeJSON = safeJSON;
   CT.setAttr = setAttr; CT.setClass = setClass; CT.setHidden = setHidden; CT.setHtml = setHtml;
   CT.setStyleWidth = setStyleWidth; CT.setText = setText; CT.state = state; CT.sunCache = sunCache;
