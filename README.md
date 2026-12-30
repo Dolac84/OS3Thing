@@ -45,6 +45,15 @@ the image is named `OS3Thing-<version>.zip`; older zips keep their names.
 Every build's full changelog is kept per version in
 `output/CHANGELOG-1.3.0-portrait.<n>.md`.
 
+## What changed in 1.3.0-portrait.32: phone source picker
+
+The playing card now follows a playing session on the phone companion media
+helper (its most recently updated playing session wins); the Mira daemon's
+Spotify state is the fallback when the phone is idle. The card's transport
+buttons and the lyrics page follow that source. This build carries portrait.31
+and portrait.32 on top of portrait.30. Full detail in
+`output/CHANGELOG-1.3.0-portrait.32.md`.
+
 ## What changed in 1.3.0-portrait.31: OS3 card on the phone companion bridge
 
 The OS3 card now talks to the phone companion app (OS3Thing Media Helper 0.2.0)

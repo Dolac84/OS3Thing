@@ -2026,3 +2026,52 @@ daemon path is untouched; page change folded in from demo branch `142d815`
   post `playpause` and `next`).
 - Not flashed; not verified on the real panel or the real tether
   (`172.16.42.1:8477` from the Car Thing).
+
+## 1.3.0-portrait.32 - phone source picker (playing card follows the phone)
+
+The playing card now follows a playing session on the phone companion media
+helper; the Mira daemon's Spotify state is the fallback when the phone is idle.
+Built on portrait.30, this image carries portrait.31 and portrait.32:
+portrait.31 moved the OS3 card onto the phone companion bridge, portrait.32
+adds the source picker on top of portrait.30's phone media strip. Output zip
+`OS3Thing-1.3.0-portrait.32.zip` (507,095,750 bytes), SHA-256
+`c7611ca15257efd0bf53a3f856ff953ddc45fc5a665c046914b7f3a6bf90f773`; rootfs
+(both slots) `82947c4af74df8fec426f462204a536c73ab5783d03c421514eb47417839e6ab`;
+466.88 MiB used of 516.
+
+- **Source picker (`ui/app-data.js`, `ui/app-render.js`).** `phonePick` now
+  prefers the most recently updated playing session (`updated` timestamp)
+  among the sessions the phone helper reports, rather than the first playing
+  one; it still falls back to the first session when none is playing. The
+  playing card, home now-playing strip, mascot music state, progress bar
+  (`currentPosition`, extrapolated from `updated` while playing), device label
+  (`Phone - Audible` / `Phone - Spotify` / `Phone`) and lyrics page follow the
+  playing phone session while one exists. Phone audio has no synced lyrics:
+  the lyrics page shows the phone track name and the honest "No lyrics for
+  this track" state instead of the daemon's lyrics.
+- **Card transport follows the source (`ui/app-input.js`).** The card's
+  play/pause, prev and next buttons (and the Enter key on the playing card)
+  post to the phone helper while its session is playing, and to the Mira
+  daemon otherwise (`cardTransport`). The phone strip's own buttons still post
+  to the helper.
+- **Phone media strip (portrait.30, carried).** `#np-phone` on playing-card
+  page 0, polled every 1.5 s from `GET http://172.16.42.1:8477/session` over
+  the Bluetooth tether (`?phone=` override kept); shows app/source, state,
+  art, title, artist and Prev / Play-Pause / Next / +15 s buttons that
+  `POST /command` to the helper with the shown package. Hidden until a session
+  answers; offline keeps the last known session marked "(offline)".
+- **OS3 card on the phone companion bridge (portrait.31, carried).** The card
+  polls `GET <phone>/os3/status`, sends with `POST <phone>/os3/send {"text":...}`
+  and reads replies from `GET <phone>/os3/replies?since=<id>` on port 8477
+  (`?phone=` override kept, default `http://172.16.42.1:8477`). The retired
+  PowerShell hop (`irm http://172.16.42.2:8980/os3.ps1|iex`) and the page's
+  own OS3 WebSocket are gone; the Connect OS3 sheet points at the OS3Thing
+  Media Helper on the phone. Voice and card behaviour kept; no text input box.
+- **Tests.** Page harness **66/66** (new `phone source` test, 24 checks:
+  playing phone session becomes the card source, `phonePick` picks the newest
+  playing session, card transport posts to the phone package, daemon track
+  returns when the phone goes idle); compat PASS (no post-Chrome-69 features);
+  `verify_image.py` 38/38; two consecutive builds byte-identical.
+- Not flashed; not verified on the real panel, the real tether
+  (`172.16.42.1:8477` from the Car Thing), a real OS3 sign-in or gateway key.
+  Phone side is OS3Thing Media Helper 0.2.0.
