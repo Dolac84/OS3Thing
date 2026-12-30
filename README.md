@@ -45,6 +45,15 @@ the image is named `OS3Thing-<version>.zip`; older zips keep their names.
 Every build's full changelog is kept per version in
 `output/CHANGELOG-1.3.0-portrait.<n>.md`.
 
+## What changed in 1.3.0-portrait.31: OS3 card on the phone companion bridge
+
+The OS3 card now talks to the phone companion app (OS3Thing Media Helper 0.2.0)
+over the Bluetooth tether: `POST /os3/send`, `GET /os3/replies?since=<id>`,
+`GET /os3/status` on port 8477 (`?phone=` override kept). The PowerShell
+handover (`irm http://172.16.42.2:8980/os3.ps1|iex`) and the page's own OS3
+WebSocket are retired from the page. Full detail in
+`output/CHANGELOG-1.3.0-portrait.31.md`.
+
 ## What changed in 1.3.0-portrait.28: WinThing skin across all screens + theme switcher
 
 The Winamp-classic "WinThing" skin now covers every screen as the default theme,

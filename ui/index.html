@@ -775,10 +775,10 @@
     <button id="os3c-close" class="sheet-close" type="button">Close</button>
   </div>
   <div class="sheet-body">
-    <div id="os3c-state" class="os3c-state">Waiting for the token.</div>
-    <div class="os3c-sub">The OS3 desktop app must be installed and signed in on the computer. Plug the Car Thing into that computer with the USB cable, then run this in PowerShell:</div>
-    <div id="os3c-cmd" class="os3c-cmd">powershell -c "irm http://172.16.42.2:8980/os3.ps1|iex"</div>
-    <div class="os3c-sub">The command downloads the handover script from the device; you can read it first at <span class="os3c-url">http://172.16.42.2:8980/os3.ps1</span>. It reads the OS3 app's own session cookie (read-only) and hands a 7-day token to the device. Run it again when the token expires. Bluetooth tether gives the device internet only &mdash; this handover needs the USB cable.</div>
+    <div id="os3c-state" class="os3c-state">Waiting for the phone.</div>
+    <div class="os3c-sub">The OS3Thing Media Helper on the phone holds the OS3 connection. Open the app there and either save an OS3 gateway key, or tap "Open OS3 browser" and sign in to OS3 on the phone.</div>
+    <div id="os3c-cmd" class="os3c-cmd">Open the OS3Thing Media Helper on the phone, save an OS3 gateway key there, or tap "Open OS3 browser" and sign in to OS3.</div>
+    <div class="os3c-sub">Once the phone has a transport, the Car Thing reaches it over the Bluetooth tether at <span class="os3c-url">http://172.16.42.1:8477</span>. No USB cable or computer is needed.</div>
     <div id="os3c-msg" class="bt-msg"></div>
   </div>
 </div>

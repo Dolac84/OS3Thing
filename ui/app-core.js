@@ -18,36 +18,19 @@
   // Weather (open-meteo, no key). Overridable only for the test harness (?wapi=).
   var WEATHER_API = 'https://api.open-meteo.com/v1/forecast';
 
-  // OS3 thin terminal: the OS3 gateway that this card talks to.
-  //   OS3_BASE is the OS3 service; leave it as is.
-  //   OS3_GATEWAY_KEY is an OS3 gateway key (os3g_gw_..._...) made in the OS3 app
-  //   under Settings > Developer, with the "chat" grant and replies "back to the
-  //   gateway". Blank = the card explains what it needs and sends nothing.
-  // The OS3 web UI (https://os3.rabbit.tech) itself cannot run on this device's
-  // Chromium 69 (its JavaScript fails to parse), so this card speaks the OS3 API
-  // directly instead of embedding that page.
-  // Session route (the default; the OS3 desktop app is a dependency): the
-  // os3voice helper stores an OS3 access token (7-day, taken from the desktop
-  // app's own os3_session cookie) at /var/local/os3voice/os3session, written by
-  // the handover command on the USB-tethered computer. The page reads it from
-  // the loopback helper CGI /cgi-bin/os3key and talks to OS3 with it.
-  var OS3_BASE = 'https://os3.rabbit.tech';
-  var OS3_GATEWAY_KEY = '';
-  // Shown on the Connect OS3 sheet; typed on the USB-tethered computer.
-  var OS3_HANDOVER_CMD = 'powershell -c "irm http://172.16.42.2:8980/os3.ps1|iex"';
+  // OS3 thin terminal: the card talks to the phone companion app, not to OS3
+  // directly. The phone holds the OS3 connection (gateway key entered once on
+  // the phone, else the OS3 web page signed in to in the companion's browser)
+  // and serves it on the same port as the media helper:
+  //   POST <phone>/os3/send        {"text":"..."}  -> {"ok":true,"id":N,"transport":"gateway|webview"}
+  //   GET  <phone>/os3/replies?since=N             -> {"ok":true,"replies":[...],"next":N}
+  //   GET  <phone>/os3/status                      -> {"ok":true,"transport":"gateway|webview|none"}
+  // This build retired the old PowerShell handover (the USB-tethered PC lifted
+  // the desktop app's session cookie into the loopback helper's /cgi-bin/os3key).
+  var OS3_BRIDGE_POLL_MS = 700;
   var OS3_CONNECT_POLL_MS = 1500;
-  // Reconnect backoff after a socket drop or a failed handshake. The stored
-  // route (wss://os3-<instanceId>.rabbit.tech/ws) can go stale when OS3 moves
-  // the session to a new instance; the old host then answers 503. Re-resolve
-  // the route through the helper before each retry, throttled.
-  var OS3_RETRY_MIN_MS = 2000;
-  var OS3_RETRY_MAX_MS = 30000;
-  var OS3_ROUTE_MIN_GAP_MS = 4000;
-  // Consecutive helper read failures before the helper is called "not
-  // answering"; a single busy/timeout/truncated CGI reply is ignored.
-  var OS3_HELPER_FAIL_LIMIT = 3;
-  // Watchdog: expiry check and reconnect if a socket is down with no retry.
-  var OS3_HEALTH_MS = 30000;
+  // Shown on the Connect OS3 sheet: what to do on the phone now.
+  var OS3_CONNECT_HINT = 'Open the OS3Thing Media Helper on the phone, save an OS3 gateway key there, or tap "Open OS3 browser" and sign in to OS3.';
 
   // Voice helper on the Car Thing (/etc/os3voice, runit service os3voice).
   // The kiosk's Chromium cannot capture the device mic (single-owner ALSA hw:0,0,
@@ -134,15 +117,13 @@
   var CARD_LEAVE_MS = 160;                      // outgoing card/page slide (style.css cardLeave*)
 
   // ---------------------------------------------------------------------------
-  // Test seams: ?api=  ?now=  ?offline=1  ?wapi=  ?os3base=  ?os3key=  ?voicectl=
+  // Test seams: ?api=  ?now=  ?offline=1  ?wapi=  ?phone=  ?voicectl=
   // ---------------------------------------------------------------------------
 
   var params = new URLSearchParams(window.location.search);
   var apiBase = (params.get('api') || DEFAULT_API).replace(/\/+$/, '');
   var offlineParam = params.get('offline') === '1';
   var weatherApi = (params.get('wapi') || WEATHER_API).replace(/\/+$/, '');
-  var os3Base = (params.get('os3base') || OS3_BASE).replace(/\/+$/, '');
-  var os3Key = params.get('os3key') || OS3_GATEWAY_KEY;
   var voiceParam = params.get('voicectl');
   var voiceCtl = (voiceParam || VOICE_CTL).replace(/\/+$/, '');
   // Offline test pages without an explicit ?voicectl= never poll the helper.
@@ -223,18 +204,14 @@
     hwOpen: false,              // wake-word picker sheet
     hwPrompt: null,             // {label} while the reboot prompt is shown
     os3: {
-      status: 'idle',           // idle | no-key | connecting | reconnecting | ready | expired | error | closed
+      status: 'idle',           // idle | checking | ready | none | offline
       error: '',
       log: [],                  // {role: 'user'|'agent'|'sys', text, via}
-      seq: 0,
-      pending: [],              // voice transcripts waiting for the socket
-      token: '',                // session access token (memory only; never rendered)
-      exp: 0,                   // token expiry, unix seconds (0 = unknown)
-      left: 0,                  // seconds left as reported by the helper
-      wsUrl: '',                // wss URL the helper resolved for this token
-      keyState: 'idle',         // idle | none | present | expired | error
+      cursor: 0,                // last reply id consumed from the phone bridge
+      transport: '',            // gateway | webview | none
+      pending: [],              // voice transcripts waiting for the bridge
       connectOpen: false,       // Connect OS3 sheet open
-      queryPending: false       // chat.message sent, final agent reply not landed yet (AR visor mascot)
+      queryPending: false       // chat sent, agent reply not landed yet (AR visor mascot)
     },
     voice: {
       available: null,          // null = unknown | true | false
@@ -547,9 +524,8 @@
   CT.BT_PAIR_GRACE_MS = BT_PAIR_GRACE_MS; CT.CARDS = CARDS; CT.CARD_TRANSITION_MS = CARD_TRANSITION_MS; CT.CLOCK_24H_KEY = CLOCK_24H_KEY;
   CT.DAYS = DAYS; CT.DEFAULT_API = DEFAULT_API; CT.DEFAULT_OFFSET_MIN = DEFAULT_OFFSET_MIN; CT.ELEMENT_IDS = ELEMENT_IDS;
   CT.ESC_HOLD_MS = ESC_HOLD_MS; CT.FETCH_TIMEOUT_MS = FETCH_TIMEOUT_MS; CT.MONTHS = MONTHS; CT.NP_PAGE_COUNT = NP_PAGE_COUNT;
-  CT.OS3_BASE = OS3_BASE; CT.OS3_CONNECT_POLL_MS = OS3_CONNECT_POLL_MS; CT.OS3_DRAFT_RENDER_MS = OS3_DRAFT_RENDER_MS; CT.OS3_GATEWAY_KEY = OS3_GATEWAY_KEY;
-  CT.OS3_HANDOVER_CMD = OS3_HANDOVER_CMD; CT.OS3_HEALTH_MS = OS3_HEALTH_MS; CT.OS3_HELPER_FAIL_LIMIT = OS3_HELPER_FAIL_LIMIT; CT.OS3_RETRY_MAX_MS = OS3_RETRY_MAX_MS;
-  CT.OS3_RETRY_MIN_MS = OS3_RETRY_MIN_MS; CT.OS3_ROUTE_MIN_GAP_MS = OS3_ROUTE_MIN_GAP_MS; CT.OS3_SCROLL_MAX_PX = OS3_SCROLL_MAX_PX; CT.OS3_SCROLL_MIN_PX = OS3_SCROLL_MIN_PX;
+  CT.OS3_BRIDGE_POLL_MS = OS3_BRIDGE_POLL_MS; CT.OS3_CONNECT_HINT = OS3_CONNECT_HINT; CT.OS3_CONNECT_POLL_MS = OS3_CONNECT_POLL_MS;
+  CT.OS3_DRAFT_RENDER_MS = OS3_DRAFT_RENDER_MS; CT.OS3_SCROLL_MAX_PX = OS3_SCROLL_MAX_PX; CT.OS3_SCROLL_MIN_PX = OS3_SCROLL_MIN_PX;
   CT.MASCOT_COLD_C = MASCOT_COLD_C; CT.MASCOT_WINDY_KMH = MASCOT_WINDY_KMH; CT.OS3_QUERY_TIMEOUT_MS = OS3_QUERY_TIMEOUT_MS;
   CT.PLACE = PLACE; CT.POLL_BT_OPEN_MS = POLL_BT_OPEN_MS; CT.POLL_OBSERVER_MS = POLL_OBSERVER_MS; CT.POLL_STATUS_MS = POLL_STATUS_MS;
   CT.POSITION_CAP_MS = POSITION_CAP_MS; CT.RAD = RAD; CT.SWIPE_AXIS_RATIO = SWIPE_AXIS_RATIO; CT.SWIPE_CLICK_GUARD_MS = SWIPE_CLICK_GUARD_MS;
@@ -564,7 +540,7 @@
   CT.frozenNow = frozenNow; CT.keyOf = keyOf; CT.loopAdd = loopAdd; CT.loopArm = loopArm;
   CT.loopFind = loopFind; CT.loopJobs = loopJobs; CT.loopNudge = loopNudge; CT.loopRun = loopRun;
   CT.loopStart = loopStart; CT.loopTimer = loopTimer; CT.lyricsCache = lyricsCache; CT.nowMs = nowMs;
-  CT.offlineParam = offlineParam; CT.os3Base = os3Base; CT.os3Key = os3Key; CT.pad2 = pad2;
+  CT.offlineParam = offlineParam; CT.pad2 = pad2;
   CT.PHONE_DEFAULT = PHONE_DEFAULT; CT.PHONE_POLL_MS = PHONE_POLL_MS; CT.phoneBase = phoneBase; CT.phoneEnabled = phoneEnabled;
   CT.params = params; CT.prefRead = prefRead; CT.prefWrite = prefWrite; CT.safeJSON = safeJSON;
   CT.setAttr = setAttr; CT.setClass = setClass; CT.setHidden = setHidden; CT.setHtml = setHtml;
