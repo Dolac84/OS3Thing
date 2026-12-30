@@ -6,6 +6,28 @@ instead of Mira's Spotify UI, with an upright 480x800 OS3Thing boot splash.
 Built from Mira 1.3.0's open source and the official 1.3.0 release image;
 nothing was flashed, nothing on the running device was changed.
 
+## Android companion app (OS3Thing Media Helper 0.2.0)
+
+The phone-side companion is an Android app for the Pixel that lets OS3Thing show
+the phone's media sessions (Spotify, Audible and other MediaSession players) as
+a source, send transport commands to them over the Bluetooth tether, and act as
+the OS3 bridge for the Car Thing (WebView OS3 browser plus the `/os3/*` HTTP
+routes, gateway key preferred). Pure app: no root, no Shizuku, no
+notification icon.
+
+- **Release asset:** `os3thing-media-helper-0.2.0.apk` on the latest OS3Thing
+  GitHub release (download it and sideload with `adb install -r`).
+- **In the repo:** `companion/os3thing-media-helper/` holds the source
+  (`android/`, one Gradle module, Kotlin, no third-party libs), its README with
+  the build steps and endpoint contract, and the same APK under
+  `companion/os3thing-media-helper/release/os3thing-media-helper-0.2.0.apk`
+  (SHA-256 `1956eae5eb8fbafb500d297565c50995e2efa82338cf6d2db1d883f6c3f123ac`).
+- **Version:** 0.2.0 (package `com.os3thing.mediahelper`, minSdk 26, targetSdk 36).
+
+The companion listens on port 8477; from the Car Thing the phone is
+`http://172.16.42.1:8477`. See `companion/os3thing-media-helper/README.md` for
+first-run steps (open once, allow notification access) and the endpoint list.
+
 ## Licence and attribution
 
 OS3Thing is an unofficial firmware image for the Spotify Car Thing derived from
@@ -835,6 +857,7 @@ Never flashed by this project's lanes, and nothing verified on the real panel
 | `build/build_image.py`, `build/verify_image.py` | image builder and independent verifier |
 | `build/tools/` | mirror sync, stock dumps helpers, cygwin e2fsprogs |
 | `tests/` | Chromium 69 page harness, compat scan, voice helper test, mascot sheets, screenshots |
+| `companion/` | Android companion app source and release APK (`os3thing-media-helper 0.2.0`) |
 | `docs/` | SPEC-dashboard, VERIFICATION, CHANGES, UPSTREAM |
 | `output/` | built zips, `.sha256` sidecars, per-build changelogs, build report |
 
