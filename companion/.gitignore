@@ -1,0 +1,6 @@
+# Gradle build output and machine-local files of the companion app
+os3thing-media-helper/android/build/
+os3thing-media-helper/android/.gradle/
+os3thing-media-helper/android/.kotlin/
+os3thing-media-helper/android/local.properties
+os3thing-media-helper/android/app/build/
