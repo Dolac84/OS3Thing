@@ -132,7 +132,7 @@
   // Phone media helper (companion app on the phone, demo source #2): a small
   // HTTP endpoint on the phone's Bluetooth tether address. ?phone=<url> overrides.
   var PHONE_DEFAULT = 'http://172.16.42.1:8477';
-  var PHONE_POLL_MS = 1500;
+  var PHONE_POLL_MS = 750;
   var phoneBase = (params.get('phone') || PHONE_DEFAULT).replace(/\/+$/, '');
   var phoneEnabled = !offlineParam || !!params.get('phone');
   var frozenNow = null;
@@ -236,13 +236,11 @@
     'home-nowplaying', 'home-np-strip', 'home-hint', 'bunny', 'bunny-svg',
     'card-home', 'card-playing', 'card-os3',
     'np-art', 'np-title', 'np-artist', 'np-album', 'np-spectrum', 'np-progress-fill', 'np-elapsed',
-    'np-duration', 'np-play', 'np-prev', 'np-next', 'np-device',
-    'np-phone', 'np-phone-src', 'np-phone-state', 'np-phone-art', 'np-phone-title', 'np-phone-artist',
-    'np-phone-prev', 'np-phone-play', 'np-phone-next', 'np-phone-fwd',
+    'np-duration', 'np-play', 'np-prev', 'np-next', 'np-back', 'np-fwd', 'np-device',
     'np-empty-title', 'np-empty-sub',
     'np-lyrics-track', 'np-lyrics-scroll', 'np-lyrics-lines', 'np-lyrics-empty',
     'np-lyrics-empty-title', 'np-lyrics-empty-sub',
-    'np-playlists-refresh', 'np-playlists-scroll', 'np-playlists-list',
+    'np-list-title', 'np-playlists-refresh', 'np-playlists-scroll', 'np-playlists-list',
     'np-playlists-empty', 'np-playlists-empty-title', 'np-playlists-empty-sub', 'np-playlists-msg',
     'settings-overlay', 'settings-close', 'settings-theme', 'settings-theme-name', 'settings-theme-sub',
     'settings-fx', 'settings-fx-name', 'settings-fx-sub',

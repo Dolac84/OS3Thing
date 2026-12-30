@@ -598,6 +598,20 @@ function startMock() {
     requests: [],
     seq: 0,
     artPng: albumArtPng(),
+    // Audible-style portrait book cover (600x900): a full-height image used
+    // to prove the playing card shows it uncropped rather than clipping it.
+    audibleArtSvg: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900" viewBox="0 0 600 900">' +
+      '<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#081a2c"/><stop offset="0.58" stop-color="#12425c"/><stop offset="1" stop-color="#c46a2d"/></linearGradient></defs>' +
+      '<rect width="600" height="900" fill="url(#g)"/>' +
+      '<circle cx="438" cy="190" r="108" fill="#f3ce87" opacity="0.9"/>' +
+      '<path d="M0 646 L150 520 L290 610 L430 500 L600 650 L600 900 L0 900Z" fill="#0a2337"/>' +
+      '<path d="M0 758 L190 660 L350 754 L520 640 L600 698 L600 900 L0 900Z" fill="#141316"/>' +
+      '<rect x="62" y="44" width="476" height="812" rx="8" fill="none" stroke="#f3ce87" stroke-width="4"/>' +
+      '<text x="300" y="330" text-anchor="middle" fill="#fff4dc" font-family="Georgia,serif" font-size="66" font-weight="700">HELLS</text>' +
+      '<text x="300" y="398" text-anchor="middle" fill="#fff4dc" font-family="Georgia,serif" font-size="66" font-weight="700">REJECTS</text>' +
+      '<text x="300" y="462" text-anchor="middle" fill="#f3ce87" font-family="Arial,sans-serif" font-size="28" letter-spacing="5">BOOK THREE</text>' +
+      '<text x="300" y="832" text-anchor="middle" fill="#fff4dc" font-family="Arial,sans-serif" font-size="32" letter-spacing="2">M.R. FORBES</text>' +
+      '</svg>'),
     closed: false,
     closedAt: 0
   };
@@ -808,6 +822,7 @@ function startMock() {
       }
       if (req.method === 'GET' && p === '/auth/status') { send(200, st.auth); return; }
       if (req.method === 'GET' && p === '/art/cover.png') { send(200, st.artPng); return; }
+      if (req.method === 'GET' && p === '/art') { send(200, st.audibleArtSvg, { 'Content-Type': 'image/svg+xml' }); return; }
       // Phone media helper (companion app on the tether): GET /session, POST /command.
       if (req.method === 'GET' && p === '/session') {
         send(200, { ok: true, ts: Date.now(), version: '0.1.0', sessions: st.phoneSessions }, { 'Cache-Control': 'no-store' });
@@ -2410,9 +2425,13 @@ test('phone source: a playing phone session is the card source; the daemon wins 
   const audible = {
     package: 'com.audible.application', app: 'audible',
     title: "Hell's Rejects, Book 3", artist: 'M.R. Forbes', album: 'book series',
-    duration: -1, position: 6627, playing: true, state: 'playing',
+    duration: 3600000, position: 6627, playing: true, state: 'playing',
     actions: ['play', 'pause', 'next', 'prev', 'seek', 'forward', 'backward', 'stop'],
-    art: '', updated: now
+    chapters: [
+      { title: 'Chapter 1: The Deal', position: 0, duration: 900000 },
+      { title: 'Chapter 2: The Escape', position: 900000, duration: 1020000 }
+    ],
+    art: '/art?package=com.audible.application&v=book', updated: now
   };
   const spotifyPaused = {
     package: 'com.spotify.music', app: 'spotify',
@@ -2430,8 +2449,15 @@ test('phone source: a playing phone session is the card source; the daemon wins 
   A.eq(await textOf('#np-artist'), 'M.R. Forbes', 'card artist comes from the phone session');
   A.includes(await textOf('#np-device'), 'Audible', 'card names Phone - Audible');
   A.eq(await textOf('#home-nowplaying'), "Hell's Rejects, Book 3 - M.R. Forbes", 'home strip follows the phone track');
-  A.eq(await isVisible('#np-phone'), true, 'phone strip stays visible');
-  A.eq(await isVisible('#np-phone-play'), true, 'phone strip controls stay visible');
+  A.eq(await evalJs("!!document.getElementById('np-phone')"), false, 'no separate phone-source card remains in the DOM');
+  A.eq(await evalJs("document.querySelectorAll('#card-playing .transport').length"), 1, 'only one transport row exists');
+  A.eq(await isVisible('#np-fwd'), true, 'Audible forward/skip button is folded into the transport');
+  A.eq(await isVisible('#np-heart'), false, 'Spotify heart is hidden while Audible is the active source');
+  await waitFor('Audible art loaded', () => evalJs("(function(){var i=document.getElementById('np-art');return i.complete && i.naturalWidth===600 && i.naturalHeight===900;})()"), 4000, 40);
+  A.eq(await evalJs("getComputedStyle(document.getElementById('np-art')).objectFit"), 'contain', 'portrait Audible art is contained, not cropped');
+  const artBox = await evalJs("(function(){var i=document.getElementById('np-art');var r=i.getBoundingClientRect();return {w:r.width,h:r.height};})()");
+  A.eq(Math.round(artBox.w), 340, 'art box keeps the original 340 px width');
+  A.eq(Math.round(artBox.h), 340, 'art box keeps the original 340 px height');
 
   // phonePick: the most recently started playing session, not the first.
   const picks = await evalJs(`(function(){
@@ -2446,19 +2472,40 @@ test('phone source: a playing phone session is the card source; the daemon wins 
   A.eq(picks.none, 'a', 'phonePick keeps the first session when none is playing');
   A.eq(picks.empty, null, 'phonePick returns null for an empty list');
 
-  await shot(A, 'playing-phone-audible');
+  await shot(A, 'audible-merged-transport');
 
   // Card transport controls route to the phone while it is playing.
-  await clickSelector('#np-play');
-  await waitFor('POST /command from the card play/pause', () => mock.phoneCommands.length >= 1, 2000, 30);
-  A.eq(mock.phoneCommands.slice(-1)[0].action, 'playpause', 'card play/pause posts to the phone while its session is playing');
+  await clickSelector('#np-fwd');
+  await waitFor('POST /command forward from the card transport', () => mock.phoneCommands.length >= 1, 2000, 30);
+  A.eq(mock.phoneCommands.slice(-1)[0].action, 'forward', 'card +15s posts forward to the Audible session');
   A.eq(mock.phoneCommands.slice(-1)[0].package, 'com.audible.application', 'card command targets the phone session package');
+  await clickSelector('#np-play');
+  await waitFor('POST /command from the card play/pause', () => mock.phoneCommands.length >= 2, 2000, 30);
+  A.eq(mock.phoneCommands.slice(-1)[0].action, 'playpause', 'card play/pause posts to the phone while its session is playing');
+
+  // The old playlists screen becomes the current book's chapters for Audible.
+  await evalJs('window.__ct.setNpPage(2)');
+  await sleep(160);
+  await waitForText('#np-list-title', 'Chapters', 3000);
+  A.eq(await evalJs("document.querySelectorAll('#np-playlists-list .np-pl-row').length"), 2, 'Audible chapters replace the Spotify playlist rows');
+  await shot(A, 'audible-chapters');
+  mock.phoneCommands = [];
+  await clickSelector('#np-playlists-list .np-pl-row:nth-child(2)');
+  await waitFor('POST /command seek from a chapter row', () => mock.phoneCommands.length >= 1, 2000, 30);
+  A.eq(mock.phoneCommands.slice(-1)[0].action, 'seek', 'chapter row posts seek');
+  A.eq(mock.phoneCommands.slice(-1)[0].position, 900000, 'chapter row seeks to the chapter position');
+  await evalJs('window.__ct.setNpPage(0)');
+  await sleep(120);
 
   // Phone goes idle -> the daemon Spotify state is back on the card.
   mockSetPhone([]);
   await waitForText('#np-title', 'Midnight City', 6000);
   A.eq(await textOf('#np-artist'), 'M83', 'daemon track artist returns when the phone is idle');
   A.eq(await textOf('#home-nowplaying'), 'Midnight City - M83', 'home strip falls back to the daemon track');
+  A.eq(await isVisible('#np-fwd'), false, 'Audible skip hides again for Spotify');
+  A.eq(await isVisible('#np-heart'), true, 'Spotify heart returns for the daemon source');
+  await waitFor('Spotify art loaded', () => evalJs("(function(){var i=document.getElementById('np-art');return i.complete && i.naturalWidth>0;})()"), 4000, 40);
+  await shot(A, 'spotify-single-transport');
   await reloadPage(pageUrl);
 });
 

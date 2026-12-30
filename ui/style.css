@@ -1028,7 +1028,7 @@ body.is-veiled #bunny-svg * { animation-play-state: paused; }
   width: 340px;
   height: 340px;
   border-radius: 24px;
-  object-fit: cover;
+  object-fit: contain;
   background: #1b2350;
   box-shadow:
     0 22px 46px rgba(0, 0, 0, 0.5),
@@ -1119,7 +1119,7 @@ body.is-veiled #bunny-svg * { animation-play-state: paused; }
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: 0 13px;
+  margin: 0 10px;
   padding: 0;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -1134,11 +1134,13 @@ body.is-veiled #bunny-svg * { animation-play-state: paused; }
 
 .tp-side { width: 58px; height: 58px; }
 .tp-side svg { display: block; }
+.tp-skip { width: 50px; font-size: 11px; font-weight: 700; letter-spacing: -0.02em; }
+.tp-skip[hidden] { display: none; }
 
 .tp-play {
   width: 78px;
   height: 78px;
-  margin: 0 20px;
+  margin: 0 16px;
   border: 0;
   background: linear-gradient(180deg, #ffd9a0, #ffb877);
   color: #1a1533;
@@ -1163,30 +1165,6 @@ body.is-veiled #bunny-svg * { animation-play-state: paused; }
 #card-playing.is-empty .np-full { display: none; }
 #card-playing.is-empty .np-empty { display: flex; }
 #card-playing.is-empty .live-dot { display: none; }
-
-/* Phone source strip (demo source #2): the phone's media session, read by the
-   OS3Thing Media Helper over the Bluetooth tether. Hidden until a session
-   answers GET /session. */
-.np-phone {
-  flex: none;
-  margin: 8px 16px 12px;
-  padding: 10px 12px;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-}
-.np-phone-head { display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--cream-faint); }
-.np-phone-state { font-weight: 600; letter-spacing: 0.06em; text-transform: none; }
-.np-phone-row { display: flex; align-items: center; margin-top: 6px; }
-.np-phone-art { width: 56px; height: 56px; margin-right: 10px; border-radius: 10px; object-fit: cover; background: rgba(255, 255, 255, 0.08); flex: none; }
-.np-phone-art.is-empty { visibility: hidden; }
-.np-phone-meta { min-width: 0; flex: 1 1 auto; }
-.np-phone-title { font-size: 16px; font-weight: 700; color: var(--cream); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.np-phone-artist { font-size: 13px; color: var(--cream-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.np-phone-ctl { display: flex; margin-top: 8px; }
-.np-phone-btn { flex: 1 1 0; height: 36px; border-radius: 10px; border: 0; font-size: 13px; font-weight: 700; background: rgba(255, 255, 255, 0.10); color: var(--cream); -webkit-tap-highlight-color: transparent; }
-.np-phone-btn + .np-phone-btn { margin-left: 8px; }
-.np-phone-btn-play { background: linear-gradient(180deg, #ffd9a0, #ffb877); color: #1a1533; }
 
 .empty-art { line-height: 0; }
 
@@ -2030,6 +2008,16 @@ body.is-veiled #bunny-svg * { animation-play-state: paused; }
 #boot-splash .bs-bg,
 #boot-splash .bs-fx,
 #boot-splash .bs-rabbit { position: absolute; left: 0; top: 0; display: block; }
+/* Keep the SVG groups on their own compositor layers so the bop/stamp does not
+   repaint the two full-screen PNGs underneath it on the Car Thing CPU. */
+#boot-splash .bs-fx,
+#boot-splash .bs-rabbit,
+#boot-splash .bs-bop,
+#boot-splash .bs-sway,
+#boot-splash .bs-ear,
+#boot-splash .bs-eye,
+#boot-splash .bs-stamp,
+#boot-splash .bs-burst { will-change: transform, opacity; backface-visibility: hidden; }
 
 /* portrait.26: wordmark fill. The base picture has hollow letters; this clip
    grows left to right over 1.25 s (the splash's own lifetime) revealing the

@@ -595,11 +595,10 @@
     if (el.npPlay) el.npPlay.addEventListener('click', function () { cardTransport('playpause'); });
     if (el.npPrev) el.npPrev.addEventListener('click', function () { cardTransport('prev'); });
     if (el.npNext) el.npNext.addEventListener('click', function () { cardTransport('next'); });
-    // Phone source strip (demo): transport goes to the phone helper, not the Mira daemon.
-    if (el.npPhonePlay) el.npPhonePlay.addEventListener('click', function () { phoneCommand('playpause'); });
-    if (el.npPhonePrev) el.npPhonePrev.addEventListener('click', function () { phoneCommand('prev'); });
-    if (el.npPhoneNext) el.npPhoneNext.addEventListener('click', function () { phoneCommand('next'); });
-    if (el.npPhoneFwd) el.npPhoneFwd.addEventListener('click', function () { phoneCommand('forward'); });
+    // Contextual Audible skip. It is only visible while the phone helper is
+    // the active source and its session advertises the forward action.
+    if (el.npFwd) el.npFwd.addEventListener('click', function () { phoneCommand('forward'); });
+    if (el.npBack) el.npBack.addEventListener('click', function () { phoneCommand('backward'); });
     if (el.clockToggle) el.clockToggle.addEventListener('click', function () { toggleClockFormat(); });
     if (el.weatherUnit) el.weatherUnit.addEventListener('click', function () { toggleTempUnit(); });
     if (el.homeHeart) el.homeHeart.addEventListener('click', function () { toggleSaved(); });
@@ -626,6 +625,12 @@
     // vertical swipe starting on one still pages the card)
     if (el.npPlaylistsRefresh) el.npPlaylistsRefresh.addEventListener('click', function () { loadPlaylists(); });
     if (el.npPlaylistsList) el.npPlaylistsList.addEventListener('click', function (e) {
+      var ch = e.target && e.target.closest ? e.target.closest('[data-chapter-pos]') : null;
+      if (ch) {
+        var pos = Number(ch.getAttribute('data-chapter-pos'));
+        if (isFinite(pos)) phoneCommand('seek', { position: pos });
+        return;
+      }
       var row = e.target && e.target.closest ? e.target.closest('[data-pl-uri]') : null;
       if (!row) return;
       playPlaylist(row.getAttribute('data-pl-uri') || '', row.getAttribute('data-pl-name') || '');

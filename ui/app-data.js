@@ -282,59 +282,68 @@
     state.lyricsState = 'loading';
     state.lyrics = null;
     var forId = t.id;
-    var url = apiBase + '/lyrics/' + encodeURIComponent(t.id) +
-      '?track=' + encodeURIComponent(t.name || '') +
+    // The daemon has exposed both internal track ids and Spotify URIs across
+    // builds. Try the id first, then the URI, and only cache a miss after both
+    // candidates have answered 404/empty.
+    var candidates = [t.id];
+    if (t.uri && t.uri !== t.id) candidates.push(t.uri);
+    var ci = 0;
+    var query = '?track=' + encodeURIComponent(t.name || '') +
       '&artist=' + encodeURIComponent(t.artist || '') +
       '&album=' + encodeURIComponent(t.album || '') +
       '&duration=' + encodeURIComponent(String(Math.round(t.duration || 0)));
-    fetchWithTimeout(url, { method: 'GET', cache: 'no-store' }, FETCH_TIMEOUT_MS)
-      .then(function (res) {
-        if (res.status === 404) return { __none: true };
-        if (!res.ok) throw new Error('http ' + res.status);
-        return res.json();
-      })
-      .then(function (data) {
-        if (state.lyricsFor !== forId) return; // track changed meanwhile
-        if (!data || data.__none) {
-          lyricsCache[forId] = null;
-          state.lyricsState = 'none';
-          state.lyrics = null;
-          renderAll();
-          return;
-        }
-        var lines = [];
-        if (Array.isArray(data.lines)) {
-          for (var i = 0; i < data.lines.length; i++) {
-            var ln = data.lines[i];
-            if (!ln || ln.words === undefined || ln.words === null) continue;
-            var words = String(ln.words).replace(/\r/g, '');
-            if (!words.length) continue;
-            var ms = Number(ln.startTimeMs);
-            if (!isFinite(ms)) ms = 0;
-            lines.push({ t: ms, words: words });
-          }
-        }
-        if (!lines.length) {
-          lyricsCache[forId] = null;
-          state.lyricsState = 'none';
-          state.lyrics = null;
-          renderAll();
-          return;
-        }
-        var synced = String(data.syncType || '').toUpperCase() === 'LINE_SYNCED';
-        if (synced) lines.sort(function (a, b) { return a.t - b.t; });
-        var lyr = { syncType: synced ? 'LINE_SYNCED' : 'UNSYNCED', lines: lines, trackId: forId };
-        lyricsCache[forId] = lyr;
-        state.lyrics = lyr;
-        state.lyricsState = 'ok';
-        renderAll();
-      })
-      .catch(function () {
-        if (state.lyricsFor !== forId) return;
-        state.lyricsState = 'none'; // ignore failure; no retry for this track
+
+    function nextCandidate() {
+      if (state.lyricsFor !== forId) return;
+      if (ci >= candidates.length) {
+        lyricsCache[forId] = null;
+        state.lyricsState = 'none';
         state.lyrics = null;
         renderAll();
-      });
+        return;
+      }
+      var url = apiBase + '/lyrics/' + encodeURIComponent(candidates[ci++]) + query;
+      fetchWithTimeout(url, { method: 'GET', cache: 'no-store' }, FETCH_TIMEOUT_MS)
+        .then(function (res) {
+          if (res.status === 404) return { __none: true };
+          if (!res.ok) throw new Error('http ' + res.status);
+          return res.json();
+        })
+        .then(function (data) {
+          if (state.lyricsFor !== forId) return; // track changed meanwhile
+          if (!data || data.__none) { nextCandidate(); return; }
+          var lines = [];
+          if (Array.isArray(data.lines)) {
+            for (var i = 0; i < data.lines.length; i++) {
+              var ln = data.lines[i];
+              if (!ln || ln.words === undefined || ln.words === null) continue;
+              var words = String(ln.words).replace(/\r/g, '');
+              if (!words.length) continue;
+              var ms = Number(ln.startTimeMs);
+              if (!isFinite(ms)) ms = 0;
+              lines.push({ t: ms, words: words });
+            }
+          }
+          if (!lines.length) { nextCandidate(); return; }
+          var synced = String(data.syncType || '').toUpperCase() === 'LINE_SYNCED';
+          if (synced) lines.sort(function (a, b) { return a.t - b.t; });
+          var lyr = { syncType: synced ? 'LINE_SYNCED' : 'UNSYNCED', lines: lines, trackId: forId };
+          lyricsCache[forId] = lyr;
+          state.lyrics = lyr;
+          state.lyricsState = 'ok';
+          renderAll();
+        })
+        .catch(function () {
+          if (state.lyricsFor !== forId) return;
+          // A helper/network hiccup is not a "this song has no lyrics" answer.
+          // Leave the track uncached so the next observer poll can retry it.
+          state.lyricsFor = null;
+          state.lyricsState = 'none';
+          state.lyrics = null;
+          renderAll();
+        });
+    }
+    nextCandidate();
   }
 
   // ---------------------------------------------------------------------------
@@ -702,6 +711,7 @@
       playing: !!raw.playing,
       state: raw.state ? String(raw.state) : '',
       actions: Array.isArray(raw.actions) ? raw.actions.map(String) : [],
+      chapters: Array.isArray(raw.chapters) ? raw.chapters : [],
       updated: Date.now()
     };
   }

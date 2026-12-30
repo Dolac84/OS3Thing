@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=480, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Night Sky</title>
+<link rel="preload" as="image" href="splash-outline.png">
+<link rel="preload" as="image" href="splash-bg.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-card="home">
@@ -473,6 +475,9 @@
             <button id="np-next" class="tp tp-side" type="button" aria-label="Next track">
               <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M17 5h-2.2v14H17zM4 5v14l10.5-7z" fill="currentColor"/></svg>
             </button>
+            <!-- Audible skip controls: shown only while the phone helper advertises them. -->
+            <button id="np-back" class="tp tp-side tp-skip" type="button" aria-label="Skip back 15 seconds" hidden>-15s</button>
+            <button id="np-fwd" class="tp tp-side tp-skip" type="button" aria-label="Skip forward 15 seconds" hidden>+15s</button>
             <button id="np-heart" class="heart-btn heart-np" type="button" aria-label="Like this song">
               <svg class="heart-ic" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
                 <path class="heart-path" d="M12 20.6 4.4 13a5 5 0 0 1 7.1-7l.5.5.5-.5a5 5 0 0 1 7.1 7z"/>
@@ -492,28 +497,6 @@
           <div id="np-empty-sub" class="empty-sub">Start Spotify on your phone</div>
         </div>
 
-        <!-- Demo source #2: the phone's media session, read by the OS3Thing
-             Media Helper app over the Bluetooth tether (GET /session). Hidden
-             until a phone session answers. -->
-        <div id="np-phone" class="np-phone" hidden>
-          <div class="np-phone-head">
-            <span id="np-phone-src" class="np-phone-src">Phone</span>
-            <span id="np-phone-state" class="np-phone-state"></span>
-          </div>
-          <div class="np-phone-row">
-            <img id="np-phone-art" class="np-phone-art" alt="" width="56" height="56" draggable="false">
-            <div class="np-phone-meta">
-              <div id="np-phone-title" class="np-phone-title"></div>
-              <div id="np-phone-artist" class="np-phone-artist"></div>
-            </div>
-          </div>
-          <div class="np-phone-ctl">
-            <button id="np-phone-prev" class="np-phone-btn" type="button" aria-label="Previous">Prev</button>
-            <button id="np-phone-play" class="np-phone-btn np-phone-btn-play" type="button" aria-label="Play">Play</button>
-            <button id="np-phone-next" class="np-phone-btn" type="button" aria-label="Next">Next</button>
-            <button id="np-phone-fwd" class="np-phone-btn" type="button" aria-label="Skip forward">+15s</button>
-          </div>
-        </div>
       </div>
 
       <div class="np-page np-page-lyrics" data-np-page="1" hidden>
@@ -532,7 +515,7 @@
 
       <div class="np-page np-page-playlists" data-np-page="2" hidden>
         <div class="np-page-head">
-          <div class="np-page-title">Playlists</div>
+          <div id="np-list-title" class="np-page-title">Playlists</div>
           <button id="np-playlists-refresh" class="mini-btn" type="button">Refresh</button>
         </div>
         <div id="np-playlists-scroll" class="np-scroll">

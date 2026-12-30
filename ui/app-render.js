@@ -458,6 +458,12 @@
       setClass(el.npPlay, 'is-playing', false);
       setClass(el.npSpectrum, 'is-playing', false);
       setAttr(el.npPlay, 'aria-label', 'Play');
+      setHidden(el.npPrev, false);
+      setHidden(el.npNext, false);
+      setHidden(el.npPlay, false);
+      setHidden(el.npFwd, true);
+      setHidden(el.npBack, true);
+      setHidden(el.npHeart, false);
       renderNpLyrics();
       renderNpPlaylists();
       return;
@@ -467,6 +473,17 @@
     setText(el.npArtist, t.artist);
     setText(el.npAlbum, t.album || '');
     setText(el.npDevice, phone ? phoneLabel(phone) : (state.deviceName || ''));
+    // Contextual transport: show only the phone session's advertised actions;
+    // the Spotify heart is hidden while the phone source is showing because
+    // the phone helper cannot favourite a track.
+    var acts = phone && phone.actions ? phone.actions : [];
+    var hasAct = function (name) { return acts.indexOf(name) !== -1; };
+    setHidden(el.npPrev, !!phone && !hasAct('prev'));
+    setHidden(el.npNext, !!phone && !hasAct('next'));
+    setHidden(el.npPlay, !!phone && !hasAct('play') && !hasAct('pause') && !hasAct('playpause'));
+    setHidden(el.npFwd, !(phone && hasAct('forward')));
+    setHidden(el.npBack, !(phone && hasAct('backward')));
+    setHidden(el.npHeart, !!phone);
     var pos = currentPosition();
     var dur = t.duration || 0;
     var pct = dur > 0 ? Math.min(100, Math.max(0, (pos / dur) * 100)) : 0;
@@ -743,10 +760,53 @@
     return html;
   }
 
-  // Playing card, page 3: playlists from the daemon's /library/playlists.
+  // Audible chapter list. The companion helper does not currently put a
+  // chapter queue in /session, so accept a chapters array when one is present
+  // and otherwise state plainly that the session does not expose one.
+  function renderAudibleChapters(s, list) {
+    if (el.npListTitle) setText(el.npListTitle, 'Chapters');
+    if (el.npPlaylistsRefresh) setHidden(el.npPlaylistsRefresh, true);
+    var chapters = Array.isArray(s.chapters) ? s.chapters : [];
+    if (chapters.length) {
+      var html = '';
+      for (var i = 0; i < chapters.length; i++) {
+        var c = chapters[i] || {};
+        var title = c.title ? String(c.title) : ('Chapter ' + (i + 1));
+        var pos = Number(c.position);
+        if (!isFinite(pos)) pos = Number(c.start);
+        if (!isFinite(pos)) pos = NaN;
+        html += '<div class="np-pl-row" role="button" tabindex="0" data-chapter-pos="' + (isFinite(pos) ? pos : '') + '">' +
+          '<span class="np-pl-ic" aria-hidden="true">' + PL_ICON + '</span>' +
+          '<span class="np-pl-main"><span class="np-pl-name">' + escapeHtml(title) + '</span>' +
+          (c.duration ? '<span class="np-pl-meta">' + escapeHtml(fmtTime(c.duration / 1000)) + '</span>' : '') +
+          '</span></div>';
+      }
+      if (list.__html !== html) { list.innerHTML = html; list.__html = html; }
+      setHidden(list, false);
+      setHidden(el.npPlaylistsEmpty, true);
+      setText(el.npPlaylistsMsg, '');
+      return;
+    }
+    if (list.__html !== '') { list.innerHTML = ''; list.__html = ''; }
+    setHidden(list, true);
+    setHidden(el.npPlaylistsEmpty, false);
+    setText(el.npPlaylistsEmptyTitle, 'Chapters unavailable');
+    setText(el.npPlaylistsEmptySub, 'The phone helper session has no chapter list for ' + (s.title || 'this book') + '.');
+    setText(el.npPlaylistsMsg, '');
+  }
+
+  // Playing card, page 3: Spotify playlists from the daemon, or the current
+  // Audible book's chapters when the phone session provides them.
   function renderNpPlaylists() {
     var list = el.npPlaylistsList;
     if (!list) return;
+    var phone = phoneNowPlaying();
+    if (phone && phone.app === 'audible') {
+      renderAudibleChapters(phone, list);
+      return;
+    }
+    if (el.npListTitle) setText(el.npListTitle, 'Playlists');
+    if (el.npPlaylistsRefresh) setHidden(el.npPlaylistsRefresh, false);
     var st = state.playlistsState;
     var items = state.playlists;
     setText(el.npPlaylistsMsg, state.playlistsMsg || '');
