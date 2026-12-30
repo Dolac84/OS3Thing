@@ -35,7 +35,7 @@ import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(HERE)
-OUT_VERSION = "1.3.0-portrait.29"
+OUT_VERSION = "1.3.0-portrait.30"
 # portrait.9 onward: the saved naming rule wants the image called OS3Thing
 OUT_NAME = "OS3Thing-%s.zip" % OUT_VERSION
 STOCK_VERSION = "1.3.0"

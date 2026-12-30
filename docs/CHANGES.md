@@ -2003,3 +2003,26 @@ version strings (`meta.json`, `/etc/mira/version.txt`). Output zip
   face strokes 6-8% of mark width); `check_splash.py` 27/27;
   `verify_image.py` 38/38; compat PASS; two builds byte-identical.
 - Not flashed; not verified on the real panel.
+
+## 1.3.0-portrait.30 - phone companion media source strip
+
+Adds the phone media helper as a second source on the playing card. The Mira
+daemon path is untouched; page change folded in from demo branch `142d815`
+(flex-gap styles swapped for margins to keep Chrome 69 clean). Output zip
+`OS3Thing-1.3.0-portrait.30.zip` (518,096,002 bytes), SHA-256
+`0f8a10255c75f828a2b91eb591428da37c049a390627abd99b267ba5cc570675`; rootfs
+(both slots) `585411a9669a6c4ca31825a0260dd490b3075af8d48b46515cff7e658c6f72d0`;
+466.89 MiB used of 516.
+
+- **Phone source strip (`#np-phone`).** On playing-card page 0, polled every
+  1.5 s from `GET http://172.16.42.1:8477/session` over the Bluetooth tether
+  (`?phone=<url>` override kept); shows app/source, state, art, title, artist
+  and Prev / Play-Pause / Next / +15 s buttons that `POST /command` to the
+  helper with the shown package. Hidden until a session answers; offline keeps
+  the last known session marked "(offline)". Mira daemon playback unchanged.
+- **Tests.** Page harness 69/69; compat PASS (no post-Chrome-69 features);
+  `verify_image.py` 38/38; `check_splash.py` 27/27; helper stub render
+  (`tests/phone_source_render_demo.mjs`) PASS (strip visible with art, buttons
+  post `playpause` and `next`).
+- Not flashed; not verified on the real panel or the real tether
+  (`172.16.42.1:8477` from the Car Thing).

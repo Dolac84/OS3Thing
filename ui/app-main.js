@@ -19,7 +19,7 @@
   var openHotwords = CT.openHotwords; var openOs3Connect = CT.openOs3Connect; var openSettings = CT.openSettings; var os3ConnectPoll = CT.os3ConnectPoll;
   var os3GatewayConfigured = CT.os3GatewayConfigured; var os3HealthTick = CT.os3HealthTick; var os3JwtExp = CT.os3JwtExp; var os3LookupRoute = CT.os3LookupRoute;
   var os3Send = CT.os3Send; var os3SessionRefresh = CT.os3SessionRefresh; var pickHotword = CT.pickHotword; var playPlaylist = CT.playPlaylist;
-  var pollAux = CT.pollAux; var pollObserver = CT.pollObserver; var prefRead = CT.prefRead; var renderAll = CT.renderAll;
+  var pollAux = CT.pollAux; var pollObserver = CT.pollObserver; var pollPhone = CT.pollPhone; var PHONE_POLL_MS = CT.PHONE_POLL_MS; var prefRead = CT.prefRead; var renderAll = CT.renderAll;
   var renderStatus = CT.renderStatus; var saved = CT.saved; var setCard = CT.setCard; var setNpPage = CT.setNpPage;
   var setText = CT.setText; var state = CT.state; var stepNpPage = CT.stepNpPage; var syncSaved = CT.syncSaved;
   var tick = CT.tick; var toggleClockFormat = CT.toggleClockFormat; var toggleSaved = CT.toggleSaved; var toggleTempUnit = CT.toggleTempUnit;
@@ -312,6 +312,7 @@
     // initial calls above do the first round.
     loopAdd('tick', function () { return TICK_MS; }, tick);
     loopAdd('observer', function () { return POLL_OBSERVER_MS; }, pollObserver);
+    loopAdd('phone', function () { return PHONE_POLL_MS; }, pollPhone);
     loopAdd('aux', function () { return state.btOpen ? POLL_BT_OPEN_MS : POLL_STATUS_MS; }, pollAux);
     loopAdd('weather', function () { return WEATHER_REFRESH_MS; }, function () { if (!offlineParam) loadWeather(); });
     loopAdd('disc', function () { return state.btDisc ? 3000 : 0; }, discPing);

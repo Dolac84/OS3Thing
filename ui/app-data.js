@@ -12,6 +12,7 @@
   var MASCOT_COLD_C = CT.MASCOT_COLD_C; var MASCOT_WINDY_KMH = CT.MASCOT_WINDY_KMH;
   var lyricsCache = CT.lyricsCache; var nowMs = CT.nowMs; var offlineParam = CT.offlineParam; var safeJSON = CT.safeJSON;
   var state = CT.state; var weatherApi = CT.weatherApi;
+  var phoneBase = CT.phoneBase;
 
   // Functions in later parts: resolved through CT at call time
   function openBt() { return CT.openBt.apply(null, arguments); }
@@ -651,6 +652,94 @@
     '</svg>'
   );
 
+  // ---------------------------------------------------------------------------
+  // Phone media helper (companion app on the phone, demo source #2).
+  // GET  <phoneBase>/session  -> {ok, sessions:[{package, app, title, artist,
+  //        album, duration, position, playing, state, actions, art, updated}]}
+  // POST <phoneBase>/command  -> {package, action, position?, skipMs?}
+  // The page follows ONE session: a playing one, else a paused one with a title.
+  // This is separate from the Mira daemon path and never replaces it.
+  // ---------------------------------------------------------------------------
+
+  var phoneBusy = false;
+  var phoneSeq = 0;
+
+  function phonePick(sessions) {
+    if (!Array.isArray(sessions) || !sessions.length) return null;
+    var best = null;
+    for (var i = 0; i < sessions.length; i++) {
+      var s = sessions[i];
+      if (!s || typeof s !== 'object') continue;
+      if (s.playing) return s;
+      if (!best) best = s;
+    }
+    return best;
+  }
+
+  function applyPhoneSession(raw) {
+    if (!raw) { state.phone.session = null; return; }
+    var pkg = raw['package'] ? String(raw['package']) : '';
+    var artPath = raw.art ? String(raw.art) : '';
+    state.phone.session = {
+      pkg: pkg,
+      app: raw.app ? String(raw.app) : 'other',
+      title: raw.title ? String(raw.title) : '',
+      artist: raw.artist ? String(raw.artist) : '',
+      album: raw.album ? String(raw.album) : '',
+      art: artPath ? (phoneBase + artPath) : '',
+      duration: (typeof raw.duration === 'number' && isFinite(raw.duration) && raw.duration > 0) ? raw.duration : 0,
+      position: (typeof raw.position === 'number' && isFinite(raw.position)) ? raw.position : 0,
+      playing: !!raw.playing,
+      state: raw.state ? String(raw.state) : '',
+      actions: Array.isArray(raw.actions) ? raw.actions.map(String) : [],
+      updated: Date.now()
+    };
+  }
+
+  function pollPhone() {
+    if (!CT.phoneEnabled && !CT.params.get('phone')) return;
+    if (document.hidden || phoneBusy) return;
+    phoneBusy = true;
+    var seq = ++phoneSeq;
+    fetchWithTimeout(CT.phoneBase + '/session', { method: 'GET', cache: 'no-store' }, FETCH_TIMEOUT_MS)
+      .then(function (res) {
+        if (!res.ok) throw new Error('http ' + res.status);
+        return res.json();
+      })
+      .then(function (data) {
+        phoneBusy = false;
+        if (seq !== phoneSeq) return;
+        if (!data || data.ok !== true) throw new Error('no_access');
+        state.phone.state = 'ok';
+        state.phone.lastAt = Date.now();
+        applyPhoneSession(phonePick(data.sessions));
+        renderAll();
+      })
+      .catch(function () {
+        phoneBusy = false;
+        if (seq !== phoneSeq) return;
+        state.phone.state = 'offline'; // keep the last known session visible
+        renderAll();
+      });
+  }
+
+  // Buttons on the phone source strip: play/pause, prev, next, forward (Audible
+  // skip / +15 s), backward. POSTs to the same package the strip is showing.
+  function phoneCommand(action, extra) {
+    var s = state.phone.session;
+    if (!s || !s.pkg) return;
+    var body = { 'package': s.pkg, 'action': action };
+    if (extra && typeof extra.position === 'number') body.position = extra.position;
+    if (extra && typeof extra.skipMs === 'number') body.skipMs = extra.skipMs;
+    fetchWithTimeout(CT.phoneBase + '/command', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }, FETCH_TIMEOUT_MS)
+      .then(function () { phoneSeq++; phoneBusy = false; pollPhone(); })
+      .catch(function () { renderAll(); });
+  }
+
   // Published for the parts loaded after this one
   CT.FALLBACK_ART = FALLBACK_ART; CT.VOICE_LEADS = VOICE_LEADS; CT.VOICE_MAX_QUERY_WORDS = VOICE_MAX_QUERY_WORDS; CT.VOICE_NOT_SPOTIFY = VOICE_NOT_SPOTIFY;
   CT.VOICE_SPOTIFY_PHRASES = VOICE_SPOTIFY_PHRASES; CT.VOICE_TRAIL = VOICE_TRAIL; CT.VOICE_VOLUME_STEP = VOICE_VOLUME_STEP; CT.applyNoSession = applyNoSession;
@@ -663,4 +752,5 @@
   CT.weatherUrl = weatherUrl;
   CT.notePlaylistsFocus = notePlaylistsFocus;
   CT.playlistsPageFocused = playlistsPageFocused;
+  CT.pollPhone = pollPhone; CT.phoneCommand = phoneCommand; CT.applyPhoneSession = applyPhoneSession; CT.phonePick = phonePick;
 })(window.__ct = window.__ct || {});

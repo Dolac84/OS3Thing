@@ -147,6 +147,13 @@
   var voiceCtl = (voiceParam || VOICE_CTL).replace(/\/+$/, '');
   // Offline test pages without an explicit ?voicectl= never poll the helper.
   var voiceEnabled = !offlineParam || !!voiceParam;
+
+  // Phone media helper (companion app on the phone, demo source #2): a small
+  // HTTP endpoint on the phone's Bluetooth tether address. ?phone=<url> overrides.
+  var PHONE_DEFAULT = 'http://172.16.42.1:8477';
+  var PHONE_POLL_MS = 1500;
+  var phoneBase = (params.get('phone') || PHONE_DEFAULT).replace(/\/+$/, '');
+  var phoneEnabled = !offlineParam || !!params.get('phone');
   var frozenNow = null;
   (function () {
     var raw = params.get('now');
@@ -190,6 +197,11 @@
     playlists: null,            // [{uri, name, owner, trackCount}] | null
     playlistsState: 'idle',     // idle | loading | ok | error
     playlistsMsg: '',           // small status line under the playlist list
+    phone: {                    // phone media helper (GET /session): {state, session}
+      state: 'idle',            // idle | ok | offline
+      session: null,            // {pkg, app, title, artist, album, art, duration, position, playing, state, actions, updated}
+      lastAt: 0                 // last successful poll
+    },
     settingsOpen: false,        // Settings sheet (long-press Back only; never a card)
     btNet: null,                // true | false | null
     btDevices: null,            // array | null
@@ -248,6 +260,8 @@
     'card-home', 'card-playing', 'card-os3',
     'np-art', 'np-title', 'np-artist', 'np-album', 'np-spectrum', 'np-progress-fill', 'np-elapsed',
     'np-duration', 'np-play', 'np-prev', 'np-next', 'np-device',
+    'np-phone', 'np-phone-src', 'np-phone-state', 'np-phone-art', 'np-phone-title', 'np-phone-artist',
+    'np-phone-prev', 'np-phone-play', 'np-phone-next', 'np-phone-fwd',
     'np-empty-title', 'np-empty-sub',
     'np-lyrics-track', 'np-lyrics-scroll', 'np-lyrics-lines', 'np-lyrics-empty',
     'np-lyrics-empty-title', 'np-lyrics-empty-sub',
@@ -551,6 +565,7 @@
   CT.loopFind = loopFind; CT.loopJobs = loopJobs; CT.loopNudge = loopNudge; CT.loopRun = loopRun;
   CT.loopStart = loopStart; CT.loopTimer = loopTimer; CT.lyricsCache = lyricsCache; CT.nowMs = nowMs;
   CT.offlineParam = offlineParam; CT.os3Base = os3Base; CT.os3Key = os3Key; CT.pad2 = pad2;
+  CT.PHONE_DEFAULT = PHONE_DEFAULT; CT.PHONE_POLL_MS = PHONE_POLL_MS; CT.phoneBase = phoneBase; CT.phoneEnabled = phoneEnabled;
   CT.params = params; CT.prefRead = prefRead; CT.prefWrite = prefWrite; CT.safeJSON = safeJSON;
   CT.setAttr = setAttr; CT.setClass = setClass; CT.setHidden = setHidden; CT.setHtml = setHtml;
   CT.setStyleWidth = setStyleWidth; CT.setText = setText; CT.state = state; CT.sunCache = sunCache;

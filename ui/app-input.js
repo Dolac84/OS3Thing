@@ -14,6 +14,7 @@
   var loadPlaylists = CT.loadPlaylists; var notePlaylistsFocus = CT.notePlaylistsFocus; var onBtKnownClick = CT.onBtKnownClick; var openBt = CT.openBt; var openHotwords = CT.openHotwords;
   var openOs3Connect = CT.openOs3Connect; var openSettings = CT.openSettings; var os3OnShow = CT.os3OnShow; var os3Send = CT.os3Send;
   var pickHotword = CT.pickHotword; var playPlaylist = CT.playPlaylist; var playerAction = CT.playerAction;
+  var phoneCommand = CT.phoneCommand;
   var renderAll = CT.renderAll; var renderOverlays = CT.renderOverlays; var scrollLyricToCurrent = CT.scrollLyricToCurrent;
   var setHidden = CT.setHidden; var startPairMode = CT.startPairMode; var state = CT.state; var stepNpPage = CT.stepNpPage;
   var endLyricsHold = CT.endLyricsHold; var setLyricsHold = CT.setLyricsHold;
@@ -584,6 +585,11 @@
     if (el.npPlay) el.npPlay.addEventListener('click', function () { playerAction('playpause'); });
     if (el.npPrev) el.npPrev.addEventListener('click', function () { playerAction('prev'); });
     if (el.npNext) el.npNext.addEventListener('click', function () { playerAction('next'); });
+    // Phone source strip (demo): transport goes to the phone helper, not the Mira daemon.
+    if (el.npPhonePlay) el.npPhonePlay.addEventListener('click', function () { phoneCommand('playpause'); });
+    if (el.npPhonePrev) el.npPhonePrev.addEventListener('click', function () { phoneCommand('prev'); });
+    if (el.npPhoneNext) el.npPhoneNext.addEventListener('click', function () { phoneCommand('next'); });
+    if (el.npPhoneFwd) el.npPhoneFwd.addEventListener('click', function () { phoneCommand('forward'); });
     if (el.clockToggle) el.clockToggle.addEventListener('click', function () { toggleClockFormat(); });
     if (el.weatherUnit) el.weatherUnit.addEventListener('click', function () { toggleTempUnit(); });
     if (el.homeHeart) el.homeHeart.addEventListener('click', function () { toggleSaved(); });

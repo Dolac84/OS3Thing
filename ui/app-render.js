@@ -831,6 +831,44 @@
     setBacklight(!state.veil);
   }
 
+  // ---------------------------------------------------------------------------
+  // Phone source strip (demo source #2): the phone's media session, read by
+  // the OS3Thing Media Helper over the tether. Sits at the bottom of playing
+  // card page 0 and stays hidden until GET /session returns a session.
+  // ---------------------------------------------------------------------------
+
+  function renderPhone() {
+    var box = el.npPhone;
+    if (!box) return;
+    var s = state.phone.session;
+    setHidden(box, !s);
+    if (!s) return;
+    var src = s.app === 'audible' ? 'Phone - Audible' : (s.app === 'spotify' ? 'Phone - Spotify' : 'Phone');
+    setText(el.npPhoneSrc, src);
+    var st = s.state || '';
+    if (state.phone.state === 'offline') st = st ? st + ' (offline)' : 'offline';
+    setText(el.npPhoneState, st);
+    setText(el.npPhoneTitle, s.title || 'Unknown');
+    setText(el.npPhoneArtist, s.artist || '');
+    var art = el.npPhoneArt;
+    if (art) {
+      if (s.art) {
+        if (art.getAttribute('data-src') !== s.art) {
+          art.setAttribute('data-src', s.art);
+          art.src = s.art;
+        }
+        setClass(art, 'is-empty', false);
+      } else {
+        art.removeAttribute('data-src');
+        art.removeAttribute('src');
+        setClass(art, 'is-empty', true);
+      }
+    }
+    setText(el.npPhonePlay, s.playing ? 'Pause' : 'Play');
+    setAttr(el.npPhonePlay, 'aria-label', s.playing ? 'Pause' : 'Play');
+    setClass(el.npPhonePlay, 'is-playing', !!s.playing);
+  }
+
   // Published for the parts loaded after this one
   CT.PL_ICON = PL_ICON; CT.backlightOff = backlightOff; CT.btDeviceLabel = btDeviceLabel; CT.btDeviceState = btDeviceState;
   CT.btHtml = btHtml; CT.clockMarkup = clockMarkup; CT.currentPosition = currentPosition; CT.deviceNames = deviceNames;
@@ -840,7 +878,7 @@
   CT.mascotState = mascotState; CT.os3MascotState = os3MascotState;
   CT.buildMascot = buildMascot; CT.renderMascot = renderMascot;
   CT.renderHome = renderHome; CT.renderNpLyrics = renderNpLyrics; CT.renderNpPages = renderNpPages; CT.renderNpPlaylists = renderNpPlaylists;
-  CT.renderOverlays = renderOverlays; CT.renderPlaying = renderPlaying; CT.renderStatus = renderStatus; CT.renderWeather = renderWeather;
+  CT.renderOverlays = renderOverlays; CT.renderPlaying = renderPlaying; CT.renderPhone = renderPhone; CT.renderStatus = renderStatus; CT.renderWeather = renderWeather;
   CT.saved = saved; CT.savedSeq = savedSeq; CT.savedUriOf = savedUriOf; CT.scrollLyricToCurrent = scrollLyricToCurrent;
   CT.setLyricsHold = setLyricsHold; CT.endLyricsHold = endLyricsHold;
   CT.setArt = setArt; CT.setBacklight = setBacklight; CT.setDot = setDot; CT.setNpPage = setNpPage;

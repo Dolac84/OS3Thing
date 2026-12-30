@@ -1,7 +1,7 @@
 {
   "tool": "compat_check.mjs",
-  "generatedAt": "2026-12-29T14:10:43.375Z",
-  "uiDir": "C:\\Users\\nonmi\\OS3\\worktrees\\os3thing-portrait-24\\ui",
+  "generatedAt": "2026-12-30T03:07:49.604Z",
+  "uiDir": "C:\\Users\\nonmi\\OS3\\worktrees\\os3thing-portrait-30\\ui",
   "target": "Chromium 69 (2018)",
   "filesScanned": [
     "app-core.js",
