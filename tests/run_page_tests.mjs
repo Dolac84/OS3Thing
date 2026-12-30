@@ -593,6 +593,8 @@ function startMock() {
     },
     playlistsDown: false,      // 503 on /library/playlists (no playlist list exposed)
     backlightCalls: [],        // state=off|on posted to /cgi-bin/backlight
+    phoneSessions: [],         // GET /session (phone media helper): array of sessions
+    phoneCommands: [],         // POST /command bodies from the card / strip
     requests: [],
     seq: 0,
     artPng: albumArtPng(),
@@ -806,6 +808,18 @@ function startMock() {
       }
       if (req.method === 'GET' && p === '/auth/status') { send(200, st.auth); return; }
       if (req.method === 'GET' && p === '/art/cover.png') { send(200, st.artPng); return; }
+      // Phone media helper (companion app on the tether): GET /session, POST /command.
+      if (req.method === 'GET' && p === '/session') {
+        send(200, { ok: true, ts: Date.now(), version: '0.1.0', sessions: st.phoneSessions }, { 'Cache-Control': 'no-store' });
+        return;
+      }
+      if (req.method === 'POST' && p === '/command') {
+        let b = null;
+        try { b = JSON.parse(body || '{}'); } catch (e) {}
+        st.phoneCommands.push(b);
+        send(200, { ok: true });
+        return;
+      }
       // Liked Songs membership (Mira daemon: GET ?uri= -> {"saved":bool};
       // POST {"uri","saved"} -> {"saved":bool}).
       if (req.method === 'GET' && p === '/player/saved') {
@@ -1519,6 +1533,9 @@ function mockSetInactive(message, devices) {
   mock.devices = devices || [];
 }
 function mockSetNone() { mock.mode = 'none'; }
+function mockSetPhone(sessions) {
+  mock.phoneSessions = sessions || [];
+}
 
 function reqList(method, pathname) {
   return mock.requests.filter((r) => r.method === method && r.path === pathname);
@@ -2382,6 +2399,67 @@ test('playing: active track, art, metadata, progress advancing, home strip', asy
   await tap('Digit1'); await sleep(90);
   await expectCard(A, 'home');
   await shot(A, 'home');
+});
+
+// --- 08b: phone source picker (portrait.32) --------------------------------
+
+test('phone source: a playing phone session is the card source; the daemon wins when the phone is idle', async (A) => {
+  await ensureMock();
+  mockSetActive(trackA(), 45000);
+  const now = Date.now();
+  const audible = {
+    package: 'com.audible.application', app: 'audible',
+    title: "Hell's Rejects, Book 3", artist: 'M.R. Forbes', album: 'book series',
+    duration: -1, position: 6627, playing: true, state: 'playing',
+    actions: ['play', 'pause', 'next', 'prev', 'seek', 'forward', 'backward', 'stop'],
+    art: '', updated: now
+  };
+  const spotifyPaused = {
+    package: 'com.spotify.music', app: 'spotify',
+    title: 'Exhale', artist: 'Jay Hardway', album: 'Exhale',
+    duration: 180000, position: 116004, playing: false, state: 'paused',
+    actions: ['play', 'pause', 'next', 'prev', 'seek'], art: '', updated: now - 5000
+  };
+  mockSetPhone([spotifyPaused, audible]);
+  mock.phoneCommands = [];
+  await reloadPage(`${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}&offline=1&phone=${encodeURIComponent(mock.base)}`);
+  await waitFor('phone session polled', () => evalJs('!!(window.__dash && window.__dash.state.phone.session)'), 5000, 50);
+  await tap('Digit2'); await sleep(90);
+  await expectCard(A, 'playing');
+  await waitForText('#np-title', "Hell's Rejects, Book 3", 4000);
+  A.eq(await textOf('#np-artist'), 'M.R. Forbes', 'card artist comes from the phone session');
+  A.includes(await textOf('#np-device'), 'Audible', 'card names Phone - Audible');
+  A.eq(await textOf('#home-nowplaying'), "Hell's Rejects, Book 3 - M.R. Forbes", 'home strip follows the phone track');
+  A.eq(await isVisible('#np-phone'), true, 'phone strip stays visible');
+  A.eq(await isVisible('#np-phone-play'), true, 'phone strip controls stay visible');
+
+  // phonePick: the most recently started playing session, not the first.
+  const picks = await evalJs(`(function(){
+    var p = window.__ct.phonePick;
+    var newest = p([{app:'audible', title:'older', playing:true, updated:100},{app:'audible', title:'newer', playing:true, updated:900}]);
+    var first = p([{title:'paused', playing:false},{title:'playing', playing:true}]);
+    var none = p([{title:'a', playing:false, updated:50},{title:'b', playing:false, updated:80}]);
+    return {newest: newest && newest.title, first: first && first.title, none: none && none.title, empty: p([])};
+  })()`);
+  A.eq(picks.newest, 'newer', 'phonePick picks the most recently started playing session');
+  A.eq(picks.first, 'playing', 'phonePick still prefers a playing session over a paused one');
+  A.eq(picks.none, 'a', 'phonePick keeps the first session when none is playing');
+  A.eq(picks.empty, null, 'phonePick returns null for an empty list');
+
+  await shot(A, 'playing-phone-audible');
+
+  // Card transport controls route to the phone while it is playing.
+  await clickSelector('#np-play');
+  await waitFor('POST /command from the card play/pause', () => mock.phoneCommands.length >= 1, 2000, 30);
+  A.eq(mock.phoneCommands.slice(-1)[0].action, 'playpause', 'card play/pause posts to the phone while its session is playing');
+  A.eq(mock.phoneCommands.slice(-1)[0].package, 'com.audible.application', 'card command targets the phone session package');
+
+  // Phone goes idle -> the daemon Spotify state is back on the card.
+  mockSetPhone([]);
+  await waitForText('#np-title', 'Midnight City', 6000);
+  A.eq(await textOf('#np-artist'), 'M83', 'daemon track artist returns when the phone is idle');
+  A.eq(await textOf('#home-nowplaying'), 'Midnight City - M83', 'home strip falls back to the daemon track');
+  await reloadPage(pageUrl);
 });
 
 // --- 09: playing card page 2 = live lyrics ---------------------------------

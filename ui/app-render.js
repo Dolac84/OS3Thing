@@ -23,16 +23,59 @@
   // Render
   // ---------------------------------------------------------------------------
 
+  // portrait.32: the playing card follows the phone when the companion media
+  // helper reports a playing session; the Mira daemon's Spotify state is the
+  // fallback when the phone is idle.
+  function phoneNowPlaying() {
+    var s = state.phone && state.phone.session;
+    if (!s) return null;
+    if (!(s.playing || String(s.state || '').toLowerCase() === 'playing')) return null;
+    return s;
+  }
+
+  function phoneLabel(s) {
+    if (s.app === 'audible') return 'Phone - Audible';
+    if (s.app === 'spotify') return 'Phone - Spotify';
+    return 'Phone';
+  }
+
+  function phoneTrack(s) {
+    return {
+      id: 'phone:' + (s.pkg || '') + '|' + (s.title || ''),
+      uri: '',
+      name: s.title || 'Unknown track',
+      artist: s.artist || 'Unknown artist',
+      album: s.album || '',
+      image: s.art || '',
+      duration: s.duration > 0 ? s.duration : 0,
+      isPlaying: true
+    };
+  }
+
+  function nowPlayingTrack() {
+    var p = phoneNowPlaying();
+    if (p) return phoneTrack(p);
+    if (state.active && state.track) return state.track;
+    return null;
+  }
+
   function currentPosition() {
+    var p = phoneNowPlaying();
+    if (p) {
+      var pp = (typeof p.position === 'number' && isFinite(p.position)) ? p.position : 0;
+      if (p.playing && p.updated) pp += Math.max(0, Date.now() - p.updated);
+      if (p.duration > 0 && pp > p.duration) pp = p.duration;
+      return pp < 0 ? 0 : pp;
+    }
     if (!state.active || !state.track) return 0;
     var dur = state.track.duration || 0;
-    var p = state.posBase;
+    var pos = state.posBase;
     if (state.track.isPlaying) {
-      p += Math.min(Date.now() - state.posAt, POSITION_CAP_MS);
+      pos += Math.min(Date.now() - state.posAt, POSITION_CAP_MS);
     }
-    if (dur > 0 && p > dur) p = dur;
-    if (p < 0) p = 0;
-    return p;
+    if (dur > 0 && pos > dur) pos = dur;
+    if (pos < 0) pos = 0;
+    return pos;
   }
 
   // Clock markup for the chosen format. 24-hour: "05:37". 12-hour: "5:37 AM"
@@ -126,8 +169,8 @@
   // ---------------------------------------------------------------------------
   function mascotState() {
     if (state.os3.queryPending) return 'query';
-    var t = state.track;
-    if (state.active && t) return t.isPlaying ? 'music' : 'music-paused';
+    var t = nowPlayingTrack();
+    if (t) return t.isPlaying ? 'music' : 'music-paused';
     return mascotWeather(state.weather);
   }
 
@@ -370,8 +413,8 @@
 
   function renderHome() {
     renderMascot();
-    var t = state.track;
-    var active = state.active && !!t;
+    var t = nowPlayingTrack();
+    var active = !!t;
     setClass(el.homeNpStrip, 'is-playing', !!(active && t.isPlaying));
     if (active) {
       setText(el.homeNowplaying, t.name + ' - ' + t.artist);
@@ -395,8 +438,9 @@
   }
 
   function renderPlaying() {
-    var t = state.track;
-    var active = state.active && !!t;
+    var phone = phoneNowPlaying();
+    var t = phone ? phoneTrack(phone) : state.track;
+    var active = phone ? true : (state.active && !!t);
     setClass(el.cardPlaying, 'is-empty', !active);
     renderNpPages();
     if (!active) {
@@ -422,7 +466,7 @@
     setText(el.npTitle, t.name);
     setText(el.npArtist, t.artist);
     setText(el.npAlbum, t.album || '');
-    setText(el.npDevice, state.deviceName || '');
+    setText(el.npDevice, phone ? phoneLabel(phone) : (state.deviceName || ''));
     var pos = currentPosition();
     var dur = t.duration || 0;
     var pct = dur > 0 ? Math.min(100, Math.max(0, (pos / dur) * 100)) : 0;
@@ -610,9 +654,24 @@
   function renderNpLyrics() {
     var box = el.npLyricsLines;
     if (!box) return;
-    var t = state.track;
-    var active = state.active && !!t;
-    var lyr = state.lyrics;
+    var phone = phoneNowPlaying();
+    var t = phone ? phoneTrack(phone) : state.track;
+    var active = phone ? true : (state.active && !!t);
+    var lyr = phone ? null : state.lyrics;
+
+    if (phone) {
+      // Phone audio (e.g. Audible) has no synced lyrics; show the phone track
+      // name with the honest no-lyrics state rather than the daemon's lyrics.
+      npLyricsKey = '';
+      box.innerHTML = '';
+      box.__rows = null;
+      setHidden(box, true);
+      setHidden(el.npLyricsEmpty, false);
+      setText(el.npLyricsTrack, t.name + ' - ' + t.artist);
+      setText(el.npLyricsEmptyTitle, 'No lyrics for this track');
+      setText(el.npLyricsEmptySub, "Words aren't available for this one.");
+      return;
+    }
 
     if (!active) {
       npLyricsKey = '';
@@ -874,7 +933,7 @@
   CT.btHtml = btHtml; CT.clockMarkup = clockMarkup; CT.currentPosition = currentPosition; CT.deviceNames = deviceNames;
   CT.fetchSaved = fetchSaved; CT.formatTemp = formatTemp; CT.knownList = knownList; CT.lyricIndex = lyricIndex;
   CT.npLyricsKey = npLyricsKey; CT.npPageAnimNode = npPageAnimNode; CT.npPageAnimTimer = npPageAnimTimer; CT.npPlaceholderRows = npPlaceholderRows;
-  CT.playNpPageIntro = playNpPageIntro; CT.renderBtDevices = renderBtDevices; CT.renderClock = renderClock; CT.renderHearts = renderHearts;
+  CT.playNpPageIntro = playNpPageIntro; CT.phoneNowPlaying = phoneNowPlaying; CT.renderBtDevices = renderBtDevices; CT.renderClock = renderClock; CT.renderHearts = renderHearts;
   CT.mascotState = mascotState; CT.os3MascotState = os3MascotState;
   CT.buildMascot = buildMascot; CT.renderMascot = renderMascot;
   CT.renderHome = renderHome; CT.renderNpLyrics = renderNpLyrics; CT.renderNpPages = renderNpPages; CT.renderNpPlaylists = renderNpPlaylists;
