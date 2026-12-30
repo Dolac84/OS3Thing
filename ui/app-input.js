@@ -14,7 +14,7 @@
   var loadPlaylists = CT.loadPlaylists; var notePlaylistsFocus = CT.notePlaylistsFocus; var onBtKnownClick = CT.onBtKnownClick; var openBt = CT.openBt; var openHotwords = CT.openHotwords;
   var openOs3Connect = CT.openOs3Connect; var openSettings = CT.openSettings; var os3OnShow = CT.os3OnShow; var os3Send = CT.os3Send;
   var pickHotword = CT.pickHotword; var playPlaylist = CT.playPlaylist; var playerAction = CT.playerAction;
-  var phoneCommand = CT.phoneCommand;
+  var phoneCommand = CT.phoneCommand; var phoneNowPlaying = CT.phoneNowPlaying;
   var renderAll = CT.renderAll; var renderOverlays = CT.renderOverlays; var scrollLyricToCurrent = CT.scrollLyricToCurrent;
   var setHidden = CT.setHidden; var startPairMode = CT.startPairMode; var state = CT.state; var stepNpPage = CT.stepNpPage;
   var endLyricsHold = CT.endLyricsHold; var setLyricsHold = CT.setLyricsHold;
@@ -27,6 +27,16 @@
   // ---------------------------------------------------------------------------
   // Card switching
   // ---------------------------------------------------------------------------
+
+  // Card transport buttons act on the source the card is showing: the phone
+  // helper while its session is playing, otherwise the Mira daemon.
+  function cardTransport(kind) {
+    if (phoneNowPlaying && phoneNowPlaying()) {
+      phoneCommand(kind);
+      return;
+    }
+    playerAction(kind);
+  }
 
   var cardIntroTimer = 0;
   var cardIntroNode = null;
@@ -307,7 +317,7 @@
         if (state.voice.status === 'listening' || state.voice.status === 'thinking') voiceCancel();
         else voiceStart(state.card === 'home' ? 'home' : '');
       }
-      else if (state.card === 'playing' || state.card === 'lyrics') playerAction('playpause');
+      else if (state.card === 'playing' || state.card === 'lyrics') cardTransport('playpause');
     }
   }
 
@@ -582,9 +592,9 @@
       })(dots[i]);
     }
 
-    if (el.npPlay) el.npPlay.addEventListener('click', function () { playerAction('playpause'); });
-    if (el.npPrev) el.npPrev.addEventListener('click', function () { playerAction('prev'); });
-    if (el.npNext) el.npNext.addEventListener('click', function () { playerAction('next'); });
+    if (el.npPlay) el.npPlay.addEventListener('click', function () { cardTransport('playpause'); });
+    if (el.npPrev) el.npPrev.addEventListener('click', function () { cardTransport('prev'); });
+    if (el.npNext) el.npNext.addEventListener('click', function () { cardTransport('next'); });
     // Phone source strip (demo): transport goes to the phone helper, not the Mira daemon.
     if (el.npPhonePlay) el.npPhonePlay.addEventListener('click', function () { phoneCommand('playpause'); });
     if (el.npPhonePrev) el.npPhonePrev.addEventListener('click', function () { phoneCommand('prev'); });

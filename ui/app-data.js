@@ -664,16 +664,26 @@
   var phoneBusy = false;
   var phoneSeq = 0;
 
+  function phoneSessionPlaying(s) {
+    if (!s || typeof s !== 'object') return false;
+    return !!s.playing || String(s.state || '').toLowerCase() === 'playing';
+  }
+
   function phonePick(sessions) {
     if (!Array.isArray(sessions) || !sessions.length) return null;
-    var best = null;
+    var bestPlaying = null;
+    var bestAt = -Infinity;
+    var first = null;
     for (var i = 0; i < sessions.length; i++) {
       var s = sessions[i];
       if (!s || typeof s !== 'object') continue;
-      if (s.playing) return s;
-      if (!best) best = s;
+      if (!first) first = s;
+      if (!phoneSessionPlaying(s)) continue;
+      var at = Number(s.updated);
+      if (!isFinite(at)) at = 0;
+      if (!bestPlaying || at > bestAt) { bestPlaying = s; bestAt = at; }
     }
-    return best;
+    return bestPlaying || first;
   }
 
   function applyPhoneSession(raw) {
