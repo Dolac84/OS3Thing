@@ -45,6 +45,18 @@ the image is named `OS3Thing-<version>.zip`; older zips keep their names.
 Every build's full changelog is kept per version in
 `output/CHANGELOG-1.3.0-portrait.<n>.md`.
 
+## What changed in 1.3.0-portrait.30: headphone band centred, left ear cup behind the head
+
+- **Headphone band centred** on the head (apex x 53.525, was 52.95) and the
+  **left ear cup moved behind the head** so only its top shows above the left
+  shoulder: cup/driver/dot (4.34, 113.78) -> (18.5, 79.5), band left leg
+  starts at the cup. Right cup unchanged. Mascot art only
+  (`ui/index.html`); full detail in `output/CHANGELOG-1.3.0-portrait.30.md`.
+- Screenshot: `tests/screenshots/mascot_music_playing.png`, close-up
+  `tests/screenshots/mascot_headset_closeup.png`. Harness 69/69, compat PASS,
+  `check_splash.py` 27/27, `verify_image.py` 38/38, two builds identical.
+  Not flashed.
+
 ## What changed in 1.3.0-portrait.28: WinThing skin across all screens + theme switcher
 
 The Winamp-classic "WinThing" skin now covers every screen as the default theme,

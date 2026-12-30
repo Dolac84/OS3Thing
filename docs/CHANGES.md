@@ -2003,3 +2003,25 @@ version strings (`meta.json`, `/etc/mira/version.txt`). Output zip
   face strokes 6-8% of mark width); `check_splash.py` 27/27;
   `verify_image.py` 38/38; compat PASS; two builds byte-identical.
 - Not flashed; not verified on the real panel.
+
+## 1.3.0-portrait.30 - headphone band centred, left ear cup tucked behind the head
+
+Mascot art only (`ui/index.html`, `data-mascot="music"` / `music-paused`),
+version strings (`meta.json`, `/etc/mira/version.txt`), docs. Output zip
+`OS3Thing-1.3.0-portrait.30.zip` (507,047,200 bytes), SHA-256
+`f0e0b1e88abfd4f6bfdb2e688fe0cb2a14562cd47f3e4803d6186198435cdb59`; rootfs
+(both slots) `b585c0fd5732a03676f30f47145e558bf58066600a7d01293007a5a80aada1b2`;
+466.89 MiB used of 516.
+
+- **Headphone band centred.** Band apex at the head centre line x 53.525
+  (was 52.95); left leg rises from the cup at (18.5, 79.5) to the apex, right
+  leg still ends at the right cup (100.6, 112.03 band end / cup 99.63, 112.03).
+- **Left ear cup behind the head.** Left cup, driver and driver dot moved
+  from (4.34, 113.78) to (18.5, 79.5), painted before the head so only its top
+  shows above the head's left shoulder; the band is still redrawn in front of
+  the ears through `#mascot-ear-clip`.
+- **Tests.** Page harness 69/69; compat PASS; `check_splash.py` 27/27 (splash
+  art unchanged); `verify_image.py` 38/38; two builds byte-identical.
+  Preview `tests/screenshots/mascot_music_playing.png`, close-up
+  `tests/screenshots/mascot_headset_closeup.png`.
+- Not flashed; not verified on the real panel.
