@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prove the release image (OS3Thing-<ver>.zip) carries no OS3 gateway key.
 
-Reads output/OS3Thing-1.3.2.zip (or --zip), extracts system_a.ext2, dumps
+Reads output/OS3Thing-1.3.3.zip (or --zip), extracts system_a.ext2, dumps
 /etc/mira/ui with the bundled e2fsprogs debugfs and asserts:
   - no ui/os3-config.js (the keyed build's injected key file),
   - no concrete os3g_<gw>_<hex>_<secret> key string in any UI file,
@@ -9,7 +9,7 @@ Reads output/OS3Thing-1.3.2.zip (or --zip), extracts system_a.ext2, dumps
   - no "OS3_GATEWAY_KEY" assignment other than the page's own read (flag only
     a literal quoted assignment, e.g. window.OS3_GATEWAY_KEY = "os3g_...").
 
-Run:  python tests\\check_release_no_key.py [--zip output/OS3Thing-1.3.2.zip]
+Run:  python tests\\check_release_no_key.py [--zip output/OS3Thing-1.3.3.zip]
 """
 import argparse
 import os
@@ -41,7 +41,7 @@ def tools_env():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--zip", default=os.path.join(PROJECT, "output", "OS3Thing-1.3.2.zip"))
+    ap.add_argument("--zip", default=os.path.join(PROJECT, "output", "OS3Thing-1.3.3.zip"))
     a = ap.parse_args()
     if not os.path.isfile(a.zip):
         raise SystemExit("release zip not found: %s" % a.zip)

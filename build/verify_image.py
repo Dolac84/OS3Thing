@@ -35,7 +35,7 @@ import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(HERE)
-OUT_VERSION = "1.3.2"
+OUT_VERSION = "1.3.3"
 # portrait.9 onward: the saved naming rule wants the image called OS3Thing
 OUT_NAME = "OS3Thing-%s.zip" % OUT_VERSION
 STOCK_VERSION = "1.3.0"
@@ -531,7 +531,7 @@ def main():
                 ["/etc/mira/ui/" + f for f in STOCK_UI_FILES
                  if f != "index.html"]
                 + ["/etc/mira/ui/assets"])
-            # 1.3.2: version.txt is "v1.3.2\n", same 7-byte size as stock
+            # 1.3.3: version.txt is "v1.3.3\\n", same 7-byte size as stock
             # "v1.3.0\n" (content checked above), so it is not a size diff.
             expect_meta = sorted(["/etc/mira/ui/index.html",
                                   "/etc/weston/weston.ini", "/etc/weston/background.png",

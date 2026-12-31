@@ -2741,6 +2741,7 @@ body.theme-winthing .hw-reboot-note { color: var(--wa-green-dim); }
 
 body.theme-winthing .os3c-state { color: var(--wa-green); }
 body.theme-winthing .os3c-sub { color: var(--wa-grey); }
+body.theme-winthing .os3c-key-label { color: var(--wa-grey); }
 body.theme-winthing .os3c-cmd {
   border-radius: 0;
   border: 2px solid;

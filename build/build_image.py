@@ -43,7 +43,7 @@ PROJECT = os.path.dirname(HERE)
 
 # --- stock Mira 1.3.0 facts (see docs/UPSTREAM.md) ---------------------------
 STOCK_VERSION = "1.3.0"
-OUT_VERSION = "1.3.2"
+OUT_VERSION = "1.3.3"
 # portrait.9 onward: the saved naming rule wants the image called OS3Thing
 OUT_NAME = "OS3Thing-%s.zip" % OUT_VERSION
 # 1.3.2: the keyed (self-use) image carries the OS3 gateway key injected into

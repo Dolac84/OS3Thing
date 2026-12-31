@@ -18,19 +18,15 @@
   // Weather (open-meteo, no key). Overridable only for the test harness (?wapi=).
   var WEATHER_API = 'https://api.open-meteo.com/v1/forecast';
 
-  // OS3 thin terminal: the card talks to the phone companion app, not to OS3
-  // directly. The phone holds the OS3 connection (gateway key entered once on
-  // the phone, else the OS3 web page signed in to in the companion's browser)
-  // and serves it on the same port as the media helper:
-  //   POST <phone>/os3/send        {"text":"..."}  -> {"ok":true,"id":N,"transport":"gateway|webview"}
-  //   GET  <phone>/os3/replies?since=N             -> {"ok":true,"replies":[...],"next":N}
-  //   GET  <phone>/os3/status                      -> {"ok":true,"transport":"gateway|webview|none"}
-  // This build retired the old PowerShell handover (the USB-tethered PC lifted
-  // the desktop app's session cookie into the loopback helper's /cgi-bin/os3key).
+  // OS3 thin terminal: the card talks to OS3 directly with a gateway key
+  // (injected into the keyed image, or pushed to the device over the tether).
+  // With no key it makes no OS3 or phone-companion calls and shows that a key
+  // is required. The phone companion's media endpoints (/session, /art,
+  // /command on 8477) are a separate path and stay as they are.
   var OS3_BRIDGE_POLL_MS = 700;
   var OS3_CONNECT_POLL_MS = 1500;
-  // Shown on the Connect OS3 sheet: what to do on the phone now.
-  var OS3_CONNECT_HINT = 'Open the OS3Thing Media Helper on the phone, save an OS3 gateway key there, or tap "Open OS3 browser" and sign in to OS3.';
+  // Shown on the Connect OS3 sheet: how to supply a gateway key.
+  var OS3_CONNECT_HINT = 'OS3 needs a gateway key. Push one on the tether page at http://172.16.42.2:8980/ or run the PC one-liner.';
 
   // Voice helper on the Car Thing (/etc/os3voice, runit service os3voice).
   // The kiosk's Chromium cannot capture the device mic (single-owner ALSA hw:0,0,

@@ -3,25 +3,21 @@
  * Parts load in order from index.html: core -> data -> render -> sheets -> os3 -> voice -> input -> main.
  * Values shared between parts live on window.__ct (the CT parameter below).
  *
- * Transports, in order:
- *   1. Direct gateway (1.3.2): a gateway key pushed to the device's voice
- *      helper over the USB tether (POST /cgi-bin/os3gateway on port 8980,
- *      stored 0600 in /var/local/os3voice/os3gateway.key and read back on the
- *      loopback), or the key the build injected into the keyed image
- *      (window.OS3_GATEWAY_KEY). A pushed key wins over the image key. The
- *      page then talks to OS3 itself:
- *        POST <os3>/session-directory/route   -> {kind, instanceId}
- *        wss://<host>/ws  (init -> init_ack; chat.message role=agent = reply)
- *        POST <os3>/api/v1/messages  Authorization: Bearer <key>
- *                                    Idempotency-Key: ct-<id>  {"text":"..."}
- *      The key is never logged or printed.
- *   2. Phone companion fallback (no key configured): the OS3Thing Media Helper
- *      on the phone (port 8477 over the Bluetooth tether):
- *        POST <phone>/os3/send {"text":"..."} -> {"ok":true,"id":N,...}
- *        GET  <phone>/os3/replies?since=N     -> {ok,replies,next}
- *        GET  <phone>/os3/status              -> {ok,transport}
- * The old PowerShell handover (os3.ps1 lifting a desktop session cookie into
- * the loopback voice helper's /cgi-bin/os3key) stays gone.
+ * Transport (1.3.3): direct OS3 gateway only. A gateway key pushed to the
+ * device's voice helper over the USB tether (POST /cgi-bin/os3gateway on
+ * port 8980, stored 0600 in /var/local/os3voice/os3gateway.key and read back
+ * on the loopback), or the key the build injected into the keyed image
+ * (window.OS3_GATEWAY_KEY). A pushed key wins over the image key. The page
+ * then talks to OS3 itself:
+ *   POST <os3>/session-directory/route   -> {kind, instanceId}
+ *   wss://<host>/ws  (init -> init_ack; chat.message role=agent = reply)
+ *   POST <os3>/api/v1/messages  Authorization: Bearer <key>
+ *                               Idempotency-Key: ct-<id>  {"text":"..."}
+ * The key is never logged or printed.
+ *
+ * With no key the card makes no OS3 or phone-companion calls: it shows that a
+ * gateway key is required and how to push one. The phone companion's media
+ * endpoints (/session, /art, /command on 8477) are unrelated and unaffected.
  */
 (function (CT) {
   'use strict';
@@ -296,14 +292,9 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Phone bridge: status + replies poll, send (fallback when there is no key)
+  // Status poll: with a key, connect the direct gateway. With no key, read the
+  // pushed-key slot once (local voice helper) and stop: no OS3 or phone calls.
   // ---------------------------------------------------------------------------
-  var os3StatusBusy = false;
-  var os3ReplyBusy = false;
-  var os3Synced = false;   // first ready poll adopts the phone's reply cursor
-
-  function os3BridgeEnabled() { return CT.phoneEnabled || !!CT.params.get('phone'); }
-
   function os3PollStatus() {
     if (!os3KeyLoaded) {
       return os3LoadPushedKey().then(function () { return os3PollStatus(); });
@@ -312,78 +303,8 @@
       os3DirectStart();
       return Promise.resolve(state.os3);
     }
-    if (os3StatusBusy) return Promise.resolve(state.os3);
-    if (!os3BridgeEnabled()) { os3SetStatus('none', ''); return Promise.resolve(state.os3); }
-    os3StatusBusy = true;
-    return fetchWithTimeout(phoneBase + '/os3/status', { cache: 'no-store' }, FETCH_TIMEOUT_MS)
-      .then(function (res) {
-        if (!res.ok) throw new Error('http ' + res.status);
-        return res.json();
-      })
-      .then(function (d) {
-        os3StatusBusy = false;
-        if (!d || !d.ok) throw new Error('bad payload');
-        var tr = d.transport || 'none';
-        state.os3.transport = tr;
-        if (tr === 'gateway' || tr === 'webview') {
-          var was = state.os3.status;
-          state.os3.status = 'ready';
-          state.os3.error = '';
-          if (was !== 'ready') {
-            var pend = state.os3.pending;
-            state.os3.pending = [];
-            for (var i = 0; i < pend.length; i++) os3Send(pend[i].text, pend[i].source);
-          }
-          os3PollReplies();
-        } else if (state.os3.status !== 'ready') {
-          state.os3.status = 'none';
-          state.os3.error = '';
-        } else if (os3Synced) {
-          state.os3.status = 'none';
-        }
-        renderOs3(); renderOs3Connect();
-        return state.os3;
-      })
-      .catch(function () {
-        os3StatusBusy = false;
-        state.os3.status = 'offline';
-        renderOs3(); renderOs3Connect();
-        return state.os3;
-      });
-  }
-
-  function os3PollReplies() {
-    if (os3ActiveKey().key) return;
-    if (os3ReplyBusy) return;
-    if (!os3BridgeEnabled()) return;
-    os3ReplyBusy = true;
-    fetchWithTimeout(phoneBase + '/os3/replies?since=' + encodeURIComponent(String(state.os3.cursor || 0)), { cache: 'no-store' }, FETCH_TIMEOUT_MS)
-      .then(function (res) {
-        if (!res.ok) throw new Error('http ' + res.status);
-        return res.json();
-      })
-      .then(function (d) {
-        os3ReplyBusy = false;
-        if (!d || !d.ok) return;
-        if (!os3Synced) {
-          // First look after load: adopt the phone's cursor, do not replay history.
-          os3Synced = true;
-          if (typeof d.next === 'number' && d.next > state.os3.cursor) state.os3.cursor = d.next;
-          return;
-        }
-        var reps = Array.isArray(d.replies) ? d.replies : [];
-        for (var i = 0; i < reps.length; i++) {
-          var r = reps[i];
-          if (!r) continue;
-          var id = typeof r.id === 'number' ? r.id : 0;
-          if (id && id <= state.os3.cursor) continue;
-          if (id > state.os3.cursor) state.os3.cursor = id;
-          os3PushAgent(String(r.text || ''));
-        }
-        if (typeof d.next === 'number' && d.next > state.os3.cursor) state.os3.cursor = d.next;
-        renderOs3();
-      })
-      .catch(function () { os3ReplyBusy = false; });
+    if (state.os3.status !== 'none' || state.os3.error) os3SetStatus('none', '');
+    return Promise.resolve(state.os3);
   }
 
   function os3Connect() { return os3PollStatus(); }
@@ -391,47 +312,20 @@
   function os3Send(text, via) {
     var t = String(text === undefined || text === null ? '' : text).replace(/^\s+|\s+$/g, '');
     if (!t) return false;
-    if (os3ActiveKey().key) {
-      if (state.os3.status !== 'ready') {
-        os3Push('sys', 'OS3 not connected. Try again once the key is connected.');
-        if (!dConnecting && !dFatal) os3DirectStart();
-        renderOs3();
-        return false;
-      }
-      os3Push('user', t, via);
-      os3QuerySet(true);
-      return os3DirectSend(t);
+    if (!os3ActiveKey().key) {
+      os3Push('sys', 'OS3 needs a gateway key. Push one on the tether page at http://172.16.42.2:8980/ or run the PC one-liner (Settings > Connect OS3).');
+      renderOs3();
+      return false;
     }
     if (state.os3.status !== 'ready') {
-      os3Push('sys', 'OS3 not connected. Open the helper on the phone and connect OS3.');
-      if (state.os3.status !== 'offline') os3SetStatus('none', '');
-      else renderOs3();
+      os3Push('sys', 'OS3 not connected. Try again once the key is connected.');
+      if (!dConnecting && !dFatal) os3DirectStart();
+      renderOs3();
       return false;
     }
     os3Push('user', t, via);
     os3QuerySet(true);
-    fetchWithTimeout(phoneBase + '/os3/send', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: t })
-    }, 12000)
-      .then(function (res) {
-        return res.json().catch(function () { return { ok: false, error: 'http_' + res.status }; });
-      })
-      .then(function (d) {
-        if (!d || !d.ok) {
-          os3QuerySet(false);
-          os3Push('sys', 'OS3 send failed' + (d && d.error ? ': ' + d.error : ''));
-          return;
-        }
-        if (typeof d.id === 'number' && d.id > state.os3.cursor) state.os3.cursor = d.id;
-        os3PollReplies();
-      })
-      .catch(function () {
-        os3QuerySet(false);
-        os3Push('sys', 'Phone bridge did not answer');
-      });
-    return true;
+    return os3DirectSend(t);
   }
 
   // ---------------------------------------------------------------------------
@@ -446,7 +340,7 @@
     var label = st === 'ready' ? (direct && keyedImage ? 'Connected - keyed image'
       : direct && a.source === 'device' ? 'Connected - key set' : 'Connected')
       : st === 'none' ? 'Not connected'
-        : st === 'offline' ? (direct ? 'OS3 not answering' : 'Phone not answering')
+        : st === 'offline' ? (direct ? 'OS3 not answering' : 'Not connected')
           : st === 'checking' ? 'Checking...'
             : 'Idle';
     setText(el.os3Status, label);
@@ -459,14 +353,9 @@
       } else if (st === 'none') {
         noteHtml = '<b>OS3 rejected the gateway key.</b> Open Settings > Connect OS3 and save a new key.';
       }
-    } else if (st === 'offline') {
-      noteHtml = '<b>The phone bridge is not answering.</b> Check the Bluetooth tether and that the OS3Thing Media Helper is running on the phone (' +
-        escapeHtml(phoneBase) + ').';
-    } else if (st === 'none') {
-      noteHtml = '<b>OS3 is not connected.</b> Open Settings > Connect OS3 and save an OS3 gateway key here, ' +
-        'or use the OS3Thing Media Helper on the phone.';
-    } else if (st === 'ready' && state.os3.transport === 'webview') {
-      noteHtml = 'OS3 via the browser on the phone.';
+    } else {
+      noteHtml = '<b>A gateway key is required.</b> Push one on the tether page at http://172.16.42.2:8980/ ' +
+        'or run the PC one-liner (Settings > Connect OS3).';
     }
     if (el.os3Note.__html !== noteHtml) {
       el.os3Note.innerHTML = noteHtml;
@@ -502,16 +391,12 @@
       setText(el.os3VoiceHint, hint);
     }
     if (el.os3ConnState) {
-      var tr = state.os3.transport;
       var cs;
       if (direct) {
         cs = (keyedImage ? 'Keyed image - gateway key in image' : 'Gateway key pushed to device');
         if (st !== 'ready') cs += ' (not connected)';
       } else {
-        cs = st !== 'ready' ? 'No OS3 transport'
-          : tr === 'gateway' ? 'Gateway key on phone'
-            : tr === 'webview' ? 'OS3 browser on phone'
-              : 'No OS3 transport';
+        cs = 'No gateway key';
       }
       setText(el.os3ConnState, cs);
     }
@@ -520,7 +405,7 @@
     renderVoice();
   }
 
-  // Connect OS3 sheet: status, the key entry field, and the phone hint.
+  // Connect OS3 sheet: status, the key push instructions, and the key badge.
   function renderOs3Connect() {
     if (!el.os3cOverlay) return;
     setHidden(el.os3cOverlay, !state.os3.connectOpen);
@@ -530,19 +415,15 @@
     var msg;
     if (state.os3.status === 'ready') {
       if (a.source === 'image') msg = 'Connected. The gateway key in this image talks to OS3 directly.';
-      else if (a.source === 'device') msg = 'Connected. The pushed gateway key talks to OS3 directly.';
-      else msg = state.os3.transport === 'gateway'
-        ? 'Connected. The phone sends to OS3 with its gateway key.'
-        : 'Connected. The phone drives the OS3 browser it is signed in to.';
+      else msg = 'Connected. The pushed gateway key talks to OS3 directly.';
     } else if (state.os3.status === 'offline') {
-      msg = a.key ? 'OS3 is not answering. Check the network and try again.'
-        : 'The phone bridge is not answering on ' + phoneBase + '.';
+      msg = 'OS3 is not answering. Check the network and try again.';
     } else if (state.os3.status === 'none' && a.key) {
       msg = 'OS3 rejected the gateway key. Push a new key from the PC over USB.';
     } else if (a.key) {
       msg = 'Connecting to OS3 with the gateway key...';
     } else {
-      msg = 'No key yet. Push one from the PC over USB, or use the OS3Thing Media Helper on the phone.';
+      msg = 'No gateway key. Push one on the tether page at http://172.16.42.2:8980/ or run the PC one-liner.';
     }
     setText(el.os3cState, msg);
     setText(el.os3cMsg, state.os3.error || '');
@@ -580,7 +461,6 @@
     if (state.card !== 'os3') return;
     renderOs3();
     os3PollStatus();
-    os3PollReplies();
   }
 
   // Home-card voice state: mascot listening animation and the hint line.
@@ -609,8 +489,7 @@
   // Published for the parts loaded after this one
   CT.closeOs3Connect = closeOs3Connect; CT.openOs3Connect = openOs3Connect; CT.os3AuthPresent = os3AuthPresent;
   CT.os3Connect = os3Connect; CT.os3ConnectPoll = os3ConnectPoll; CT.os3OnShow = os3OnShow;
-  CT.os3PollReplies = os3PollReplies; CT.os3PollStatus = os3PollStatus; CT.os3Push = os3Push; CT.os3PushAgent = os3PushAgent;
+  CT.os3PollStatus = os3PollStatus; CT.os3Push = os3Push; CT.os3PushAgent = os3PushAgent;
   CT.os3Send = os3Send; CT.os3SessionRefresh = os3PollStatus; CT.os3HealthTick = os3PollStatus; CT.os3SetStatus = os3SetStatus;
-  CT.os3BridgeEnabled = os3BridgeEnabled; CT.os3Synced = os3Synced;
   CT.renderOs3 = renderOs3; CT.renderOs3Connect = renderOs3Connect; CT.renderVoice = renderVoice;
 })(window.__ct = window.__ct || {});
