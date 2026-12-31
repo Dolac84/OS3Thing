@@ -1,16 +1,27 @@
-/* OS3Thing dashboard - app-os3.js: OS3 terminal through the phone companion bridge.
+/* OS3Thing dashboard - app-os3.js: OS3 terminal.
  * Part 5 of 8. Plain ES5/ES2015, Chromium 69 safe; no build step, no libraries.
  * Parts load in order from index.html: core -> data -> render -> sheets -> os3 -> voice -> input -> main.
  * Values shared between parts live on window.__ct (the CT parameter below).
  *
- * Transport: the phone companion app (OS3Thing Media Helper, port 8477 on the
- * Bluetooth tether) owns the OS3 connection. This card only talks to the phone:
- *   POST <phone>/os3/send        {"text":"..."}  -> {"ok":true,"id":N,"transport":"gateway|webview"}
- *   GET  <phone>/os3/replies?since=N             -> {"ok":true,"replies":[{"id","role","text","ts","via"}],"next":N}
- *   GET  <phone>/os3/status                      -> {"ok":true,"transport":"gateway|webview|none"}
- * The page no longer opens an OS3 socket itself, and the old PowerShell
- * handover (os3.ps1 lifting a desktop session cookie into the loopback
- * voice helper's /cgi-bin/os3key) is gone.
+ * Transports, in order:
+ *   1. Direct gateway (1.3.2): a gateway key pushed to the device's voice
+ *      helper over the USB tether (POST /cgi-bin/os3gateway on port 8980,
+ *      stored 0600 in /var/local/os3voice/os3gateway.key and read back on the
+ *      loopback), or the key the build injected into the keyed image
+ *      (window.OS3_GATEWAY_KEY). A pushed key wins over the image key. The
+ *      page then talks to OS3 itself:
+ *        POST <os3>/session-directory/route   -> {kind, instanceId}
+ *        wss://<host>/ws  (init -> init_ack; chat.message role=agent = reply)
+ *        POST <os3>/api/v1/messages  Authorization: Bearer <key>
+ *                                    Idempotency-Key: ct-<id>  {"text":"..."}
+ *      The key is never logged or printed.
+ *   2. Phone companion fallback (no key configured): the OS3Thing Media Helper
+ *      on the phone (port 8477 over the Bluetooth tether):
+ *        POST <phone>/os3/send {"text":"..."} -> {"ok":true,"id":N,...}
+ *        GET  <phone>/os3/replies?since=N     -> {ok,replies,next}
+ *        GET  <phone>/os3/status              -> {ok,transport}
+ * The old PowerShell handover (os3.ps1 lifting a desktop session cookie into
+ * the loopback voice helper's /cgi-bin/os3key) stays gone.
  */
 (function (CT) {
   'use strict';
@@ -25,6 +36,61 @@
   var renderHotwordControl = CT.renderHotwordControl; var setClass = CT.setClass; var setHidden = CT.setHidden; var setText = CT.setText;
   var state = CT.state; var voiceCtl = CT.voiceCtl; var voiceEnabled = CT.voiceEnabled;
   var phoneBase = CT.phoneBase;
+
+  var params = new URLSearchParams(window.location.search);
+  var OS3_API_DEFAULT = 'https://os3.rabbit.tech';
+  var os3ApiBase = (params.get('os3api') || OS3_API_DEFAULT).replace(/\/+$/, '');
+  // ---------------------------------------------------------------------------
+  // Gateway key: one pushed from the PC over the tether (voice helper keeps it
+  // in /var/local/os3voice/os3gateway.key, 0600), else the key the build
+  // injected into the keyed image (window.OS3_GATEWAY_KEY). Never logged.
+  // ---------------------------------------------------------------------------
+  function os3ValidKey(k) {
+    return /^os3g_[A-Za-z0-9]+_[A-Za-z0-9]+_[A-Za-z0-9_-]+$/.test(String(k || '').trim());
+  }
+  function os3ImageKey() {
+    return typeof window.OS3_GATEWAY_KEY === 'string' ? window.OS3_GATEWAY_KEY.trim() : '';
+  }
+  var os3PushedKey = '';
+  var os3KeyLoaded = false;
+  function os3LoadPushedKey(force) {
+    if (os3KeyLoaded && !force) return Promise.resolve(os3PushedKey);
+    if (!voiceEnabled && !force) { os3KeyLoaded = true; return Promise.resolve(''); }
+    return fetchWithTimeout(voiceCtl + '/os3gateway?key=1', { cache: 'no-store' }, 2500)
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (d) {
+        if (d && d.ok && d.present && os3ValidKey(d.key)) os3PushedKey = String(d.key).trim();
+        os3KeyLoaded = true;
+        return os3PushedKey;
+      })
+      .catch(function () { os3KeyLoaded = true; return os3PushedKey; });
+  }
+  function os3ActiveKey() {
+    if (os3ValidKey(os3PushedKey)) return { key: os3PushedKey, source: 'device' };
+    // Test seam: stands in for the key the keyed image injects.
+    var q = params.get('os3key') || '';
+    if (os3ValidKey(q)) return { key: q.trim(), source: 'image' };
+    var i = os3ImageKey();
+    if (os3ValidKey(i)) return { key: i, source: 'image' };
+    return { key: '', source: '' };
+  }
+  function os3GatewayId(key) {
+    var p = String(key).split('_');
+    return p.length >= 3 ? p[1] + '_' + p[2] : '';
+  }
+  function os3WsUrl(route, base) {
+    var lo = String(base).replace(/^https:/, 'wss:').replace(/^http:/, 'ws:').replace(/\/+$/, '');
+    if (route && route.kind === 'route' && route.instanceId) {
+      return lo.replace('os3.rabbit.tech', 'os3-' + route.instanceId + '.rabbit.tech') + '/ws';
+    }
+    return lo + '/ws';
+  }
+  function os3IsImageKeyed() {
+    var a = os3ActiveKey();
+    if (a.source === 'image') return true;
+    // The keyed image still announces itself after the user saves their own key.
+    return os3ValidKey(os3ImageKey()) && a.source !== 'device';
+  }
 
   // ---------------------------------------------------------------------------
   // Mascot OS3-query window: true from a chat being sent until the reply lands.
@@ -43,7 +109,7 @@
     renderVoice();
   }
 
-  // True when the phone bridge has a transport (gateway key or OS3 browser).
+  // True when the OS3 card has a live transport (direct gateway or phone).
   function os3AuthPresent() { return state.os3.status === 'ready'; }
 
   function os3SetStatus(st, err) {
@@ -67,7 +133,170 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Phone bridge: status + replies poll, send
+  // Direct gateway transport (key in image or saved on the device)
+  // ---------------------------------------------------------------------------
+  var dWs = null;
+  var dReady = false;
+  var dConnecting = false;
+  var dFatal = false;
+  var dTimer = null;
+  var dBackoff = 1000;
+  var dSeq = 0;
+
+  function os3DirectReset() {
+    dFatal = false;
+    dReady = false;
+    dConnecting = false;
+    dBackoff = 1000;
+    if (dTimer) { clearTimeout(dTimer); dTimer = null; }
+    if (dWs) {
+      var old = dWs;
+      dWs = null;
+      try { old.close(); } catch (e) {}
+    }
+  }
+
+  function os3DirectSchedule() {
+    if (dFatal || dTimer || !os3ActiveKey().key) return;
+    var wait = dBackoff;
+    dBackoff = Math.min(dBackoff * 2, 30000);
+    dTimer = setTimeout(function () { dTimer = null; os3DirectStart(); }, wait);
+  }
+
+  function os3DirectStart() {
+    var a = os3ActiveKey();
+    if (!a.key) return;
+    if (dReady || dConnecting || dFatal) return;
+    if (dTimer) { clearTimeout(dTimer); dTimer = null; }
+    if (dWs) { try { dWs.close(); } catch (e) {} dWs = null; }
+    if (state.os3.status !== 'ready' && state.os3.status !== 'offline') {
+      state.os3.status = 'checking';
+      renderOs3(); renderOs3Connect();
+    }
+    dConnecting = true;
+    fetchWithTimeout(os3ApiBase + '/session-directory/route', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + a.key }
+    }, 8000).then(function (res) {
+      if (!res.ok) throw new Error('http ' + res.status);
+      return res.json().catch(function () { return null; });
+    }).then(function (route) {
+      os3DirectOpen(a.key, route);
+    }).catch(function () {
+      dConnecting = false;
+      if (state.os3.status !== 'none') { state.os3.status = 'offline'; renderOs3(); renderOs3Connect(); }
+      os3DirectSchedule();
+    });
+  }
+
+  function os3DirectOpen(key, route) {
+    var ws;
+    try { ws = new WebSocket(os3WsUrl(route, os3ApiBase)); } catch (e) {
+      dConnecting = false; state.os3.status = 'offline'; renderOs3(); renderOs3Connect(); os3DirectSchedule(); return;
+    }
+    dWs = ws;
+    ws.onopen = function () {
+      if (dWs !== ws) return;
+      try {
+        ws.send(JSON.stringify({
+          type: 'init', version: 1, timestamp: Date.now(),
+          accessToken: key, channel: 'gw:' + os3GatewayId(key)
+        }));
+      } catch (e) {}
+    };
+    ws.onmessage = function (ev) {
+      if (dWs !== ws) return;
+      var m = null;
+      try { m = JSON.parse(String(ev.data)); } catch (e) { return; }
+      if (!m || typeof m !== 'object') return;
+      if (m.type === 'init_ack') {
+        dReady = true;
+        dConnecting = false;
+        dBackoff = 1000;
+        state.os3.error = '';
+        state.os3.status = 'ready';
+        renderOs3(); renderOs3Connect();
+        var pend = state.os3.pending;
+        state.os3.pending = [];
+        for (var i = 0; i < pend.length; i++) os3Send(pend[i].text, pend[i].source);
+        return;
+      }
+      if (m.type === 'chat.message' && m.role === 'agent') {
+        os3PushAgent(m.text);
+        return;
+      }
+      if (m.type === 'error' && (m.code === 'AUTH_FAILED' || m.code === 'NOT_PROVISIONED' || m.code === 'PROTOCOL_ERROR')) {
+        dFatal = true; dReady = false;
+        state.os3.status = 'none';
+        state.os3.error = m.code === 'AUTH_FAILED' ? 'Gateway key rejected' : 'OS3 unavailable';
+        renderOs3(); renderOs3Connect();
+        try { ws.close(); } catch (e) {}
+        return;
+      }
+      if (m.type === 'closing') {
+        dFatal = true; dReady = false;
+        state.os3.status = 'none';
+        state.os3.error = m.reason || 'OS3 closed the connection';
+        renderOs3(); renderOs3Connect();
+      }
+    };
+    ws.onerror = function () {};
+    ws.onclose = function () {
+      if (dWs !== ws) return;
+      dWs = null;
+      dReady = false;
+      dConnecting = false;
+      if (dFatal) return;
+      if (state.os3.status === 'ready' || state.os3.status === 'checking') {
+        state.os3.status = 'offline';
+        renderOs3(); renderOs3Connect();
+      }
+      os3DirectSchedule();
+    };
+  }
+
+  function os3DirectSend(text) {
+    var a = os3ActiveKey();
+    if (!a.key) return false;
+    dSeq += 1;
+    var cid = 'ct-' + Date.now().toString(36) + '-' + dSeq;
+    fetchWithTimeout(os3ApiBase + '/api/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer ' + a.key,
+        'Idempotency-Key': cid,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ text: text })
+    }, 12000).then(function (res) {
+      if (!res.ok) throw new Error('http ' + res.status);
+      return res.json().catch(function () { return {}; });
+    }).then(function () {
+      // The reply arrives over the gateway socket (chat.message, role=agent).
+    }).catch(function (err) {
+      os3QuerySet(false);
+      var msg = err && err.message ? err.message : 'network';
+      os3Push('sys', 'OS3 send failed: ' + msg);
+    });
+    return true;
+  }
+
+  // Re-read the pushed key (Connect OS3 sheet opened) and reconnect if it changed.
+  function os3RefreshPushedKey() {
+    var before = os3PushedKey;
+    return os3LoadPushedKey(true).then(function (k) {
+      if (k !== before) {
+        os3DirectReset();
+        state.os3.error = '';
+        if (k) { state.os3.status = 'checking'; renderOs3(); renderOs3Connect(); os3DirectStart(); }
+        else { os3PollStatus(); }
+      }
+      return k;
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Phone bridge: status + replies poll, send (fallback when there is no key)
   // ---------------------------------------------------------------------------
   var os3StatusBusy = false;
   var os3ReplyBusy = false;
@@ -76,6 +305,13 @@
   function os3BridgeEnabled() { return CT.phoneEnabled || !!CT.params.get('phone'); }
 
   function os3PollStatus() {
+    if (!os3KeyLoaded) {
+      return os3LoadPushedKey().then(function () { return os3PollStatus(); });
+    }
+    if (os3ActiveKey().key) {
+      os3DirectStart();
+      return Promise.resolve(state.os3);
+    }
     if (os3StatusBusy) return Promise.resolve(state.os3);
     if (!os3BridgeEnabled()) { os3SetStatus('none', ''); return Promise.resolve(state.os3); }
     os3StatusBusy = true;
@@ -117,6 +353,7 @@
   }
 
   function os3PollReplies() {
+    if (os3ActiveKey().key) return;
     if (os3ReplyBusy) return;
     if (!os3BridgeEnabled()) return;
     os3ReplyBusy = true;
@@ -154,6 +391,17 @@
   function os3Send(text, via) {
     var t = String(text === undefined || text === null ? '' : text).replace(/^\s+|\s+$/g, '');
     if (!t) return false;
+    if (os3ActiveKey().key) {
+      if (state.os3.status !== 'ready') {
+        os3Push('sys', 'OS3 not connected. Try again once the key is connected.');
+        if (!dConnecting && !dFatal) os3DirectStart();
+        renderOs3();
+        return false;
+      }
+      os3Push('user', t, via);
+      os3QuerySet(true);
+      return os3DirectSend(t);
+    }
     if (state.os3.status !== 'ready') {
       os3Push('sys', 'OS3 not connected. Open the helper on the phone and connect OS3.');
       if (state.os3.status !== 'offline') os3SetStatus('none', '');
@@ -192,21 +440,31 @@
   function renderOs3() {
     if (!el.os3Log) return;
     var st = state.os3.status;
-    var label = st === 'ready' ? 'Connected'
+    var a = os3ActiveKey();
+    var direct = !!a.key;
+    var keyedImage = a.source === 'image';
+    var label = st === 'ready' ? (direct && keyedImage ? 'Connected - keyed image'
+      : direct && a.source === 'device' ? 'Connected - key set' : 'Connected')
       : st === 'none' ? 'Not connected'
-        : st === 'offline' ? 'Phone not answering'
+        : st === 'offline' ? (direct ? 'OS3 not answering' : 'Phone not answering')
           : st === 'checking' ? 'Checking...'
             : 'Idle';
     setText(el.os3Status, label);
     setClass(el.os3Dot, 'off', st !== 'ready');
 
     var noteHtml = '';
-    if (st === 'offline') {
+    if (direct) {
+      if (st === 'offline') {
+        noteHtml = '<b>OS3 is not answering.</b> Check this device\'s network connection.';
+      } else if (st === 'none') {
+        noteHtml = '<b>OS3 rejected the gateway key.</b> Open Settings > Connect OS3 and save a new key.';
+      }
+    } else if (st === 'offline') {
       noteHtml = '<b>The phone bridge is not answering.</b> Check the Bluetooth tether and that the OS3Thing Media Helper is running on the phone (' +
         escapeHtml(phoneBase) + ').';
     } else if (st === 'none') {
-      noteHtml = '<b>OS3 is not connected.</b> Open the OS3Thing Media Helper on the phone and save an OS3 gateway key there, ' +
-        'or tap <b>Open OS3 browser</b> and sign in to OS3 on the phone.';
+      noteHtml = '<b>OS3 is not connected.</b> Open Settings > Connect OS3 and save an OS3 gateway key here, ' +
+        'or use the OS3Thing Media Helper on the phone.';
     } else if (st === 'ready' && state.os3.transport === 'webview') {
       noteHtml = 'OS3 via the browser on the phone.';
     }
@@ -245,10 +503,16 @@
     }
     if (el.os3ConnState) {
       var tr = state.os3.transport;
-      var cs = st !== 'ready' ? 'No OS3 transport'
-        : tr === 'gateway' ? 'Gateway key on phone'
-          : tr === 'webview' ? 'OS3 browser on phone'
-            : 'No OS3 transport';
+      var cs;
+      if (direct) {
+        cs = (keyedImage ? 'Keyed image - gateway key in image' : 'Gateway key pushed to device');
+        if (st !== 'ready') cs += ' (not connected)';
+      } else {
+        cs = st !== 'ready' ? 'No OS3 transport'
+          : tr === 'gateway' ? 'Gateway key on phone'
+            : tr === 'webview' ? 'OS3 browser on phone'
+              : 'No OS3 transport';
+      }
       setText(el.os3ConnState, cs);
     }
     renderOs3Connect();
@@ -256,29 +520,48 @@
     renderVoice();
   }
 
-  // Connect OS3 sheet: what to do on the phone and the transport state.
+  // Connect OS3 sheet: status, the key entry field, and the phone hint.
   function renderOs3Connect() {
     if (!el.os3cOverlay) return;
     setHidden(el.os3cOverlay, !state.os3.connectOpen);
     if (!state.os3.connectOpen) return;
     setText(el.os3cCmd, OS3_CONNECT_HINT);
+    var a = os3ActiveKey();
     var msg;
     if (state.os3.status === 'ready') {
-      msg = state.os3.transport === 'gateway'
+      if (a.source === 'image') msg = 'Connected. The gateway key in this image talks to OS3 directly.';
+      else if (a.source === 'device') msg = 'Connected. The pushed gateway key talks to OS3 directly.';
+      else msg = state.os3.transport === 'gateway'
         ? 'Connected. The phone sends to OS3 with its gateway key.'
         : 'Connected. The phone drives the OS3 browser it is signed in to.';
     } else if (state.os3.status === 'offline') {
-      msg = 'The phone bridge is not answering on ' + phoneBase + '.';
+      msg = a.key ? 'OS3 is not answering. Check the network and try again.'
+        : 'The phone bridge is not answering on ' + phoneBase + '.';
+    } else if (state.os3.status === 'none' && a.key) {
+      msg = 'OS3 rejected the gateway key. Push a new key from the PC over USB.';
+    } else if (a.key) {
+      msg = 'Connecting to OS3 with the gateway key...';
     } else {
-      msg = 'Waiting for the phone. Open the OS3Thing Media Helper there: save a gateway key, or tap "Open OS3 browser" and sign in.';
+      msg = 'No key yet. Push one from the PC over USB, or use the OS3Thing Media Helper on the phone.';
     }
     setText(el.os3cState, msg);
     setText(el.os3cMsg, state.os3.error || '');
+    var badge = '';
+    if (os3ValidKey(os3ImageKey())) badge = 'Keyed image: gateway key built in';
+    if (os3ValidKey(os3PushedKey)) badge = 'Gateway key pushed to this device';
+    if (el.os3cBadge) {
+      setText(el.os3cBadge, badge);
+      setHidden(el.os3cBadge, !badge);
+    }
+    if (el.os3cCmd && os3ValidKey(os3PushedKey)) {
+      setText(el.os3cCmd, 'Key is set on this device. To replace it, push a new key from the PC over USB.');
+    }
   }
 
   function openOs3Connect() {
     state.os3.connectOpen = true;
     renderOs3Connect();
+    os3RefreshPushedKey();
     os3PollStatus();
     loopNudge('os3connect', OS3_CONNECT_POLL_MS);
   }

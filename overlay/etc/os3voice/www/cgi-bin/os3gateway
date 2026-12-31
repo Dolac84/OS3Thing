@@ -1,0 +1,5 @@
+#!/bin/sh
+# /cgi-bin/os3gateway on the helper httpd (127.0.0.1:8979): the same script as
+# the tether intake copy, so the page and the USB host share one implementation.
+d=$(dirname "$0")
+exec "$d/../../keywww/cgi-bin/os3gateway" "$@"

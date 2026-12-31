@@ -453,6 +453,11 @@ function attachMockWs(server, st) {
   server.on('upgrade', (req, socket) => {
     if (!req.url || req.url.indexOf('/ws') !== 0) { try { socket.destroy(); } catch (e) {} return; }
     st.os3WsPath = req.url;
+    if (st.os3DirectDown) {
+      st.os3WsRefused += 1;
+      try { socket.write('HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'); socket.end(); } catch (e) {}
+      return;
+    }
     // A stale route host answers the upgrade with HTTP 503 (istio-envoy).
     if (req.url.indexOf('/ws-stale') === 0) {
       st.os3WsRefused += 1;
@@ -544,6 +549,12 @@ function startMock() {
     os3Route: null,
     os3Socket: null,
     os3Push: null,
+    // 1.3.2 direct gateway mock (/api/v1/messages, route lookup, /ws)
+    os3DirectDown: false,
+    os3DirectKey: '',
+    os3DirectSent: [],          // {text, idem, auth} accepted by /api/v1/messages
+    os3DirectReject: false,     // answer 401 to test bad-key handling
+    os3PushedKey: '',           // key stored on device, served by /cgi-bin/os3gateway
     // phone companion bridge stub: /os3/status, /os3/send, /os3/replies
     os3Bridge: {
       transport: 'gateway',    // gateway | webview | none
@@ -640,7 +651,7 @@ function startMock() {
       if (req.method === 'OPTIONS') {
         res.writeHead(204, corsHeaders({
           'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+          'Access-Control-Allow-Headers': 'Content-Type, Authorization, Idempotency-Key',
           'Access-Control-Max-Age': '600'
         }));
         res.end();
@@ -727,7 +738,34 @@ function startMock() {
         send(200, st.weather); return;
       }
       if (req.method === 'POST' && p === '/session-directory/route') {
+        if (st.os3DirectDown) { send(503, { error: { code: 'INTERNAL_ERROR', message: 'down' } }); return; }
         send(200, st.os3Route || { kind: 'any' }); return;
+      }
+      // 1.3.2 direct gateway: POST /api/v1/messages (Bearer key + Idempotency-Key).
+      if (req.method === 'POST' && p === '/api/v1/messages') {
+        if (st.os3DirectDown) { send(503, { error: { code: 'INTERNAL_ERROR', message: 'down' } }); return; }
+        const auth = req.headers['authorization'] || '';
+        const idem = req.headers['idempotency-key'] || '';
+        if (st.os3DirectReject || !st.os3DirectKey || auth !== 'Bearer ' + st.os3DirectKey) {
+          send(401, { error: { code: 'UNAUTHORIZED', message: 'bad key' } }); return;
+        }
+        if (!idem) { send(400, { error: { code: 'INVALID_REQUEST', message: 'missing Idempotency-Key' } }); return; }
+        let b = null;
+        try { b = JSON.parse(body || '{}'); } catch (e) {}
+        const text = b && typeof b.text === 'string' ? b.text : '';
+        if (!text) { send(400, { error: { code: 'INVALID_REQUEST', message: 'missing text' } }); return; }
+        st.os3DirectSent.push({ text, idem, auth });
+        if (st.os3AutoReply !== false && st.os3Push) {
+          setTimeout(() => {
+            st.os3Push({
+              type: 'chat.message', version: 1, timestamp: Date.now(),
+              messageId: 'msg_http_' + st.os3DirectSent.length, role: 'agent',
+              text: 'OS3 got: ' + text, replyTo: idem, rabbit: 'default'
+            });
+          }, 30);
+        }
+        send(202, { messageId: 'msg_http_' + st.os3DirectSent.length, duplicate: false, delivered: true });
+        return;
       }
       // Phone companion OS3 bridge (same mock origin, pointed at by ?phone=).
       if (req.method === 'GET' && p === '/os3/status') {
@@ -761,6 +799,13 @@ function startMock() {
           replies: st.os3Bridge.replies.filter((r) => r.id > since),
           next: st.os3Bridge.next
         }, { 'Cache-Control': 'no-store' });
+        return;
+      }
+      // 1.3.2: pushed gateway key served by the voice helper (loopback).
+      if (req.method === 'GET' && p === '/cgi-bin/os3gateway') {
+        const wantKey = u.searchParams.get('key') === '1';
+        if (st.os3PushedKey && wantKey) send(200, { ok: true, present: true, key: st.os3PushedKey });
+        else send(200, { ok: true, present: !!st.os3PushedKey });
         return;
       }
       if (req.method === 'GET' && p === '/cgi-bin/state') {
@@ -3425,6 +3470,76 @@ test('home temperature: default °F, tap flips to °C and back, survives reload,
   await tap('Digit1'); await sleep(60);
 });
 
+// --- 21b: OS3 direct gateway (1.3.2): key in image, key pushed over tether ---
+
+const OS3_DIRECT_KEY = 'os3g_gw_e4b1580dab737085_testsecret';
+
+test('os3 direct: key in image talks to OS3 directly (POST /api/v1/messages, reply over /ws), card is labelled keyed', async (A) => {
+  mock.os3DirectDown = false; mock.os3DirectReject = false;
+  mock.os3DirectKey = OS3_DIRECT_KEY; mock.os3DirectSent = [];
+  mock.os3AutoReply = true; mock.os3PushedKey = '';
+  const wsBefore = mock.os3WsOpen;
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}&offline=1` +
+    `&os3api=${encodeURIComponent(mock.base)}&os3key=${encodeURIComponent(OS3_DIRECT_KEY)}`;
+  await reloadPage(url);
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
+  await expectCard(A, 'os3');
+  await waitForText('#os3-status', 'Connected - keyed image', 6000);
+  A.ok(mock.os3WsOpen > wsBefore, 'page opened the OS3 gateway socket itself');
+  A.includes(await textOf('#os3-conn-state'), 'Keyed image', 'info row says this is the keyed image');
+  A.eq(mock.requests.some((r) => r.path === '/os3/status'), false, 'no phone bridge call when a key is configured');
+  A.eq(await evalJs(`!!document.querySelector('#card-os3 input, #card-os3 textarea, #os3-input, #os3-send, .os3-compose')`), false,
+    'OS3 card still has no text box or Send button');
+  await clickSelector('.os3-chip'); await sleep(150);
+  await waitFor('direct message posted', () => mock.os3DirectSent.length >= 1, 3000, 40);
+  const sent = mock.os3DirectSent[mock.os3DirectSent.length - 1];
+  A.ok(sent.text.indexOf("What's on my plate") === 0, 'POST body carries the prompt text');
+  A.eq(sent.auth, 'Bearer ' + OS3_DIRECT_KEY, 'Authorization: Bearer <gateway key>');
+  A.ok(/^ct-[a-z0-9]+-\d+$/.test(sent.idem), 'Idempotency-Key sent', sent.idem);
+  await waitForText('#os3-log .os3-msg.agent:last-child', 'OS3 got: ' + sent.text, 4000);
+  A.includes(await textOf('#os3-log .os3-msg.user'), "What's on my plate", 'the sent prompt is shown');
+});
+
+test('os3 direct: a pushed key overrides the image key and is labelled key set; Connect sheet shows the push command', async (A) => {
+  mock.os3DirectDown = false; mock.os3DirectReject = false;
+  mock.os3DirectKey = OS3_DIRECT_KEY; mock.os3DirectSent = [];
+  mock.os3PushedKey = OS3_DIRECT_KEY;
+  mock.os3AutoReply = true;
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}&offline=1` +
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}` +
+    `&os3api=${encodeURIComponent(mock.base)}&os3key=${encodeURIComponent('os3g_gw_e4b1580dab737085_oldkey')}`;
+  await reloadPage(url);
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
+  await waitForText('#os3-status', 'Connected - key set', 6000);
+  A.includes(await textOf('#os3-conn-state'), 'Gateway key pushed to device', 'info row says a pushed key is set');
+  A.ok(mock.requests.some((r) => r.path === '/cgi-bin/os3gateway'), 'page read the pushed key from the helper');
+  await evalJs('window.__dash.openOs3Connect(); true'); await sleep(120);
+  A.eq(await isVisible('#os3c-overlay'), true, 'Connect OS3 sheet opens');
+  A.includes(await textOf('#os3c-badge'), 'pushed', 'sheet badge says the key was pushed');
+  A.includes(await evalJs('document.getElementById("os3c-overlay").innerText'), '172.16.42.2:8980/cgi-bin/os3gateway',
+    'sheet shows the PC one-liner pushing to the tether address');
+  A.ok((await evalJs('document.getElementById("os3c-overlay").innerText')).indexOf(OS3_DIRECT_KEY) === -1,
+    'the key itself is never shown in the sheet');
+  A.eq(await evalJs('!!document.querySelector("#os3c-overlay input, #os3c-overlay textarea")'), false,
+    'no text input on the device sheet');
+  await evalJs('window.__dash.closeOs3Connect(); true');
+  mock.os3PushedKey = '';
+});
+
+test('os3 direct: offline when OS3 is unreachable, then recovers', async (A) => {
+  mock.os3DirectDown = true; mock.os3DirectReject = false;
+  mock.os3DirectKey = OS3_DIRECT_KEY; mock.os3DirectSent = []; mock.os3PushedKey = '';
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}&offline=1` +
+    `&os3api=${encodeURIComponent(mock.base)}&os3key=${encodeURIComponent(OS3_DIRECT_KEY)}`;
+  await reloadPage(url);
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
+  await waitForText('#os3-status', 'OS3 not answering', 6000);
+  A.includes(await textOf('#os3-note'), 'OS3 is not answering', 'note says OS3 is not answering');
+  mock.os3DirectDown = false;
+  await waitForText('#os3-status', 'Connected - keyed image', 10000);
+  A.eq(await isVisible('#os3-note'), false, 'note clears once OS3 answers');
+});
+
 // --- 22: OS3 card on the phone companion bridge (/os3/send, /os3/replies) ---
 
 test('os3: card reads the phone bridge, sends a prompt through /os3/send, shows the reply', async (A) => {
@@ -3537,8 +3652,11 @@ test('os3 connect: Connect OS3 sheet shows the phone hint (no PowerShell), polls
   A.eq(await isVisible('#os3c-overlay'), true, 'Connect OS3 sheet opens');
   const cmd = await textOf('#os3c-cmd');
   A.eq(cmd, 'Open the OS3Thing Media Helper on the phone, save an OS3 gateway key there, or tap "Open OS3 browser" and sign in to OS3.', 'sheet shows the phone hint');
-  A.ok((await evalJs('document.getElementById("os3c-overlay").innerText')).toLowerCase().indexOf('powershell') === -1, 'the PowerShell handover command is gone');
-  A.includes(await textOf('#os3c-state'), 'Waiting for the phone', 'sheet says it is waiting for the phone');
+  const sheetText = await evalJs('document.getElementById("os3c-overlay").innerText');
+  A.ok(sheetText.indexOf('os3.ps1') === -1 && sheetText.toLowerCase().indexOf('session cookie') === -1,
+    'the old session-cookie PowerShell handover is gone');
+  A.includes(sheetText, '172.16.42.2:8980', 'sheet shows the key push path (PC one-liner / phone page address)');
+  A.includes(await textOf('#os3c-state'), 'No key yet', 'sheet says no key yet');
   const geo = await evalJs(`(function(){var c=document.getElementById('os3c-cmd').getBoundingClientRect();var b=document.getElementById('os3c-overlay').getBoundingClientRect();return {cx:Math.round(c.left),cr:Math.round(c.right),cy:Math.round(c.top),cb:Math.round(c.bottom),bw:Math.round(b.width),bh:Math.round(b.height)};})()`);
   A.ok(geo.cx >= 0 && geo.cr <= 480 && geo.cy >= 0 && geo.cb <= 800, 'hint box is fully inside 480x800', geo);
   A.includes(await evalJs('document.getElementById("os3c-overlay").innerText'), 'http://172.16.42.1:8477', 'sheet gives the phone tether address');

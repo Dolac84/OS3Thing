@@ -1985,6 +1985,49 @@ body.is-veiled #bunny-svg * { animation-play-state: paused; }
   word-break: break-all;
 }
 
+/* 1.3.2: keyed-image badge + key-push instructions (Connect OS3 sheet) */
+.os3c-badge {
+  margin-top: 8px;
+  flex: none;
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.os3c-push {
+  margin-top: 12px;
+  flex: none;
+}
+
+.os3c-key-label {
+  display: block;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--cream-dim);
+}
+
+.os3c-push-cmd {
+  margin-top: 6px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.07);
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--accent);
+  word-break: break-all;
+}
+
+body.theme-winthing .os3c-badge { color: var(--wa-green); border-color: var(--wa-green); }
+body.theme-winthing .os3c-push-cmd { background: rgba(0, 0, 0, 0.35); border-color: var(--wa-bevel-hi); color: var(--wa-green); }
+
 /* ---- portrait.25: animated boot splash -----------------------------------
    Painted at page load over the dashboard, using the same layout and colours
    as the still U-Boot/weston splash: #121212 background, wordmark in

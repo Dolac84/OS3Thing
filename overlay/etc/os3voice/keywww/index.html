@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OS3Thing - OS3 key &amp; chat</title>
+<style>
+  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; padding: 18px; background: #121212; color: #f3ead8; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.sub { margin: 0 0 18px; color: #b7ad9c; font-size: 13px; }
+  section { background: #1d1d1f; border: 1px solid #333; border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+  h2 { font-size: 15px; margin: 0 0 8px; }
+  label { display: block; font-size: 13px; color: #b7ad9c; margin-bottom: 6px; }
+  input, textarea { width: 100%; box-sizing: border-box; padding: 10px; border-radius: 8px; border: 1px solid #444; background: #111; color: #f3ead8; font-size: 16px; }
+  textarea { min-height: 70px; resize: vertical; }
+  button { margin-top: 10px; margin-right: 8px; padding: 10px 14px; border-radius: 8px; border: 1px solid #ff4d06; background: #ff4d06; color: #111; font-size: 15px; font-weight: 700; }
+  button.ghost { background: transparent; color: #ff8a52; }
+  button:disabled { opacity: 0.45; }
+  .state { margin-top: 10px; font-size: 13px; color: #b7ad9c; }
+  .ok { color: #6fe08a; }
+  .err { color: #ff7a7a; }
+</style>
+</head>
+<body>
+<h1>OS3Thing</h1>
+<p class="sub">Reached over the Bluetooth tether at 172.16.42.2:8980. The key is stored on the Car Thing only and is never shown back.</p>
+
+<section>
+  <h2>OS3 gateway key</h2>
+  <div id="keystate" class="state">Checking...</div>
+  <label for="key">Paste an OS3 gateway key (os3g_...)</label>
+  <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="os3g_...">
+  <button id="savekey" type="button">Save key</button>
+  <button id="clearkey" type="button" class="ghost">Clear stored key</button>
+  <div id="keymsg" class="state"></div>
+</section>
+
+<section>
+  <h2>Send a chat line to OS3</h2>
+  <label for="chat">Message (sent with the stored gateway key)</label>
+  <textarea id="chat" placeholder="what is on my plate today?"></textarea>
+  <button id="sendchat" type="button">Send to OS3</button>
+  <div id="chatmsg" class="state"></div>
+</section>
+
+<script>
+(function () {
+  function $(id) { return document.getElementById(id); }
+  function show(el, text, ok) { el.textContent = text; el.className = 'state ' + (ok ? 'ok' : 'err'); }
+  function refresh() {
+    fetch('cgi-bin/os3gateway', { cache: 'no-store' }).then(function (r) { return r.json(); })
+      .then(function (d) {
+        var s = $('keystate');
+        if (d && d.present) { s.textContent = 'A gateway key is stored on this device.'; s.className = 'state ok'; }
+        else { s.textContent = 'No gateway key stored yet.'; s.className = 'state'; }
+      }).catch(function () { $('keystate').textContent = 'Could not reach the helper.'; });
+  }
+  $('savekey').addEventListener('click', function () {
+    var k = ($('key').value || '').replace(/^\s+|\s+$/g, '');
+    if (!/^os3g_[A-Za-z0-9]+_[A-Za-z0-9]+_[A-Za-z0-9_-]+$/.test(k)) { show($('keymsg'), 'That does not look like an OS3 gateway key (os3g_...).', false); return; }
+    $('savekey').disabled = true;
+    fetch('cgi-bin/os3gateway', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: k })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        $('savekey').disabled = false;
+        if (d && d.ok && d.present) { $('key').value = ''; show($('keymsg'), 'Key saved on the device.', true); refresh(); }
+        else show($('keymsg'), 'Could not save the key.', false);
+      }).catch(function () { $('savekey').disabled = false; show($('keymsg'), 'Could not reach the helper.', false); });
+  });
+  $('clearkey').addEventListener('click', function () {
+    fetch('cgi-bin/os3gateway?clear=1', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: '' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d && d.ok && !d.present) { show($('keymsg'), 'Stored key cleared.', true); refresh(); }
+        else show($('keymsg'), 'Could not clear the key.', false);
+      }).catch(function () { show($('keymsg'), 'Could not reach the helper.', false); });
+  });
+  $('sendchat').addEventListener('click', function () {
+    var t = ($('chat').value || '').replace(/^\s+|\s+$/g, '');
+    if (!t) { show($('chatmsg'), 'Type a message first.', false); return; }
+    $('sendchat').disabled = true;
+    fetch('cgi-bin/os3chat', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: t })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        $('sendchat').disabled = false;
+        if (d && d.ok) { show($('chatmsg'), 'Sent to OS3.', true); $('chat').value = ''; }
+        else show($('chatmsg'), 'Send failed: ' + ((d && d.error) || 'unknown error'), false);
+      }).catch(function () { $('sendchat').disabled = false; show($('chatmsg'), 'Could not reach the helper.', false); });
+  });
+  refresh();
+})();
+</script>
+</body>
+</html>

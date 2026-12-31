@@ -43,9 +43,14 @@ PROJECT = os.path.dirname(HERE)
 
 # --- stock Mira 1.3.0 facts (see docs/UPSTREAM.md) ---------------------------
 STOCK_VERSION = "1.3.0"
-OUT_VERSION = "1.3.1"
+OUT_VERSION = "1.3.2"
 # portrait.9 onward: the saved naming rule wants the image called OS3Thing
 OUT_NAME = "OS3Thing-%s.zip" % OUT_VERSION
+# 1.3.2: the keyed (self-use) image carries the OS3 gateway key injected into
+# the page as window.OS3_GATEWAY_KEY (ui/os3-config.js). The key file is
+# gitignored; when it is absent the build emits the unkeyed release image.
+KEY_FILE = os.path.join(HERE, "os3key.local")
+KEYED_SUBDIR = "keyed"
 # portrait.18: the dashboard page is split into plain-script parts (no bundler,
 # Chromium 69 safe); index.html loads them in this order.
 UI_JS_FILES = ("app-core.js", "app-data.js", "app-render.js", "app-sheets.js",
@@ -75,6 +80,9 @@ OVERLAY_EXTRA_FILES = [
     "etc/os3voice/www/cgi-bin/backlight", # portrait.17: backlight off/on for the veil
     "etc/os3voice/www/cgi-bin/os3key",  # portrait.11: page-side wrapper for the OS3 key CGI
     "etc/os3voice/keywww/cgi-bin/os3key", # portrait.11: OS3 session handover CGI (port 8980)
+    "etc/os3voice/www/cgi-bin/os3gateway",   # 1.3.2: loopback key read/wrapper
+    "etc/os3voice/keywww/cgi-bin/os3gateway", # 1.3.2: tether key push intake (port 8980)
+    "etc/os3voice/keywww/cgi-bin/os3chat",    # 1.3.2: phone page chat send (port 8980)
 ]
 # portrait.9/10: rebuilt Mira daemon (same binary path as stock). Re-registers the
 # BlueZ pairing agent after bluetoothd restarts (portrait.9) and starts Bluetooth
@@ -103,6 +111,7 @@ OVERLAY_DATA_FILES = [
     "etc/os3voice/wake/yo_bitch.tflite",
     "etc/os3voice/wake/oi_fuckwhit.tflite",
     "etc/os3voice/keywww/os3.ps1", # portrait.11: Windows handover script served over USB
+    "etc/os3voice/keywww/index.html", # 1.3.2: phone-browser key & chat page (port 8980)
 ]
 # runit enables a service by a symlink in the current runlevel directory.
 # Every stock /etc/sv/<svc> also carries `supervise -> /run/runit/supervise.<svc>`
@@ -180,6 +189,63 @@ def sha256_file(path):
         for chunk in iter(lambda: f.read(1024 * 1024), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def read_gateway_key(path):
+    """Return the trimmed OS3 gateway key from a key file, or '' when the file
+    is absent/empty. The key is never printed or written to the report."""
+    if not path or not os.path.isfile(path):
+        return ""
+    key = open(path, encoding="utf-8").read().strip()
+    if not key:
+        return ""
+    if not re.match(r"^os3g_[A-Za-z0-9]+_[A-Za-z0-9]+_[A-Za-z0-9_-]+$", key):
+        raise SystemExit("gateway key file does not hold an os3g_ key: %s" % path)
+    return key
+
+
+def gateway_id(key):
+    """Gateway id from os3g_<gw>_<hex>_<secret> -> gw_<hex> (same as the
+    companion app's Os3Protocol.gatewayId)."""
+    p = key.split("_")
+    return p[1] + "_" + p[2] if len(p) >= 3 else ""
+
+
+def prepare_ui(ui_src, work, key):
+    """Stage the UI directory the image gets. With a key, copy ui/ and add
+    ui/os3-config.js (window.OS3_GATEWAY_KEY) + load it before app-os3.js.
+    Without one, the source ui/ is used untouched."""
+    if not key:
+        # Unkeyed release page: must carry no key material at all.
+        for root, _, files in os.walk(ui_src):
+            for name in files:
+                if name == "os3-config.js":
+                    raise SystemExit("unkeyed build: ui/%s present" % name)
+                if not name.endswith((".html", ".js", ".css", ".md")):
+                    continue
+                fp = os.path.join(root, name)
+                txt = open(fp, "rb").read()
+                if re.search(rb"os3g_[A-Za-z0-9]{1,32}_[A-Za-z0-9]{1,32}_[A-Za-z0-9_-]{8,}", txt):
+                    raise SystemExit("unkeyed build: key-like string in %s" % fp)
+        html = open(os.path.join(ui_src, "index.html"), encoding="utf-8").read()
+        if "os3-config.js" in html:
+            raise SystemExit("unkeyed build: index.html references os3-config.js")
+        return ui_src
+    staged = os.path.join(work, "ui")
+    shutil.copytree(ui_src, staged)
+    cfg = os.path.join(staged, "os3-config.js")
+    with open(cfg, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("window.OS3_GATEWAY_KEY = %s;\n" % json.dumps(key))
+    html_path = os.path.join(staged, "index.html")
+    html = open(html_path, encoding="utf-8").read()
+    tag = '<script src="app-os3.js"></script>'
+    if tag not in html:
+        raise SystemExit("index.html has no app-os3.js script tag to inject the key before")
+    html = html.replace(tag, '<script src="os3-config.js"></script>\n' + tag, 1)
+    with open(html_path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(html)
+    log("keyed build: gateway key injected (gateway %s), ui/os3-config.js + index.html" % gateway_id(key))
+    return staged
 
 
 def find_base_zip(arg):
@@ -328,11 +394,31 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--base-zip")
     ap.add_argument("--ui-dir", default=os.path.join(PROJECT, "ui"))
-    ap.add_argument("--out", default=os.path.join(PROJECT, "output", OUT_NAME))
+    ap.add_argument("--out", default=None,
+                    help="output zip (default: output/%s unkeyed, output/keyed/%s-keyed.zip keyed)"
+                    % (OUT_NAME, OUT_VERSION))
     ap.add_argument("--work-dir", default=os.path.join(PROJECT, ".work"))
     ap.add_argument("--tools", help="cygwin-style e2fsprogs prefix (default: bundled or PATH)")
     ap.add_argument("--keep-work", action="store_true")
+    ap.add_argument("--key-file", default=KEY_FILE,
+                    help="OS3 gateway key file (default build/os3key.local, gitignored)")
+    ap.add_argument("--no-key", action="store_true",
+                    help="force the unkeyed release build even if the key file exists")
     a = ap.parse_args()
+
+    key = "" if a.no_key else read_gateway_key(os.path.abspath(a.key_file) if a.key_file else "")
+    if a.out:
+        out_path = os.path.abspath(a.out)
+    elif key:
+        out_path = os.path.join(PROJECT, "output", KEYED_SUBDIR,
+                                "OS3Thing-%s-keyed.zip" % OUT_VERSION)
+    else:
+        out_path = os.path.join(PROJECT, "output", OUT_NAME)
+    release_out = os.path.abspath(os.path.join(PROJECT, "output", OUT_NAME))
+    if key and out_path == release_out:
+        raise SystemExit("refusing to write the keyed image to the release path %s" % release_out)
+    a.out = out_path
+    log("build: %s (%s)" % ("KEYED - self use only" if key else "unkeyed release", os.path.basename(out_path)))
 
     ui_dir = os.path.abspath(a.ui_dir)
     overlay = os.path.join(PROJECT, "overlay")
@@ -376,6 +462,9 @@ def main():
     os.makedirs(work)
     stage = os.path.join(work, "stage")
     os.makedirs(stage)
+    # 1.3.2: keyed builds stage a copy of ui/ with os3-config.js; unkeyed
+    # builds assert the page carries no key material.
+    ui_dir = prepare_ui(ui_dir, work, key)
 
     # ----- 1. unpack the stock zip -------------------------------------------
     with zipfile.ZipFile(base_zip) as zf:

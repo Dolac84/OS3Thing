@@ -1,6 +1,9 @@
 # Built images, changelogs, hashes and build reports
 /output/
 
+# Gateway key for the keyed (self-use) image - never committed
+/build/os3key.local
+
 # Stock Mira firmware zip (large, download separately)
 /cache/
 

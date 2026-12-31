@@ -35,7 +35,7 @@ import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(HERE)
-OUT_VERSION = "1.3.1"
+OUT_VERSION = "1.3.2"
 # portrait.9 onward: the saved naming rule wants the image called OS3Thing
 OUT_NAME = "OS3Thing-%s.zip" % OUT_VERSION
 STOCK_VERSION = "1.3.0"
@@ -55,6 +55,9 @@ OVERLAY_EXTRA_FILES = [
     "etc/os3voice/www/cgi-bin/backlight",
     "etc/os3voice/www/cgi-bin/os3key",
     "etc/os3voice/keywww/cgi-bin/os3key",
+    "etc/os3voice/www/cgi-bin/os3gateway",
+    "etc/os3voice/keywww/cgi-bin/os3gateway",
+    "etc/os3voice/keywww/cgi-bin/os3chat",
 ]
 OVERLAY_EXTRA_DIRS = [
     "etc/sv/os3voice",
@@ -76,6 +79,7 @@ OVERLAY_DATA_FILES = [
     "etc/os3voice/wake/yo_bitch.tflite",
     "etc/os3voice/wake/oi_fuckwhit.tflite",
     "etc/os3voice/keywww/os3.ps1",
+    "etc/os3voice/keywww/index.html",
 ]
 OVERLAY_SYMLINKS = {
     "etc/runit/runsvdir/default/os3voice": "/etc/sv/os3voice",
@@ -395,6 +399,24 @@ def main():
             ver = open(dump(a_path, "etc/mira/version.txt"), encoding="utf-8").read()
             check("/etc/mira/version.txt = v%s" % OUT_VERSION, ver == "v%s\n" % OUT_VERSION, repr(ver))
 
+            # 1.3.2: the release image carries no OS3 gateway key material.
+            key_ui = os.path.join(tmp, "key_scan_ui")
+            os.makedirs(key_ui, exist_ok=True)
+            run([debugfs_exe, "-R", "rdump /etc/mira/ui %s" % fwd(key_ui), a_path], env)
+            key_hits = []
+            key_re = re.compile(rb"os3g_[A-Za-z0-9]{1,32}_[A-Za-z0-9]{1,32}_[A-Za-z0-9_-]{8,}")
+            for root, _, files in os.walk(key_ui):
+                for fn in files:
+                    fp = os.path.join(root, fn)
+                    if fn == "os3-config.js":
+                        key_hits.append(fn)
+                        continue
+                    data = open(fp, "rb").read()
+                    if key_re.search(data):
+                        key_hits.append(fn)
+            check("release image carries no gateway key material (no key value, no os3-config.js)",
+                  not key_hits, ", ".join(key_hits))
+
             udev = open(dump(a_path, "usr/lib/udev/rules.d/97-touchscreen.rules"), encoding="utf-8").read()
             stock_udev = open(dump(stock_a, "usr/lib/udev/rules.d/97-touchscreen.rules"),
                               encoding="utf-8").read()
@@ -509,7 +531,7 @@ def main():
                 ["/etc/mira/ui/" + f for f in STOCK_UI_FILES
                  if f != "index.html"]
                 + ["/etc/mira/ui/assets"])
-            # 1.3.1: version.txt is "v1.3.1\n", same 7-byte size as stock
+            # 1.3.2: version.txt is "v1.3.2\n", same 7-byte size as stock
             # "v1.3.0\n" (content checked above), so it is not a size diff.
             expect_meta = sorted(["/etc/mira/ui/index.html",
                                   "/etc/weston/weston.ini", "/etc/weston/background.png",

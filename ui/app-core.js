@@ -257,6 +257,7 @@
     'os3-mascot', 'os3-mascot-svg',
     'os3-conn-state',
     'os3c-overlay', 'os3c-close', 'os3c-state', 'os3c-cmd', 'os3c-msg',
+    'os3c-badge',
     'hw-current', 'hw-overlay', 'hw-close', 'hw-list', 'hw-msg',
     'hw-reboot', 'hw-reboot-close', 'hw-reboot-text', 'hw-reboot-ok'
   ];

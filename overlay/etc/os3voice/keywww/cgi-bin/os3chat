@@ -1,0 +1,96 @@
+#!/bin/sh
+# /cgi-bin/os3chat - send one chat line to OS3 from the phone key page.
+#
+#   POST /cgi-bin/os3chat  body = the message text (plain) -> {"ok":true,...}
+#
+# Uses the gateway key stored by /cgi-bin/os3gateway (0600 in $ROOT), the same
+# OS3 messages API the OS3 card uses:
+#   POST https://os3.rabbit.tech/api/v1/messages
+#   Authorization: Bearer <key>   Idempotency-Key: <id>   {"text":"..."}
+# The key goes to curl on stdin (-K -), never in argv or any log, and is never
+# echoed back. Served on the tether-only key httpd (port 8980).
+
+ROOT="${OS3VOICE_ROOT:-/var/local/os3voice}"
+KEYFILE="$ROOT/os3gateway.key"
+OS3_BASE="${OS3GATEWAY_BASE:-https://os3.rabbit.tech}"
+
+json_esc() { printf '%s' "$1" | tr '\r\n\t' '   ' | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+
+headers() {
+  printf 'Content-Type: application/json\r\n'
+  printf 'Cache-Control: no-store\r\n'
+  printf 'Access-Control-Allow-Origin: *\r\n\r\n'
+}
+
+fail() {
+  printf 'Status: %s\r\n' "$1"
+  headers
+  printf '{"ok":false,"error":"%s"}\n' "$(json_esc "$2")"
+  exit 0
+}
+
+is_tether_host() {
+  case "${REMOTE_ADDR:-}" in ""|127.*|::1|172.16.42.1) return 0 ;; esac
+  return 1
+}
+
+valid_key() {
+  case "$1" in
+    os3g_*_*_*) ;;
+    *) return 1 ;;
+  esac
+  case "$1" in
+    *[!A-Za-z0-9_-]*) return 1 ;;
+  esac
+  [ "${#1}" -ge 20 ] && [ "${#1}" -le 200 ]
+}
+
+read_key() {
+  KEY=""
+  [ -f "$KEYFILE" ] || return 1
+  KEY=$(sed -n 1p "$KEYFILE" 2>/dev/null | tr -d ' \t\r\n')
+  valid_key "$KEY"
+}
+
+[ "${REQUEST_METHOD:-GET}" = "POST" ] || fail "405 Method Not Allowed" "POST only"
+is_tether_host || fail "403 Forbidden" "only the tether host may send chat"
+
+len="${CONTENT_LENGTH:-0}"
+case "$len" in ""|*[!0-9]*) len=0 ;; esac
+[ "$len" -gt 16384 ] && fail "413 Payload Too Large" "message too long"
+if [ "$len" -gt 0 ]; then
+  text=$(dd bs=1 count="$len" 2>/dev/null | tr -d '\r\n\t')
+else
+  text=""
+fi
+[ -n "$text" ] || fail "400 Bad Request" "empty message"
+[ "${#text}" -le 8000 ] || fail "400 Bad Request" "message too long (max 8000)"
+
+read_key || fail "409 Conflict" "no gateway key stored on the device"
+
+idem="web-$(date +%s)-$$"
+mkdir -p "$ROOT" 2>/dev/null
+BODY="$ROOT/webchat.body"
+( umask 077; printf '{"text":"%s"}' "$(json_esc "$text")" > "$BODY" ) 2>/dev/null || fail "500 Internal Server Error" "could not prepare the request"
+
+out=$(printf 'header = "Authorization: Bearer %s"\nheader = "Idempotency-Key: %s"\nheader = "Content-Type: application/json"\n' \
+        "$KEY" "$idem" |
+      curl -s -m 15 -K - -X POST --data-binary "@$BODY" -w '\n%{http_code}' \
+        "$OS3_BASE/api/v1/messages" 2>/dev/null)
+rm -f "$BODY" 2>/dev/null
+code=$(printf '%s' "$out" | tail -n 1)
+case "$code" in
+  200|202)
+    headers
+    printf '{"ok":true,"delivered":true}\n'
+    ;;
+  ""|000)
+    fail "502 Bad Gateway" "OS3 did not answer"
+    ;;
+  401|403)
+    fail "502 Bad Gateway" "OS3 rejected the stored key"
+    ;;
+  *)
+    fail "502 Bad Gateway" "OS3 answered HTTP $code"
+    ;;
+esac

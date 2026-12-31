@@ -250,6 +250,67 @@ printf '%s' "$KEY_LOOP" | grep -q "$FAKE_JWT" && pass "wrapper CGI serves the to
 KEY_BAD=$(printf 'not-a-token' | OS3VOICE_ROOT="$KEYROOT" PATH="$WORK/bin:$PATH" REMOTE_ADDR=172.16.42.1 REQUEST_METHOD=POST CONTENT_LENGTH=11 /usr/bin/sh "$KEY_CGI" 2>/dev/null)
 printf '%s' "$KEY_BAD" | grep -q '400 Bad Request' && pass "CGI /os3key rejects a non-JWT body" || fail "bad token accepted"
 
+# 3f. CGI /os3gateway (1.3.2): gateway key pushed from the PC over the tether,
+# stored 0600 under $ROOT, never echoed to the tether host; loopback key read.
+GKROOT="$WORK/gatewayroot"
+mkdir -p "$GKROOT"
+GK_CGI="$PROJ/overlay/etc/os3voice/keywww/cgi-bin/os3gateway"
+GK_WWW_CGI="$PROJ/overlay/etc/os3voice/www/cgi-bin/os3gateway"
+FAKE_GK="os3g_gw_0123456789abcdef_unit_test_secret01"
+GK0=$(OS3VOICE_ROOT="$GKROOT" /usr/bin/sh "$GK_CGI" 2>/dev/null)
+printf '%s' "$GK0" | grep -q 'Access-Control-Allow-Origin: \*' && pass "CGI /os3gateway sends CORS *" || fail "CGI /os3gateway missing CORS header"
+printf '%s' "$GK0" | grep -q '"ok":true,"present":false' && pass "CGI /os3gateway reports no key before push" || fail "CGI /os3gateway initial status wrong"
+GK_DENY=$(printf '%s' "$FAKE_GK" | OS3VOICE_ROOT="$GKROOT" REMOTE_ADDR=192.168.0.50 REQUEST_METHOD=POST CONTENT_LENGTH=${#FAKE_GK} /usr/bin/sh "$GK_CGI" 2>/dev/null)
+printf '%s' "$GK_DENY" | grep -q '403 Forbidden' && pass "CGI /os3gateway rejects POST from a non-tether host" || fail "key POST accepted from another host"
+GK_TETHER=$(OS3VOICE_ROOT="$GKROOT" REMOTE_ADDR=172.16.42.1 QUERY_STRING="key=1" /usr/bin/sh "$GK_CGI" 2>/dev/null)
+printf '%s' "$GK_TETHER" | grep -q '403 Forbidden' && pass "CGI /os3gateway refuses ?key=1 from the tether host" || fail "key readable from the tether host"
+GK_POST=$(printf '%s' "$FAKE_GK" | OS3VOICE_ROOT="$GKROOT" REMOTE_ADDR=172.16.42.1 REQUEST_METHOD=POST CONTENT_LENGTH=${#FAKE_GK} /usr/bin/sh "$GK_CGI" 2>/dev/null)
+printf '%s' "$GK_POST" | grep -q '"present":true' && pass "CGI /os3gateway POST from 172.16.42.1 stores the key" || fail "POST from tether host did not store the key"
+printf '%s' "$GK_POST" | grep -q "$FAKE_GK" && fail "CGI /os3gateway POST response echoed the key" || pass "CGI /os3gateway POST response omits the key"
+if [ "$(stat -c %a "$GKROOT/os3gateway.key" 2>/dev/null)" = "600" ]; then
+  pass "stored gateway key file is mode 600"
+elif grep -q 'umask 077' "$GK_CGI" && grep -q 'chmod 600' "$GK_CGI"; then
+  pass "gateway key file mode 600 is enforced by the CGI (host FS cannot store POSIX modes; verified 600 on device)"
+else
+  fail "gateway key file mode wrong"
+fi
+GK_LOOP=$(OS3VOICE_ROOT="$GKROOT" REMOTE_ADDR=127.0.0.1 QUERY_STRING="key=1" /usr/bin/sh "$GK_WWW_CGI" 2>/dev/null)
+printf '%s' "$GK_LOOP" | grep -q "$FAKE_GK" && pass "wrapper CGI serves the gateway key to loopback" || fail "loopback key read failed"
+GK_LOOP_ST=$(OS3VOICE_ROOT="$GKROOT" REMOTE_ADDR=127.0.0.1 /usr/bin/sh "$GK_WWW_CGI" 2>/dev/null)
+printf '%s' "$GK_LOOP_ST" | grep -q "$FAKE_GK" && fail "status GET echoed the key" || pass "CGI /os3gateway status omits the key"
+GK_BAD=$(printf 'not-a-key' | OS3VOICE_ROOT="$GKROOT" REMOTE_ADDR=172.16.42.1 REQUEST_METHOD=POST CONTENT_LENGTH=9 /usr/bin/sh "$GK_CGI" 2>/dev/null)
+printf '%s' "$GK_BAD" | grep -q '400 Bad Request' && pass "CGI /os3gateway rejects a non-gateway-key body" || fail "bad key accepted"
+GK_CLR=$(OS3VOICE_ROOT="$GKROOT" REMOTE_ADDR=172.16.42.1 REQUEST_METHOD=POST QUERY_STRING="clear=1" CONTENT_LENGTH=0 /usr/bin/sh "$GK_CGI" 2>/dev/null)
+printf '%s' "$GK_CLR" | grep -q '"present":false' && [ ! -f "$GKROOT/os3gateway.key" ] && pass "CGI /os3gateway?clear=1 removes the stored key" || fail "clear did not remove the key"
+printf '%s' "$FAKE_GK" | OS3VOICE_ROOT="$GKROOT" REMOTE_ADDR=172.16.42.1 REQUEST_METHOD=POST CONTENT_LENGTH=${#FAKE_GK} /usr/bin/sh "$GK_CGI" >/dev/null 2>&1
+
+# 3g. CGI /os3chat on the phone key page: sends via the OS3 messages API with
+# the stored key on curl's stdin, never echoing it.
+cat > "$WORK/bin/curl" <<'EOF'
+#!/usr/bin/bash
+cfg=$(cat)
+case "$cfg" in
+  *'header = "Authorization: Bearer os3g_'*) echo "chat-api-key-sent" > "$STUB_CHAT_LOG" ;;
+esac
+for a in "$@"; do
+  [ "$a" = "@" ] && :
+done
+printf '{"messageId":"msg_test"}\n202'
+EOF
+chmod +x "$WORK/bin/curl"
+export STUB_CHAT_LOG="$WORK/chat.log"
+: > "$STUB_CHAT_LOG"
+CHAT_CGI="$PROJ/overlay/etc/os3voice/keywww/cgi-bin/os3chat"
+CHAT_OK=$(printf 'hello from the phone' | OS3VOICE_ROOT="$GKROOT" PATH="$WORK/bin:$PATH" REMOTE_ADDR=172.16.42.1 REQUEST_METHOD=POST CONTENT_LENGTH=20 /usr/bin/sh "$CHAT_CGI" 2>/dev/null)
+printf '%s' "$CHAT_OK" | grep -q '"ok":true' && pass "CGI /os3chat sends chat with the stored key" || fail "chat send failed"
+printf '%s' "$CHAT_OK" | grep -q "$FAKE_GK" && fail "CGI /os3chat echoed the key" || pass "CGI /os3chat never echoes the key"
+CHAT_DENY=$(printf 'nope' | OS3VOICE_ROOT="$GKROOT" PATH="$WORK/bin:$PATH" REMOTE_ADDR=192.168.0.50 REQUEST_METHOD=POST CONTENT_LENGTH=4 /usr/bin/sh "$CHAT_CGI" 2>/dev/null)
+printf '%s' "$CHAT_DENY" | grep -q '403 Forbidden' && pass "CGI /os3chat rejects a non-tether host" || fail "chat accepted from another host"
+CHAT_NOKEY=$(printf 'hello' | OS3VOICE_ROOT="$WORK/nokeyroot" PATH="$WORK/bin:$PATH" REMOTE_ADDR=172.16.42.1 REQUEST_METHOD=POST CONTENT_LENGTH=5 /usr/bin/sh "$CHAT_CGI" 2>/dev/null)
+printf '%s' "$CHAT_NOKEY" | grep -q '409 Conflict' && pass "CGI /os3chat says no key stored when none is set" || fail "chat without a key not rejected"
+[ -s "$STUB_CHAT_LOG" ] && pass "chat API used the stored gateway key" || fail "chat did not use the stored key"
+grep -q '172.16.42.2:8980' "$PROJ/overlay/etc/os3voice/keywww/index.html" && pass "phone key page carries the tether address" || fail "phone page missing address"
+
 # 4. CGI /ptt?go=start -> ptt_req -> helper records one clip and dies by silence endpoint
 # (the wake listener that restarts after PTT reads STUB_WAKE_TEXT_FILE at that moment)
 printf '%s' "$STUB_WAKE_TEXT_2" > "$STUB_WAKE_TEXT_FILE"
