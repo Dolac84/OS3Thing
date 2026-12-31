@@ -507,11 +507,17 @@ function attachMockWs(server, st) {
   });
 }
 
-// Push one assistant reply into the phone bridge stub (the page polls /os3/replies).
+// Texts the page POSTed to the device gateway (/api/v1/messages).
+function os3Sent() { return (mock.os3ApiCalls || []).map((c) => c.text || ''); }
+
+// Push one assistant reply onto the open OS3 gateway socket.
 function os3BridgePush(text) {
-  if (!mock.os3Bridge) mock.os3Bridge = { transport: 'gateway', down: false, autoReply: true, replies: [], next: 0, sent: [] };
-  mock.os3Bridge.next += 1;
-  mock.os3Bridge.replies.push({ id: mock.os3Bridge.next, role: 'agent', text: text, ts: Date.now(), via: 'gateway' });
+  if (typeof mock.os3Push === 'function') {
+    mock.os3Push({
+      type: 'chat.message', version: 1, timestamp: Date.now(),
+      messageId: 'msg_manual_' + Date.now(), role: 'agent', text: text, rabbit: 'default'
+    });
+  }
 }
 
 function startMock() {
@@ -536,7 +542,7 @@ function startMock() {
     },
     weatherDown: false,
     os3Frames: [],             // (legacy) frames the page sent on the OS3 socket
-    os3AutoReply: true,        // false = tests push replies themselves via os3BridgePush
+    os3AutoReply: true,        // false = tests push replies themselves with mock.os3Push
     os3WsPath: null,
     os3WsOpen: 0,
     os3WsClosed: 0,
@@ -544,14 +550,15 @@ function startMock() {
     os3Route: null,
     os3Socket: null,
     os3Push: null,
-    // phone companion bridge stub: /os3/status, /os3/send, /os3/replies
+    // Legacy phone companion endpoints (/os3/*) stay in the mock only so tests
+    // can assert the page never calls them; the OS3 card has no phone transport.
     os3Bridge: {
-      transport: 'gateway',    // gateway | webview | none
-      down: false,             // 503 on /os3/status and /os3/send
-      autoReply: true,         // POST /os3/send adds "OS3 got: <text>" after a short tick
-      replies: [],             // [{id, role, text, ts, via}]
+      transport: 'gateway',
+      down: false,
+      autoReply: true,
+      replies: [],
       next: 0,
-      sent: []                 // texts POSTed to /os3/send
+      sent: []
     },
     // voice helper mock (same origin as the mock daemon, pointed at by ?voicectl=)
     voiceState: { rev: 0, state: 'idle', text: '', source: '' },
@@ -3019,8 +3026,7 @@ test('layout: nav dots sit bottom-left, above the dial dead band, inside 480x800
   await clickSelector('.nav-dot[data-card="os3"]'); await sleep(90);
   await expectCard(A, 'os3');
   await waitForText('#os3-status', 'Not connected', 2500);
-  A.includes(await textOf('#os3-note'), 'Open the OS3Thing Media Helper on the phone', 'OS3 note points at the phone helper');
-  A.includes(await textOf('#os3-note'), 'gateway key', 'OS3 note names the gateway-key option on the phone');
+  A.includes(await textOf('#os3-note'), 'No OS3 gateway key is stored on the device', 'OS3 note says no gateway key is stored');
   A.eq(await textOf('#os3-conn-state'), 'No OS3 transport', 'Connect OS3 row reports no transport');
   A.eq(await isVisible('#os3c-overlay'), false, 'Connect OS3 sheet is closed until tapped');
   A.eq(mock.os3WsOpen, 0, 'no OS3 socket is opened from the page');
@@ -3415,38 +3421,42 @@ test('home temperature: default °F, tap flips to °C and back, survives reload,
   await tap('Digit1'); await sleep(60);
 });
 
-// --- 22: OS3 card on the phone companion bridge (/os3/send, /os3/replies) ---
+// --- 22: OS3 card on the device gateway key (/api/v1/messages + /ws) ---
 
-test('os3: card reads the phone bridge, sends a prompt through /os3/send, shows the reply', async (A) => {
-  mock.os3Bridge = { transport: 'gateway', down: false, autoReply: true, replies: [], next: 0, sent: [] };
+test('os3: card uses the device gateway key, sends a prompt to /api/v1/messages, shows the reply', async (A) => {
+  mock.os3Gateway = { present: true, key: 'os3g_gw_e4b1580dab737085_testsecret' }; mock.os3ApiCalls = []; mock.os3AutoReply = true;
   const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}&wapi=${encodeURIComponent(mock.base + '/wx')}` +
-    `&phone=${encodeURIComponent(mock.base)}`;
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}&os3base=${encodeURIComponent(mock.base)}`;
   await reloadPage(url);
 
   await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
   await expectCard(A, 'os3');
   await waitForText('#os3-status', 'Connected', 6000);
-  A.ok(mock.requests.some((r) => r.method === 'GET' && r.path === '/os3/status'), 'page read the phone bridge status');
-  A.eq(mock.os3WsOpen, 0, 'page no longer opens an OS3 socket itself');
+  A.ok(mock.requests.some((r) => r.method === 'GET' && r.path === '/cgi-bin/os3key' && r.search.indexOf('gateway=1') !== -1),
+    'page read the device gateway key over loopback');
+  A.eq(mock.requests.some((r) => r.path === '/os3/status'), false, 'page never calls the phone bridge');
+  A.ok(mock.os3WsOpen >= 1, 'page opens the device gateway socket itself');
   A.eq(await isVisible('#os3-note'), false, 'no setup note once connected');
   A.eq(await evalJs(`!!document.querySelector('#card-os3 input, #card-os3 textarea, #os3-input, #os3-send, .os3-compose')`), false,
     'OS3 card has no text box or Send button');
   const geo = await evalJs(`(function(){ var i=document.getElementById('os3-mic').getBoundingClientRect(); var n=document.getElementById('nav').getBoundingClientRect(); return { ib: Math.round(i.bottom), nt: Math.round(n.top), it: Math.round(i.top) }; })()`);
   A.ok(geo.ib <= geo.nt, 'OS3 voice row sits above the nav dots (no overlap)', geo);
 
-  // Quick-prompt chip POSTs /os3/send and the reply is rendered.
+  // Quick-prompt chip POSTs /api/v1/messages and the reply is rendered.
   await clickSelector('.os3-chip'); await sleep(150);
-  await waitFor('prompt sent through /os3/send', () => mock.os3Bridge.sent.some((t) => t.indexOf("What's on my plate") === 0), 2500, 40);
-  const sendReq = mock.requests.filter((r) => r.method === 'POST' && r.path === '/os3/send').slice(-1)[0];
-  A.ok(sendReq && JSON.parse(sendReq.body).text.indexOf("What's on my plate") === 0, 'POST /os3/send carries {"text"}');
+  await waitFor('prompt sent through /api/v1/messages', () => os3Sent().some((t) => t.indexOf("What's on my plate") === 0), 2500, 40);
+  const sendReq = mock.os3ApiCalls.slice(-1)[0];
+  A.ok(sendReq && (sendReq.text || '').indexOf("What's on my plate") === 0, 'POST /api/v1/messages carries {"text"}');
   await waitFor('agent reply rendered', async () => (await evalJs('document.querySelectorAll("#os3-log .os3-msg.agent").length')) >= 1, 3000, 50);
   A.includes(await textOf('#os3-log .os3-msg.agent'), 'OS3 got:', 'agent reply text is shown');
   A.includes(await textOf('#os3-log .os3-msg.user'), "What's on my plate", 'the sent prompt is shown');
 
   // Portrait.20: OS3 card text is 1.25x the old size, wraps long words and
   // never overflows the panel horizontally.
-  mock.os3Bridge.next += 1;
-  mock.os3Bridge.replies.push({ id: mock.os3Bridge.next, role: 'agent', text: 'supercalifragilistic' + 'x'.repeat(170), ts: Date.now(), via: 'gateway' });
+  mock.os3Push({
+    type: 'chat.message', version: 1, timestamp: Date.now(),
+    messageId: 'msg_manual_long', role: 'agent', text: 'supercalifragilistic' + 'x'.repeat(170), rabbit: 'default'
+  });
   await waitFor('long-word bubble rendered', () => evalJs('(function(){var a=document.querySelectorAll("#os3-log .os3-msg.agent"); return !!(a.length && a[a.length-1].textContent.indexOf("supercalifragilistic") === 0);})()'), 4000, 50);
   const typ = await evalJs(`(function(){
     var log = document.getElementById('os3-log');
@@ -3480,7 +3490,7 @@ test('os3: card reads the phone bridge, sends a prompt through /os3/send, shows 
 
   // A second quick-prompt chip sends another chat.message (the only non-voice input path).
   await clickSelector('.os3-chip:nth-child(2)'); await sleep(150);
-  await waitFor('second chip chat.message sent', () => mock.os3Bridge.sent.some((t) => t.indexOf('Anything I should know') === 0), 2500, 40);
+  await waitFor('second chip chat.message sent', () => os3Sent().some((t) => t.indexOf('Anything I should know') === 0), 2500, 40);
   await waitForText('#os3-log .os3-msg.agent:last-child', 'OS3 got: Anything I should know right now?', 3000);
   await shot(A, 'os3_chat');
 });
@@ -3492,36 +3502,32 @@ function fakeJwt(exp) {
   return 'eyJhbGciOiJSUzI1NiJ9.' + b64({ sub: 'test', exp: exp }) + '.sig';
 }
 
-test('os3 webview: card uses the phone WebView transport when there is no gateway key, sends and renders the reply', async (A) => {
+test('os3: with no device key the card says no key is stored and never calls the phone bridge', async (A) => {
+  mock.os3Gateway = { present: false, key: '' };
   mock.os3Bridge = { transport: 'webview', down: false, autoReply: true, replies: [], next: 0, sent: [] };
   const keyGate = mock.requests.length;
+  const opensBefore = mock.os3WsOpen;
   const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
-    `&phone=${encodeURIComponent(mock.base)}`;
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}&os3base=${encodeURIComponent(mock.base)}`;
   await reloadPage(url);
   await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
   await expectCard(A, 'os3');
-  await waitForText('#os3-status', 'Connected', 6000);
-  A.ok(mock.requests.slice(keyGate).some((r) => r.method === 'GET' && r.path === '/os3/status'), 'page read the bridge status');
-  A.ok(!mock.requests.slice(keyGate).some((r) => r.path === '/cgi-bin/os3key' && r.search.indexOf('token=1') !== -1),
-    'page no longer asks the voice helper for an OS3 session token');
-  A.eq(mock.os3WsOpen, 0, 'no OS3 socket opened from the page');
-  A.includes(await textOf('#os3-conn-state'), 'OS3 browser on phone', 'card names the WebView transport');
-  await clickSelector('.os3-chip'); await sleep(150);
-  await waitFor('webview prompt sent', () => mock.os3Bridge.sent.some((t) => t.indexOf("What's on my plate") === 0), 2500, 40);
-  await waitFor('webview reply rendered', async () => (await evalJs('document.querySelectorAll("#os3-log .os3-msg.agent").length')) >= 1, 3000, 50);
-  A.includes(await textOf('#os3-log .os3-msg.agent'), 'OS3 got:', 'reply text is shown');
+  await waitForText('#os3-status', 'Not connected', 4000);
+  A.includes(await textOf('#os3-note'), 'No OS3 gateway key is stored on the device', 'note says no gateway key is stored');
+  A.eq(mock.requests.slice(keyGate).some((r) => r.path === '/os3/status' || r.path === '/os3/send' || r.path === '/os3/replies'), false,
+    'page never calls the phone bridge');
+  A.includes(await textOf('#os3-conn-state'), 'No OS3 transport', 'Connect OS3 row reports no transport');
+  A.eq(mock.os3WsOpen, opensBefore, 'no OS3 socket opened from the page');
 });
 
-test('os3 gateway: device key wins over phone, opens /ws, POSTs /api/v1/messages with Bearer + Idempotency-Key, replies on socket', async (A) => {
+test('os3 gateway: device key opens /ws, POSTs /api/v1/messages with Bearer + Idempotency-Key, replies on socket', async (A) => {
   const key = ['os3g', 'gw', 'testgw', 'NOTAREALKEY'].join('_');
   mock.os3Gateway = { present: true, key: key };
-  mock.os3Bridge = { transport: 'webview', down: false, autoReply: true, replies: [], next: 0, sent: [] };
   mock.os3ApiCalls = [];
   const gate = mock.requests.length;
   const opensBefore = mock.os3WsOpen;
   const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
-    `&phone=${encodeURIComponent(mock.base)}&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}` +
-    `&os3base=${encodeURIComponent(mock.base)}`;
+    `&os3base=${encodeURIComponent(mock.base)}&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
   await reloadPage(url);
   const afterNav = mock.requests.length;
   await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
@@ -3530,7 +3536,7 @@ test('os3 gateway: device key wins over phone, opens /ws, POSTs /api/v1/messages
   A.ok(mock.requests.slice(gate).some((r) => r.path === '/cgi-bin/os3key' && r.search.indexOf('gateway=1') !== -1),
     'card reads the device gateway key over loopback');
   A.eq(mock.requests.slice(afterNav).some((r) => r.path === '/os3/status'), false,
-    'phone bridge status is not consulted when the device key is present');
+    'phone bridge status is not consulted');
   A.eq(mock.os3WsOpen, opensBefore + 1, 'card opens the OS3 gateway socket itself');
   A.eq(mock.os3WsPath, '/ws', 'socket uses the OS3 /ws path');
   const init = mock.os3Frames.filter((f) => f.type === 'init').slice(-1)[0];
@@ -3548,14 +3554,14 @@ test('os3 gateway: device key wins over phone, opens /ws, POSTs /api/v1/messages
   A.includes(call.text, "What's on my plate", 'POST body carries the prompt');
   await waitFor('socket reply rendered', async () => (await evalJs('document.querySelectorAll("#os3-log .os3-msg.agent").length')) >= 1, 3000, 50);
   A.includes(await textOf('#os3-log .os3-msg.agent'), 'OS3 got:', 'reply from the socket is rendered');
-  A.eq(mock.os3Bridge.sent.length, 0, 'phone bridge send path is not used');
+  A.eq(mock.requests.some((r) => r.path === '/os3/send'), false, 'phone bridge send path is not used');
   mock.os3Gateway = { present: false, key: '' };
 });
 
-test('os3 connect: Connect OS3 sheet shows the phone hint (no PowerShell), polls the phone, connects when a transport appears', async (A) => {
-  mock.os3Bridge = { transport: 'none', down: false, autoReply: true, replies: [], next: 0, sent: [] };
+test('os3 connect: Connect OS3 sheet gives the key-entry hint (no PowerShell) and connects when a key appears', async (A) => {
+  mock.os3Gateway = { present: false, key: '' };
   const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
-    `&phone=${encodeURIComponent(mock.base)}`;
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}&os3base=${encodeURIComponent(mock.base)}`;
   await reloadPage(url);
   await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
   await expectCard(A, 'os3');
@@ -3567,33 +3573,33 @@ test('os3 connect: Connect OS3 sheet shows the phone hint (no PowerShell), polls
   await clickSelector('#settings-os3'); await sleep(150);
   A.eq(await isVisible('#os3c-overlay'), true, 'Connect OS3 sheet opens');
   const cmd = await textOf('#os3c-cmd');
-  A.eq(cmd, 'Add an OS3 gateway key on the device, or open the OS3Thing Media Helper on the phone, save a key there, or tap "Open OS3 browser" and sign in.', 'sheet shows the device and phone hints');
+  A.eq(cmd, 'Add an OS3 gateway key on the device: open the key-entry page shown on the OS3 card from a phone or PC on the tether and paste the key.', 'sheet shows the device key hint');
   A.ok((await evalJs('document.getElementById("os3c-overlay").innerText')).toLowerCase().indexOf('powershell') === -1, 'the PowerShell handover command is gone');
-  A.includes(await textOf('#os3c-state'), 'Waiting for the phone', 'sheet says it is waiting for the phone');
+  A.includes(await textOf('#os3c-state'), 'No OS3 gateway key is stored on the device', 'sheet says no gateway key is stored');
   const geo = await evalJs(`(function(){var c=document.getElementById('os3c-cmd').getBoundingClientRect();var b=document.getElementById('os3c-overlay').getBoundingClientRect();return {cx:Math.round(c.left),cr:Math.round(c.right),cy:Math.round(c.top),cb:Math.round(c.bottom),bw:Math.round(b.width),bh:Math.round(b.height)};})()`);
   A.ok(geo.cx >= 0 && geo.cr <= 480 && geo.cy >= 0 && geo.cb <= 800, 'hint box is fully inside 480x800', geo);
-  A.includes(await evalJs('document.getElementById("os3c-overlay").innerText'), 'http://172.16.42.1:8477', 'sheet gives the phone tether address');
+  A.ok((await evalJs('document.getElementById("os3c-overlay").innerText')).indexOf('8477') === -1, 'sheet carries no phone bridge address');
   await shot(A, 'os3_connect');
 
-  // the phone reports a transport (as if the user saved a key there)
-  mock.os3Bridge.transport = 'gateway';
+  // a device gateway key appears (as if the user pasted it on the key page)
+  mock.os3Gateway = { present: true, key: 'os3g_gw_e4b1580dab737085_testsecret' };
   await waitForText('#os3-status', 'Connected', 8000);
   await waitFor('Connect OS3 sheet reports Connected', async () => (await textOf('#os3c-state')).indexOf('Connected') === 0, 4000, 60);
   await clickSelector('#os3c-close'); await sleep(100);
   A.eq(await isVisible('#os3c-overlay'), false, 'Close hides the Connect OS3 sheet');
+  mock.os3Gateway = { present: false, key: '' };
 });
 
 test('os3 tether: card shows the key-page URL only while tethered and with no device key', async (A) => {
   mock.os3Gateway = { present: false, key: '' };
-  mock.os3Bridge = { transport: 'none', down: false, autoReply: true, replies: [], next: 0, sent: [] };
   mock.os3Tether = { usb: '172.16.42.2', bt: '', port: 8980 };
   const base = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
-    `&phone=${encodeURIComponent(mock.base)}&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
+    `&os3base=${encodeURIComponent(mock.base)}&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
   await reloadPage(base);
   await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
   await expectCard(A, 'os3');
   await waitFor('tether readout shown', async () => (await isVisible('#os3-tether')), 4000, 50);
-  A.eq(await textOf('#os3-tether'), 'Open http://172.16.42.2:8980/ on your phone or PC and paste your key',
+  A.eq(await textOf('#os3-tether'), 'Open http://172.16.42.2:8980/cgi-bin/key on your phone or PC and paste your key',
     'tether line names the USB key-page URL with the one-line instruction');
   A.ok(mock.requests.some((r) => r.path === '/cgi-bin/os3key' && r.search.indexOf('addr=1') !== -1),
     'card read the tether address from the loopback helper');
@@ -3603,7 +3609,7 @@ test('os3 tether: card shows the key-page URL only while tethered and with no de
   await reloadPage(base);
   await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
   await waitFor('bt tether readout shown', async () => (await isVisible('#os3-tether')), 4000, 50);
-  A.includes(await textOf('#os3-tether'), 'http://10.247.242.120:8980/', 'Bluetooth tether address is shown when it is the only one');
+  A.includes(await textOf('#os3-tether'), 'http://10.247.242.120:8980/cgi-bin/key', 'Bluetooth tether address is shown when it is the only one');
 
   // No address: no line, honest.
   mock.os3Tether = { usb: '', bt: '', port: 8980 };
@@ -3615,7 +3621,7 @@ test('os3 tether: card shows the key-page URL only while tethered and with no de
   // Device gateway key stored: the line goes away even if tethered.
   mock.os3Tether = { usb: '172.16.42.2', bt: '', port: 8980 };
   mock.os3Gateway = { present: true, key: ['os3g', 'gw', 'testgw', 'NOTAREALKEY'].join('_') };
-  await reloadPage(base + `&os3base=${encodeURIComponent(mock.base)}`);
+  await reloadPage(base);
   await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
   await waitForText('#os3-status', 'Connected', 6000);
   A.eq(await isVisible('#os3-tether'), false, 'no key-page line once a device gateway key is stored');
@@ -3623,33 +3629,36 @@ test('os3 tether: card shows the key-page URL only while tethered and with no de
   mock.os3Tether = { usb: '', bt: '', port: 8980 };
 });
 
-test('os3: phone bridge offline shows Phone not answering and recovers when it comes back', async (A) => {
-  mock.os3Bridge = { transport: 'gateway', down: true, autoReply: true, replies: [], next: 0, sent: [] };
+test('os3: no device key shows Not connected, names the missing key and points at the key page', async (A) => {
+  mock.os3Gateway = { present: false, key: '' };
+  mock.os3Tether = { usb: '172.16.42.2', bt: '', port: 8980 };
+  const gate = mock.requests.length;
   const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
-    `&phone=${encodeURIComponent(mock.base)}`;
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}&os3base=${encodeURIComponent(mock.base)}`;
   await reloadPage(url);
   await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
-  await waitForText('#os3-status', 'Phone not answering', 6000);
-  A.includes(await textOf('#os3-note'), 'phone bridge is not answering', 'note says the phone bridge is not answering');
-  mock.os3Bridge.down = false;
-  await waitForText('#os3-status', 'Connected', 6000);
-  A.eq(await isVisible('#os3-note'), false, 'note clears once the phone answers');
+  await waitForText('#os3-status', 'Not connected', 4000);
+  await waitFor('tether readout shown', async () => isVisible('#os3-tether'), 4000, 50);
+  A.includes(await textOf('#os3-note'), 'No OS3 gateway key is stored on the device', 'note says no key is stored');
+  A.includes(await textOf('#os3-tether'), 'http://172.16.42.2:8980/cgi-bin/key', 'card points at the key-entry page');
+  A.eq(mock.requests.slice(gate).some((r) => r.path === '/os3/status' || r.path === '/os3/send' || r.path === '/os3/replies'), false,
+    'page never calls the phone bridge');
+  mock.os3Tether = { usb: '', bt: '', port: 8980 };
 });
 
-test('os3: reply poll only fetches new ids (since=) and does not replay history', async (A) => {
-  mock.os3Bridge = { transport: 'gateway', down: false, autoReply: false, replies: [], next: 0, sent: [] };
+test('os3: agent replies arrive on the gateway socket without any phone reply poll', async (A) => {
+  mock.os3Gateway = { present: true, key: 'os3g_gw_e4b1580dab737085_testsecret' }; mock.os3ApiCalls = []; mock.os3AutoReply = false;
   const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
-    `&phone=${encodeURIComponent(mock.base)}`;
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}&os3base=${encodeURIComponent(mock.base)}`;
   await reloadPage(url);
   await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
   await waitForText('#os3-status', 'Connected', 6000);
-  await sleep(900);
+  await sleep(300);
   const before = await evalJs('document.querySelectorAll("#os3-log .os3-msg.agent").length');
-  mock.os3Bridge.next += 1;
-  mock.os3Bridge.replies.push({ id: mock.os3Bridge.next, role: 'agent', text: 'fresh reply', ts: Date.now(), via: 'gateway' });
+  os3BridgePush('fresh reply');
   await waitForText('#os3-log .os3-msg.agent:last-child', 'fresh reply', 4000);
-  A.ok(mock.requests.some((r) => r.path === '/os3/replies' && r.search.indexOf('since=') !== -1), 'reply poll carries since=');
-  A.eq(await evalJs('document.querySelectorAll("#os3-log .os3-msg.agent").length'), before + 1, 'only the new reply is appended');
+  A.eq(mock.requests.some((r) => r.path === '/os3/replies'), false, 'no phone reply poll is made');
+  A.eq(await evalJs('document.querySelectorAll("#os3-log .os3-msg.agent").length'), before + 1, 'the new reply is appended once');
 });
 function mockVoiceSay(text, source) {
   mock.voiceState = {
@@ -3662,10 +3671,10 @@ test('voice: Talk button posts PTT, transcript goes to the OS3 socket, reply ren
   mock.voiceState = { rev: 0, state: 'idle', text: '', source: '' };
   mock.voicePtt = [];
   mock.voiceDown = false;
-  mock.os3Bridge = { transport: 'gateway', down: false, autoReply: true, replies: [], next: 0, sent: [] };
+  mock.os3Gateway = { present: true, key: 'os3g_gw_e4b1580dab737085_testsecret' }; mock.os3ApiCalls = []; mock.os3AutoReply = true;
   const key = 'os3g_gw_e4b1580dab737085_testsecret';
   const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
-    `&phone=${encodeURIComponent(mock.base)}` +
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}&os3base=${encodeURIComponent(mock.base)}` +
     `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
   await reloadPage(url);
 
@@ -3686,7 +3695,7 @@ test('voice: Talk button posts PTT, transcript goes to the OS3 socket, reply ren
 
   // helper finishes: transcript arrives via state.json -> chat.message on the OS3 socket
   mockVoiceSay('what is on my plate', 'ptt');
-  await waitFor('voice transcript sent on OS3 socket', () => mock.os3Bridge.sent.some((t) => t === 'what is on my plate'), 3000, 40);
+  await waitFor('voice transcript sent on OS3 socket', () => os3Sent().some((t) => t === 'what is on my plate'), 3000, 40);
   await waitForText('#os3-log .os3-msg.agent:last-child', 'OS3 got: what is on my plate', 3000);
   A.ok(await evalJs('!!document.querySelector("#os3-log .os3-msg.user.voice")'), 'voice user message carries the voice class');
   await waitForText('#os3-voice-hint', 'Say “Hey Mira” or tap Talk · hold M', 3000);
@@ -3696,7 +3705,7 @@ test('voice: Talk button posts PTT, transcript goes to the OS3 socket, reply ren
   await expectCard(A, 'home');
   mockVoiceSay('hey mira what time is it', 'wake');
   await waitFor('wake transcript switched to the OS3 card', () => evalJs('window.__dash.card === "os3"'), 3000, 40);
-  await waitFor('wake transcript sent', () => mock.os3Bridge.sent.some((t) => t === 'hey mira what time is it'), 3000, 40);
+  await waitFor('wake transcript sent', () => os3Sent().some((t) => t === 'hey mira what time is it'), 3000, 40);
   await waitForText('#os3-log .os3-msg.agent:last-child', 'OS3 got: hey mira what time is it', 3000);
 
   // KeyM hold >= 600 ms on the OS3 card starts listening; short tap still toggles veil
@@ -3723,6 +3732,7 @@ test('voice: without an OS3 key the transcript is still shown (home dial stays h
   mock.voicePtt = [];
   mock.voiceDown = false;
   const opensBefore = mock.os3WsOpen;
+  mock.os3Gateway = { present: false, key: '' };
   const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
     `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
   await reloadPage(url);
@@ -3777,12 +3787,13 @@ test('voice: dial click on home starts listening on home, mascot pulses behind t
   // Paused media so the idle mascot state is tested here.
   mockSetActive(Object.assign({}, trackA(), { is_playing: false }), 45000);
   const key = 'os3g_gw_e4b1580dab737085_testsecret';
+  mock.os3Gateway = { present: true, key: key };
   const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
-    `&phone=${encodeURIComponent(mock.base)}` +
-    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}&os3base=${encodeURIComponent(mock.base)}`;
   await reloadPage(url);
   await expectCard(A, 'home');
   await waitFor('helper available', () => evalJs('window.__dash.state.voice.available === true'), 4000, 40);
+  await waitFor('device gateway active', () => evalJs('window.__ct.os3GwActive() === true'), 4000, 40);
 
   // Idle mascot: stronger hop/sway animation on .bunny-hop, ears wag, pulse
   // layer sits BEFORE the rabbit in the SVG (painted beneath it) and is hidden.
@@ -3883,10 +3894,10 @@ test('voice: home-dial transcript goes to the OS3 socket, reply stored in the lo
   mock.voiceState = { rev: 0, state: 'idle', text: '', source: '' };
   mock.voicePtt = [];
   mock.voiceDown = false;
-  mock.os3Bridge = { transport: 'gateway', down: false, autoReply: true, replies: [], next: 0, sent: [] };
+  mock.os3Gateway = { present: true, key: 'os3g_gw_e4b1580dab737085_testsecret' }; mock.os3ApiCalls = []; mock.os3AutoReply = true;
   const key = 'os3g_gw_e4b1580dab737085_testsecret';
   const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
-    `&phone=${encodeURIComponent(mock.base)}` +
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}&os3base=${encodeURIComponent(mock.base)}` +
     `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
   await reloadPage(url);
   await expectCard(A, 'home');
@@ -3895,13 +3906,13 @@ test('voice: home-dial transcript goes to the OS3 socket, reply stored in the lo
   await tap('Enter'); await sleep(120);
   await waitFor('PTT start posted', () => mock.voicePtt.indexOf('start') !== -1, 2000, 30);
   mockVoiceSay('what is the weather at home', 'ptt');
-  await waitFor('voice transcript sent on the OS3 socket', () => mock.os3Bridge.sent.some((t) => t === 'what is the weather at home'), 5000, 40);
+  await waitFor('voice transcript sent on the OS3 socket', () => os3Sent().some((t) => t === 'what is the weather at home'), 5000, 40);
   await waitForText('#os3-log .os3-msg.agent:last-child', 'OS3 got: what is the weather at home', 4000);
 
   A.eq(await evalJs('window.__dash.card'), 'home', 'page stayed on the home card while the transcript was delivered');
   A.ok(await evalJs('!!document.querySelector("#os3-log .os3-msg.user.voice")'), 'transcript stored in the OS3 log as a voice message');
   A.includes(await textOf('#os3-log .os3-msg.user.voice'), 'what is the weather at home', 'stored user message is the transcript');
-  A.eq(mock.os3Bridge.sent.filter((t) => t === 'what is the weather at home').length, 1, 'transcript sent exactly once');
+  A.eq(os3Sent().filter((t) => t === 'what is the weather at home').length, 1, 'transcript sent exactly once');
   A.ok(await evalJs('!document.getElementById("bunny").classList.contains("is-listening")'), 'listening state ends when the transcript comes back');
   A.eq(await evalJs('window.__dash.state.voice.status'), 'idle', 'voice state returned to idle');
 
@@ -3914,13 +3925,13 @@ test('voice: home-dial transcript goes to the OS3 socket, reply stored in the lo
 });
 
 test('os3 dialog: dial wheel scrolls the log and stays on os3; touch + mouse drag scroll; Escape leaves', async (A) => {
-  mock.os3Bridge = { transport: 'gateway', down: false, autoReply: true, replies: [], next: 0, sent: [] };
+  mock.os3Gateway = { present: true, key: 'os3g_gw_e4b1580dab737085_testsecret' }; mock.os3ApiCalls = []; mock.os3AutoReply = true;
   mock.voiceState = { rev: 0, state: 'idle', text: '', source: '' };
   mock.voicePtt = [];
   mock.voiceDown = false;
   const key = 'os3g_gw_e4b1580dab737085_testsecret';
   const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
-    `&phone=${encodeURIComponent(mock.base)}` +
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}&os3base=${encodeURIComponent(mock.base)}` +
     `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
   await reloadPage(url);
   await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
@@ -4569,10 +4580,10 @@ test('voice: dial press on the OS3 card starts listening, second press cancels, 
   mock.voiceState = { rev: 0, state: 'idle', text: '', source: '' };
   mock.voicePtt = [];
   mock.voiceDown = false;
-  mock.os3Bridge = { transport: 'gateway', down: false, autoReply: true, replies: [], next: 0, sent: [] };
+  mock.os3Gateway = { present: true, key: 'os3g_gw_e4b1580dab737085_testsecret' }; mock.os3ApiCalls = []; mock.os3AutoReply = true;
   const key = 'os3g_gw_e4b1580dab737085_testsecret';
   const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
-    `&phone=${encodeURIComponent(mock.base)}` +
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}&os3base=${encodeURIComponent(mock.base)}` +
     `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
   await reloadPage(url);
   await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
@@ -4603,21 +4614,21 @@ test('voice: dial press on the OS3 card starts listening, second press cancels, 
   await waitFor('third dial press starts listening again', () => mock.voicePtt.filter((x) => x === 'start').length === 2, 2500, 30);
   await waitFor('page listening again', () => evalJs('window.__dash.state.voice.status === "listening"'), 2500, 40);
   mockVoiceSay('what is on my plate', 'ptt');
-  await waitFor('silence-ended transcript sent to OS3', () => mock.os3Bridge.sent.some((t) => t === 'what is on my plate'), 4000, 30);
+  await waitFor('silence-ended transcript sent to OS3', () => os3Sent().some((t) => t === 'what is on my plate'), 4000, 30);
   await waitFor('voice state idle after silence-end transcript', () => evalJs('window.__dash.state.voice.status === "idle"'), 3000, 40);
   await waitForText('#os3-log .os3-msg.user.voice', 'what is on my plate', 3000);
   A.eq(await evalJs('window.__dash.card'), 'os3', 'silence-end reply stays on the OS3 card');
-  A.eq(mock.os3Bridge.sent.filter((t) => t === 'what is on my plate').length, 1, 'transcript sent exactly once');
+  A.eq(os3Sent().filter((t) => t === 'what is on my plate').length, 1, 'transcript sent exactly once');
 });
 
 test('voice: "pause" transcript pauses Spotify AND still sends the OS3 chat message', async (A) => {
   mock.voiceState = { rev: 0, state: 'idle', text: '', source: '' };
   mock.voicePtt = [];
   mock.voiceDown = false;
-  mock.os3Bridge = { transport: 'gateway', down: false, autoReply: true, replies: [], next: 0, sent: [] };
+  mock.os3Gateway = { present: true, key: 'os3g_gw_e4b1580dab737085_testsecret' }; mock.os3ApiCalls = []; mock.os3AutoReply = true;
   const key = 'os3g_gw_e4b1580dab737085_testsecret';
   const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
-    `&phone=${encodeURIComponent(mock.base)}` +
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}&os3base=${encodeURIComponent(mock.base)}` +
     `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
   await reloadPage(url);
   await expectCard(A, 'home');
@@ -4636,9 +4647,9 @@ test('voice: "pause" transcript pauses Spotify AND still sends the OS3 chat mess
   A.eq(reqCount('POST', '/player/playpause'), beforeToggle, 'pause does not use the play/pause toggle');
 
   // ...and the same transcript still goes to OS3 as chat, reply stored while on home
-  await waitFor('chat.message pause sent on the OS3 socket', () => mock.os3Bridge.sent.some((t) => t === 'pause'), 5000, 40);
+  await waitFor('chat.message pause sent on the OS3 socket', () => os3Sent().some((t) => t === 'pause'), 5000, 40);
   await waitForText('#os3-log .os3-msg.agent:last-child', 'OS3 got: pause', 4000);
-  A.eq(mock.os3Bridge.sent.filter((t) => t === 'pause').length, 1, 'chat.message sent exactly once');
+  A.eq(os3Sent().filter((t) => t === 'pause').length, 1, 'chat.message sent exactly once');
   A.eq(await evalJs('window.__dash.card'), 'home', 'still on the home card');
   A.includes(await textOf('#os3-log'), 'Spotify: pause', 'local Spotify action is noted in the OS3 log');
   A.ok(await evalJs('!!document.querySelector("#os3-log .os3-msg.user.voice")'), 'voice user message stored in the OS3 log');
@@ -4648,10 +4659,10 @@ test('voice: Spotify command from wake word acts on the player without switching
   mock.voiceState = { rev: 0, state: 'idle', text: '', source: '' };
   mock.voicePtt = [];
   mock.voiceDown = false;
-  mock.os3Bridge = { transport: 'gateway', down: false, autoReply: true, replies: [], next: 0, sent: [] };
+  mock.os3Gateway = { present: true, key: 'os3g_gw_e4b1580dab737085_testsecret' }; mock.os3ApiCalls = []; mock.os3AutoReply = true;
   const key = 'os3g_gw_e4b1580dab737085_testsecret';
   const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
-    `&phone=${encodeURIComponent(mock.base)}` +
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}&os3base=${encodeURIComponent(mock.base)}` +
     `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
   await reloadPage(url);
   await expectCard(A, 'home');
@@ -4661,12 +4672,12 @@ test('voice: Spotify command from wake word acts on the player without switching
   const beforePause = reqCount('POST', '/player/pause');
   mockVoiceSay('pause', 'wake');
   await waitFor('POST /player/pause from the wake word', () => reqCount('POST', '/player/pause') === beforePause + 1, 3000, 40);
-  await waitFor('chat.message pause sent on the OS3 socket', () => mock.os3Bridge.sent.some((t) => t === 'pause'), 5000, 40);
+  await waitFor('chat.message pause sent on the OS3 socket', () => os3Sent().some((t) => t === 'pause'), 5000, 40);
   await sleep(250);
   A.eq(await evalJs('window.__dash.card'), 'home', 'wake-word "pause" stays on the home card (no switch to OS3)');
   A.includes(await textOf('#os3-log'), 'Spotify: pause', 'local Spotify action is still noted in the OS3 log');
   A.ok(await evalJs('!!document.querySelector("#os3-log .os3-msg.user.voice")'), 'transcript is still stored in the OS3 log');
-  A.eq(mock.os3Bridge.sent.filter((t) => t === 'pause').length, 1, 'transcript still sent to OS3 exactly once');
+  A.eq(os3Sent().filter((t) => t === 'pause').length, 1, 'transcript still sent to OS3 exactly once');
 
   // Wake word "next song" on the playing card: player hit, card stays playing.
   await tap('Digit2'); await sleep(120);
@@ -4682,17 +4693,17 @@ test('voice: Spotify command from wake word acts on the player without switching
   await expectCard(A, 'home');
   mockVoiceSay('hey mira what is on my plate', 'wake');
   await waitFor('chat transcript switched to the OS3 card', () => evalJs('window.__dash.card === "os3"'), 3000, 40);
-  await waitFor('chat transcript sent', () => mock.os3Bridge.sent.some((t) => t === 'hey mira what is on my plate'), 3000, 40);
+  await waitFor('chat transcript sent', () => os3Sent().some((t) => t === 'hey mira what is on my plate'), 3000, 40);
 });
 
 test('voice: unclear transcript sends OS3 chat but does not touch the Spotify player', async (A) => {
   mock.voiceState = { rev: 0, state: 'idle', text: '', source: '' };
   mock.voicePtt = [];
   mock.voiceDown = false;
-  mock.os3Bridge = { transport: 'gateway', down: false, autoReply: true, replies: [], next: 0, sent: [] };
+  mock.os3Gateway = { present: true, key: 'os3g_gw_e4b1580dab737085_testsecret' }; mock.os3ApiCalls = []; mock.os3AutoReply = true;
   const key = 'os3g_gw_e4b1580dab737085_testsecret';
   const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
-    `&phone=${encodeURIComponent(mock.base)}` +
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}&os3base=${encodeURIComponent(mock.base)}` +
     `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
   await reloadPage(url);
   await expectCard(A, 'home');
@@ -4706,7 +4717,7 @@ test('voice: unclear transcript sends OS3 chat but does not touch the Spotify pl
   await waitFor('PTT start posted', () => mock.voicePtt.indexOf('start') !== -1, 2000, 30);
   const ambiguous = 'hey can you pause the video on my PC';
   mockVoiceSay(ambiguous, 'ptt');
-  await waitFor('ambiguous transcript still sent to OS3', () => mock.os3Bridge.sent.some((t) => t === ambiguous), 5000, 40);
+  await waitFor('ambiguous transcript still sent to OS3', () => os3Sent().some((t) => t === ambiguous), 5000, 40);
   await waitForText('#os3-log .os3-msg.agent:last-child', 'OS3 got: ' + ambiguous, 4000);
   await sleep(400);
   for (const e of endpoints) {
@@ -4720,10 +4731,10 @@ test('voice: intent router maps clear commands to daemon routes; play/queue/volu
   mock.voiceState = { rev: 0, state: 'idle', text: '', source: '' };
   mock.voicePtt = [];
   mock.voiceDown = false;
-  mock.os3Bridge = { transport: 'gateway', down: false, autoReply: true, replies: [], next: 0, sent: [] };
+  mock.os3Gateway = { present: true, key: 'os3g_gw_e4b1580dab737085_testsecret' }; mock.os3ApiCalls = []; mock.os3AutoReply = true;
   const key = 'os3g_gw_e4b1580dab737085_testsecret';
   const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
-    `&phone=${encodeURIComponent(mock.base)}` +
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}&os3base=${encodeURIComponent(mock.base)}` +
     `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
   await reloadPage(url);
   await expectCard(A, 'home');
@@ -4775,7 +4786,7 @@ test('voice: intent router maps clear commands to daemon routes; play/queue/volu
   A.eq(JSON.parse(sr.body).query, 'midnight city', '/player/search body carries the query');
   await waitFor('/player/play called with the search hit', () => reqCount('POST', '/player/play') > ppPlayBefore, 3000, 40);
   A.eq(JSON.parse(reqList('POST', '/player/play').slice(-1)[0].body).uri, 'spotify:track:mock-midnight-city', '/player/play body carries the uri');
-  await waitFor('play chat sent to OS3', () => mock.os3Bridge.sent.some((t) => t === 'play midnight city'), 5000, 40);
+  await waitFor('play chat sent to OS3', () => os3Sent().some((t) => t === 'play midnight city'), 5000, 40);
 
   // "next" -> /player/next with body {}
   const n0 = reqCount('POST', '/player/next');
@@ -5407,11 +5418,11 @@ test('mascot OS3 query: AR eye display from send through drafts until the reply 
   await ensureMock();
   mockSetActive(trackA(), 5000);   // music playing underneath
   mock.weather.current_weather = { temperature: 6.2, windspeed: 11.8, winddirection: 62, is_day: 1, weathercode: 63, time: '2026-12-20T14:30' }; // rainy
-  mock.os3Bridge = { transport: 'gateway', down: false, autoReply: true, replies: [], next: 0, sent: [] };
-  mock.os3Bridge.autoReply = false;
+  mock.os3Gateway = { present: true, key: 'os3g_gw_e4b1580dab737085_testsecret' }; mock.os3ApiCalls = []; mock.os3AutoReply = true;
+  mock.os3AutoReply = false;
   const key = 'os3g_gw_e4b1580dab737085_testsecret';
   const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}&wapi=${encodeURIComponent(mock.base + '/wx')}` +
-    `&phone=${encodeURIComponent(mock.base)}&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
+    `&os3base=${encodeURIComponent(mock.base)}&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
   await reloadPage(url);
   // priority 2 > 3: playing music beats the rainy weather
   await waitFor('music playing mascot over rainy weather', () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === "music" && document.getElementById("bunny").classList.contains("is-dancing")'), 6000, 40);
@@ -5466,7 +5477,7 @@ test('mascot OS3 query: AR eye display from send through drafts until the reply 
   os3BridgePush('reply after second question');
   await waitFor('reply clears the visor', () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === "music"'), 2500, 40);
 
-  mock.os3Bridge.autoReply = true;
+  mock.os3AutoReply = true;
   mockSetInactive('', []);
   mock.weather.current_weather = { temperature: 6.2, windspeed: 11.8, winddirection: 62, is_day: 1, weathercode: 63, time: '2026-12-20T14:30' };
 });
@@ -5480,11 +5491,11 @@ test('os3 card mascot: corner box clear of chips/Talk/nav/log, AR visor on query
   mock.voiceState = { rev: 0, state: 'idle', text: '', source: '' };
   mockSetActive(trackA(), 5000);            // music playing + rainy: corner stays plain (OS3-only)
   mock.weather.current_weather = { temperature: 6.2, windspeed: 11.8, winddirection: 62, is_day: 1, weathercode: 63, time: '2026-12-20T14:30' };
-  mock.os3Bridge = { transport: 'gateway', down: false, autoReply: true, replies: [], next: 0, sent: [] };
-  mock.os3Bridge.autoReply = false;
+  mock.os3Gateway = { present: true, key: 'os3g_gw_e4b1580dab737085_testsecret' }; mock.os3ApiCalls = []; mock.os3AutoReply = true;
+  mock.os3AutoReply = false;
   const key = 'os3g_gw_e4b1580dab737085_testsecret';
   const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}&wapi=${encodeURIComponent(mock.base + '/wx')}` +
-    `&phone=${encodeURIComponent(mock.base)}&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
+    `&os3base=${encodeURIComponent(mock.base)}&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
   await reloadPage(url);
   await waitFor('home mascot is music for the OS3-only check', () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === "music"'), 6000, 40);
 
@@ -5636,7 +5647,7 @@ test('os3 card mascot: corner box clear of chips/Talk/nav/log, AR visor on query
 
   // the 4th chip sends its prompt through the same chip path as the first three
   await clickSelector('#card-os3 .os3-chip:nth-child(4)'); await sleep(150);
-  await waitFor('4th chip sends its prompt on the OS3 socket', () => mock.os3Bridge.sent.some((t) => t === 'What should I do next?'), 2500, 40);
+  await waitFor('4th chip sends its prompt on the OS3 socket', () => os3Sent().some((t) => t === 'What should I do next?'), 2500, 40);
   A.includes(await textOf('#os3-log .os3-msg.user'), 'What should I do next?', 'the 4th chip posts its prompt to the chat');
   await waitFor('4th chip query turns the corner mascot to query', () => evalJs('document.getElementById("os3-mascot").getAttribute("data-mascot") === "query"'), 2500, 40);
   cf = await cornerFit();
@@ -5715,7 +5726,7 @@ test('os3 card mascot: corner box clear of chips/Talk/nav/log, AR visor on query
   await shot(A, 'os3_mascot_long_log');
   await evalJs('(function(){ document.getElementById("os3-log").innerHTML = ""; return true; })()');
 
-  mock.os3Bridge.autoReply = true;
+  mock.os3AutoReply = true;
   mockSetInactive('', []);
   await clickSelector('.nav-dot[data-card="home"]'); await sleep(120);
 });

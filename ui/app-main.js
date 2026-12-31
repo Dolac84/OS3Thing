@@ -17,7 +17,7 @@
   var notePlaylistsFocus = CT.notePlaylistsFocus;
   var loopAdd = CT.loopAdd; var loopStart = CT.loopStart; var offlineParam = CT.offlineParam; var openBt = CT.openBt;
   var openHotwords = CT.openHotwords; var openOs3Connect = CT.openOs3Connect; var openSettings = CT.openSettings; var os3ConnectPoll = CT.os3ConnectPoll;
-  var os3HealthTick = CT.os3HealthTick; var os3PollReplies = CT.os3PollReplies; var os3PollStatus = CT.os3PollStatus; var OS3_BRIDGE_POLL_MS = CT.OS3_BRIDGE_POLL_MS;
+  var os3HealthTick = CT.os3HealthTick; var os3PollStatus = CT.os3PollStatus; var OS3_BRIDGE_POLL_MS = CT.OS3_BRIDGE_POLL_MS;
   var os3Send = CT.os3Send; var pickHotword = CT.pickHotword; var playPlaylist = CT.playPlaylist;
   var pollAux = CT.pollAux; var pollObserver = CT.pollObserver; var pollPhone = CT.pollPhone; var PHONE_POLL_MS = CT.PHONE_POLL_MS; var prefRead = CT.prefRead; var renderAll = CT.renderAll;
   var renderStatus = CT.renderStatus; var saved = CT.saved; var setCard = CT.setCard; var setNpPage = CT.setNpPage;
@@ -269,7 +269,7 @@
       savedState: function () { return saved; },
       os3Send: os3Send, openBt: openBt, closeBt: closeBt,
       openOs3Connect: openOs3Connect, closeOs3Connect: closeOs3Connect,
-      os3PollStatus: os3PollStatus, os3PollReplies: os3PollReplies,
+      os3PollStatus: os3PollStatus,
       os3SessionRefresh: os3PollStatus, os3HealthTick: os3HealthTick,
       openHotwords: openHotwords, closeHotwords: closeHotwords,
       loadHotwords: loadHotwords, pickHotword: pickHotword,
@@ -319,7 +319,7 @@
     loopAdd('os3connect', function () { return state.os3.connectOpen ? OS3_CONNECT_POLL_MS : 0; }, os3ConnectPoll);
     loopAdd('os3reply', function () {
       return (state.card === 'os3' || state.os3.queryPending || state.os3.connectOpen) ? OS3_BRIDGE_POLL_MS : 0;
-    }, function () { os3PollStatus(); os3PollReplies(); });
+    }, function () { os3PollStatus(); });
     if (voiceEnabled) {
       loopAdd('voice', voiceCadence, voicePoll);
       loopAdd('health', function () { return OS3_HEALTH_MS; }, os3HealthTick);

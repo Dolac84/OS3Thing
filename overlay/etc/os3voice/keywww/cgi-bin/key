@@ -1,0 +1,40 @@
+#!/bin/sh
+# /cgi-bin/key - browser key-entry page for the OS3 gateway key (busybox httpd CGI).
+#
+# busybox httpd on this build serves the keywww CGI tree but has no directory
+# index, so GET / and GET /index.html return 404. This script is the reachable
+# copy of that page: the same form markup as keywww/index.html, served at
+# /cgi-bin/key on the key-intake httpd (0.0.0.0:8980). The form posts to
+# /cgi-bin/os3key, which saves the key on the device.
+printf 'Content-Type: text/html; charset=utf-8\r\n'
+printf 'Cache-Control: no-store\r\n'
+printf 'X-Content-Type-Options: nosniff\r\n\r\n'
+cat <<'EOF'
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OS3Thing - OS3 gateway key</title>
+<style>
+  body{font-family:system-ui,sans-serif;max-width:32rem;margin:2.5rem auto;padding:0 1rem;line-height:1.5;color:#111;background:#fff}
+  h1{font-size:1.35rem;margin:0 0 .5rem}
+  label{display:block;font-weight:600;margin:1.25rem 0 .35rem}
+  input[type=password]{width:100%;box-sizing:border-box;padding:.6rem;font-size:1rem;border:1px solid #888;border-radius:6px}
+  button{margin-top:.9rem;padding:.65rem 1.4rem;font-size:1rem;border:0;border-radius:6px;background:#111;color:#fff;cursor:pointer}
+  code{background:#f0f0f0;padding:.1rem .3rem;border-radius:4px;word-break:break-all}
+  .note{color:#444;font-size:.95rem}
+</style>
+</head>
+<body>
+<h1>OS3 gateway key</h1>
+<p class="note">This device has no keyboard, so type the key here from a phone or computer on the same tether.</p>
+<form method="post" action="/cgi-bin/os3key" autocomplete="off">
+  <label for="key">Gateway key</label>
+  <input id="key" name="key" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" required>
+  <button type="submit">Save key</button>
+</form>
+<p class="note" style="margin-top:1.5rem">Where to get it: create a gateway in the OS3 web app (os3.rabbit.tech) and copy its key. It looks like <code>os3g_&lt;gatewayId&gt;_&lt;secret&gt;</code> and starts with <code>os3g_</code>. The key is stored on the device and is never shown again.</p>
+</body>
+</html>
+EOF

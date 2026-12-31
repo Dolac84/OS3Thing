@@ -15,11 +15,11 @@
 #                                    usb0 / bnep0 while up, "" when down) and "port"
 #   POST /cgi-bin/os3key           -> body = OS3 access token (any peer that reaches the port)
 #   POST /cgi-bin/os3key (form)    -> body = key=<os3g_...> from the browser key page
-#                                    (served at / from keywww); replies with HTML
+#                                    (served at /cgi-bin/key); replies with HTML
 #
-# The browser page (keywww/index.html) lets a phone or PC browser type the
-# gateway key into the device, since the device has no keyboard. It is a static
-# form posting here; no IP allowlist, same as the token POST.
+# The browser page (keywww/cgi-bin/key, same markup as keywww/index.html) lets a
+# phone or PC browser type the gateway key into the device, since the device has
+# no keyboard. It is a form posting here; no IP allowlist, same as the token POST.
 #
 # Storage: $ROOT/os3session (mode 0600, /var/local = /dev/data, survives a flash):
 # line 1 = access token, line 2 = wss URL from POST /session-directory/route.
@@ -160,7 +160,7 @@ key_result_page() { # ok(true|false) title message
 </head><body>
 <h1>$2</h1>
 <p>$3</p>
-<p><a href="/">Back</a></p>
+<p><a href="/cgi-bin/key">Back</a></p>
 </body></html>
 EOF
 }

@@ -53,7 +53,7 @@
     // still switches to the OS3 card, except when started from the home dial.
     if (!spotifyLabel && !fromHome && state.card !== 'os3') setCard('os3');
     if (!os3AuthPresent()) {
-      // phone bridge has no transport yet: still show what was heard
+      // no device gateway key yet: still show what was heard
       os3Push('user', t, source === 'wake' || source === 'ptt' ? 'voice' : '');
       if (spotifyLabel) os3Push('sys', spotifyLabel);
       if (state.os3.status !== 'offline') os3SetStatus('none', '');

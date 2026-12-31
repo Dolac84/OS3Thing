@@ -18,20 +18,15 @@
   // Weather (open-meteo, no key). Overridable only for the test harness (?wapi=).
   var WEATHER_API = 'https://api.open-meteo.com/v1/forecast';
 
-  // OS3 thin terminal: the card prefers a device gateway key read from the
-  // loopback helper, then falls back to the phone companion app. The phone
-  // holds its own OS3 connection (gateway key or the OS3 browser it is signed in to)
-  // and serves it on the same port as the media helper:
-  //   POST <phone>/os3/send        {"text":"..."}  -> {"ok":true,"id":N,"transport":"gateway|webview"}
-  //   GET  <phone>/os3/replies?since=N             -> {"ok":true,"replies":[...],"next":N}
-  //   GET  <phone>/os3/status                      -> {"ok":true,"transport":"gateway|webview|none"}
-  // This build retired the old PowerShell handover (the USB-tethered PC lifted
-  // the desktop app's session cookie into the loopback helper's /cgi-bin/os3key).
+  // OS3 thin terminal: the card's only transport is the device gateway key,
+  // read over loopback from /cgi-bin/os3key?gateway=1. With no key stored the
+  // card says so and points at the key-entry page on the tether (port 8980,
+  // /cgi-bin/key). There is no phone companion transport.
   var OS3_BRIDGE_POLL_MS = 700;
   var OS3_CONNECT_POLL_MS = 1500;
   var OS3_HEALTH_MS = 30000;
-  // Shown on the Connect OS3 sheet: what to do on the phone now.
-  var OS3_CONNECT_HINT = 'Add an OS3 gateway key on the device, or open the OS3Thing Media Helper on the phone, save a key there, or tap "Open OS3 browser" and sign in.';
+  // Shown on the Connect OS3 sheet: what to do on the device now.
+  var OS3_CONNECT_HINT = 'Add an OS3 gateway key on the device: open the key-entry page shown on the OS3 card from a phone or PC on the tether and paste the key.';
 
   // Voice helper on the Car Thing (/etc/os3voice, runit service os3voice).
   // The kiosk's Chromium cannot capture the device mic (single-owner ALSA hw:0,0,
@@ -218,8 +213,7 @@
       status: 'idle',           // idle | checking | ready | none | offline
       error: '',
       log: [],                  // {role: 'user'|'agent'|'sys', text, via}
-      cursor: 0,                // last reply id consumed from the phone bridge
-      transport: '',            // gateway | webview | none
+      transport: '',            // gateway | none
       pending: [],              // voice transcripts waiting for the bridge
       connectOpen: false,       // Connect OS3 sheet open
       queryPending: false       // chat sent, agent reply not landed yet (AR visor mascot)

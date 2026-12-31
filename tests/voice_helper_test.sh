@@ -250,11 +250,17 @@ printf '%s' "$KEY_LOOP" | grep -q "$FAKE_JWT" && pass "wrapper CGI serves the to
 KEY_BAD=$(printf 'not-a-token' | OS3VOICE_ROOT="$KEYROOT" PATH="$WORK/bin:$PATH" REMOTE_ADDR=172.16.42.1 REQUEST_METHOD=POST CONTENT_LENGTH=11 /usr/bin/sh "$KEY_CGI" 2>/dev/null)
 printf '%s' "$KEY_BAD" | grep -q '400 Bad Request' && pass "CGI /os3key rejects a non-JWT body" || fail "bad token accepted"
 
-# 3f. Browser key-entry page: static form at / plus form POST to the CGI
+# 3f. Browser key-entry page: the CGI form at /cgi-bin/key (busybox httpd has no
+# directory index, so / 404s) plus the static copy and form POST to the CGI
 KEYPAGE="$PROJ/overlay/etc/os3voice/keywww/index.html"
 grep -q 'type="password"' "$KEYPAGE" && grep -q 'action="/cgi-bin/os3key"' "$KEYPAGE" && grep -q 'method="post"' "$KEYPAGE" \
   && pass "key page has a password field posting to /cgi-bin/os3key" || fail "key page form missing"
 grep -q 'os3g_' "$KEYPAGE" && pass "key page explains the key shape" || fail "key page key-shape note missing"
+KEY_PAGE_CGI="$PROJ/overlay/etc/os3voice/keywww/cgi-bin/key"
+KEY_PAGE_OUT=$(OS3VOICE_ROOT="$KEYROOT" PATH="$WORK/bin:$PATH" REQUEST_METHOD=GET /usr/bin/sh "$KEY_PAGE_CGI" 2>/dev/null)
+printf '%s' "$KEY_PAGE_OUT" | grep -q 'Content-Type: text/html' && pass "key-entry CGI /cgi-bin/key answers text/html" || fail "key-entry CGI content type wrong"
+printf '%s' "$KEY_PAGE_OUT" | grep -q 'action="/cgi-bin/os3key"' && printf '%s' "$KEY_PAGE_OUT" | grep -q 'type="password"' \
+  && pass "key-entry CGI /cgi-bin/key prints the password form posting to /cgi-bin/os3key" || fail "key-entry CGI form missing"
 KEYROOT2="$WORK/keyroot2"; mkdir -p "$KEYROOT2"
 FAKE_GWKEY="os3g_gw_abc123def456_supersecretvalue789"
 KEY_FORM=$(printf 'key=%s' "$FAKE_GWKEY" | OS3VOICE_ROOT="$KEYROOT2" PATH="$WORK/bin:$PATH" REMOTE_ADDR=192.168.0.50 REQUEST_METHOD=POST CONTENT_LENGTH=$((4 + ${#FAKE_GWKEY})) CONTENT_TYPE="application/x-www-form-urlencoded" /usr/bin/sh "$KEY_CGI" 2>/dev/null)
