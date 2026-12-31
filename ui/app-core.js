@@ -18,9 +18,9 @@
   // Weather (open-meteo, no key). Overridable only for the test harness (?wapi=).
   var WEATHER_API = 'https://api.open-meteo.com/v1/forecast';
 
-  // OS3 thin terminal: the card talks to the phone companion app, not to OS3
-  // directly. The phone holds the OS3 connection (gateway key entered once on
-  // the phone, else the OS3 web page signed in to in the companion's browser)
+  // OS3 thin terminal: the card prefers a device gateway key read from the
+  // loopback helper, then falls back to the phone companion app. The phone
+  // holds its own OS3 connection (gateway key or the OS3 browser it is signed in to)
   // and serves it on the same port as the media helper:
   //   POST <phone>/os3/send        {"text":"..."}  -> {"ok":true,"id":N,"transport":"gateway|webview"}
   //   GET  <phone>/os3/replies?since=N             -> {"ok":true,"replies":[...],"next":N}
@@ -29,8 +29,9 @@
   // the desktop app's session cookie into the loopback helper's /cgi-bin/os3key).
   var OS3_BRIDGE_POLL_MS = 700;
   var OS3_CONNECT_POLL_MS = 1500;
+  var OS3_HEALTH_MS = 30000;
   // Shown on the Connect OS3 sheet: what to do on the phone now.
-  var OS3_CONNECT_HINT = 'Open the OS3Thing Media Helper on the phone, save an OS3 gateway key there, or tap "Open OS3 browser" and sign in to OS3.';
+  var OS3_CONNECT_HINT = 'Add an OS3 gateway key on the device, or open the OS3Thing Media Helper on the phone, save a key there, or tap "Open OS3 browser" and sign in.';
 
   // Voice helper on the Car Thing (/etc/os3voice, runit service os3voice).
   // The kiosk's Chromium cannot capture the device mic (single-owner ALSA hw:0,0,
@@ -535,6 +536,7 @@
   CT.DAYS = DAYS; CT.DEFAULT_API = DEFAULT_API; CT.DEFAULT_OFFSET_MIN = DEFAULT_OFFSET_MIN; CT.ELEMENT_IDS = ELEMENT_IDS;
   CT.ESC_HOLD_MS = ESC_HOLD_MS; CT.FETCH_TIMEOUT_MS = FETCH_TIMEOUT_MS; CT.MONTHS = MONTHS; CT.NP_PAGE_COUNT = NP_PAGE_COUNT;
   CT.OS3_BRIDGE_POLL_MS = OS3_BRIDGE_POLL_MS; CT.OS3_CONNECT_HINT = OS3_CONNECT_HINT; CT.OS3_CONNECT_POLL_MS = OS3_CONNECT_POLL_MS;
+  CT.OS3_HEALTH_MS = OS3_HEALTH_MS;
   CT.OS3_DRAFT_RENDER_MS = OS3_DRAFT_RENDER_MS; CT.OS3_SCROLL_MAX_PX = OS3_SCROLL_MAX_PX; CT.OS3_SCROLL_MIN_PX = OS3_SCROLL_MIN_PX;
   CT.MASCOT_COLD_C = MASCOT_COLD_C; CT.MASCOT_WINDY_KMH = MASCOT_WINDY_KMH; CT.OS3_QUERY_TIMEOUT_MS = OS3_QUERY_TIMEOUT_MS;
   CT.PLACE = PLACE; CT.POLL_BT_OPEN_MS = POLL_BT_OPEN_MS; CT.POLL_OBSERVER_MS = POLL_OBSERVER_MS; CT.POLL_STATUS_MS = POLL_STATUS_MS;

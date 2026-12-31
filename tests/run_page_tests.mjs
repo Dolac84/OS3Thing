@@ -561,8 +561,10 @@ function startMock() {
     hotwordDown: false,        // 503 on /cgi-bin/hotword (helper not running)
     // OS3 session handover helper mock (/cgi-bin/os3key)
     os3Session: { present: false, token: '', exp: 0, ws: '', routeOk: false },
+    os3Gateway: { present: false, key: '' }, // device gateway key reported to loopback
     os3KeyDown: false,         // 503 on /cgi-bin/os3key
     os3KeyFailures: [],        // queue per helper request: 'error' | 'empty' | 'truncated'
+    os3ApiCalls: [],           // POST /api/v1/messages calls (auth, idempotency, body)
     hotwords: {
       ok: true, current: 'hey_mira',
       models: [
@@ -626,7 +628,7 @@ function startMock() {
       if (req.method === 'OPTIONS') {
         res.writeHead(204, corsHeaders({
           'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+          'Access-Control-Allow-Headers': 'Content-Type, Authorization, Idempotency-Key',
           'Access-Control-Max-Age': '600'
         }));
         res.end();
@@ -792,18 +794,48 @@ function startMock() {
         if (failNext === 'empty') { res.writeHead(200, corsHeaders({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })); res.end(); return; }
         if (failNext === 'truncated') { res.writeHead(200, corsHeaders({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })); res.end('{"ok":true,"present":tr'); return; }
         const sess = st.os3Session || (st.os3Session = { present: false, token: '', exp: 0, ws: '', routeOk: false });
+        const gw = st.os3Gateway || (st.os3Gateway = { present: false, key: '' });
+        const gwOn = !!(gw.present && gw.key);
+        const gwFields = { gateway: gwOn, transport: gwOn ? 'gateway' : 'none' };
         const nowSec = Math.floor(Date.now() / 1000);
         // route=1 re-runs the OS3 lookup and overwrites a stale stored ws URL.
         if (u.searchParams.get('route') === '1' && sess.present && sess.routeOk) {
           sess.ws = st.base.replace(/^http/, 'ws') + '/ws';
         }
         if (!sess.present) {
-          send(200, { ok: true, present: false, exp: 0, left: 0, ws: '' }, { 'Cache-Control': 'no-store' });
+          const body = Object.assign({ ok: true, present: false, exp: 0, left: 0, ws: '' }, gwFields);
+          if (u.searchParams.get('gateway') === '1' && gwOn) body.key = gw.key;
+          send(200, body, { 'Cache-Control': 'no-store' });
           return;
         }
-        const body = { ok: true, present: true, exp: sess.exp || 0, left: (sess.exp || 0) - nowSec, ws: sess.ws || '' };
+        const body = Object.assign({ ok: true, present: true, exp: sess.exp || 0, left: (sess.exp || 0) - nowSec, ws: sess.ws || '' }, gwFields);
         if (u.searchParams.get('token') === '1') body.token = sess.token;
+        if (u.searchParams.get('gateway') === '1' && gwOn) body.key = gw.key;
         send(200, body, { 'Cache-Control': 'no-store' });
+        return;
+      }
+      if (req.method === 'POST' && p === '/api/v1/messages') {
+        let msg = null;
+        try { msg = JSON.parse(body || '{}'); } catch (e) {}
+        st.os3ApiCalls.push({
+          auth: req.headers.authorization || '',
+          idempotency: req.headers['idempotency-key'] || '',
+          contentType: req.headers['content-type'] || '',
+          text: msg && msg.text
+        });
+        const messageId = 'msg_http_' + st.os3ApiCalls.length;
+        send(202, { messageId: messageId, duplicate: false, delivered: true });
+        if (st.os3AutoReply !== false && st.os3Push) {
+          setTimeout(() => {
+            try {
+              st.os3Push({
+                type: 'chat.message', version: 1, timestamp: Date.now(),
+                messageId: messageId, role: 'agent', text: 'OS3 got: ' + (msg && msg.text),
+                replyTo: req.headers['idempotency-key'] || '', rabbit: 'default'
+              });
+            } catch (e) {}
+          }, 25);
+        }
         return;
       }
       if (req.method === 'GET' && p === '/auth/status') { send(200, st.auth); return; }
@@ -3465,13 +3497,54 @@ test('os3 webview: card uses the phone WebView transport when there is no gatewa
   await expectCard(A, 'os3');
   await waitForText('#os3-status', 'Connected', 6000);
   A.ok(mock.requests.slice(keyGate).some((r) => r.method === 'GET' && r.path === '/os3/status'), 'page read the bridge status');
-  A.ok(!mock.requests.slice(keyGate).some((r) => r.path === '/cgi-bin/os3key'), 'page no longer asks the voice helper for an OS3 token');
+  A.ok(!mock.requests.slice(keyGate).some((r) => r.path === '/cgi-bin/os3key' && r.search.indexOf('token=1') !== -1),
+    'page no longer asks the voice helper for an OS3 session token');
   A.eq(mock.os3WsOpen, 0, 'no OS3 socket opened from the page');
   A.includes(await textOf('#os3-conn-state'), 'OS3 browser on phone', 'card names the WebView transport');
   await clickSelector('.os3-chip'); await sleep(150);
   await waitFor('webview prompt sent', () => mock.os3Bridge.sent.some((t) => t.indexOf("What's on my plate") === 0), 2500, 40);
   await waitFor('webview reply rendered', async () => (await evalJs('document.querySelectorAll("#os3-log .os3-msg.agent").length')) >= 1, 3000, 50);
   A.includes(await textOf('#os3-log .os3-msg.agent'), 'OS3 got:', 'reply text is shown');
+});
+
+test('os3 gateway: device key wins over phone, opens /ws, POSTs /api/v1/messages with Bearer + Idempotency-Key, replies on socket', async (A) => {
+  const key = ['os3g', 'gw', 'testgw', 'NOTAREALKEY'].join('_');
+  mock.os3Gateway = { present: true, key: key };
+  mock.os3Bridge = { transport: 'webview', down: false, autoReply: true, replies: [], next: 0, sent: [] };
+  mock.os3ApiCalls = [];
+  const gate = mock.requests.length;
+  const opensBefore = mock.os3WsOpen;
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
+    `&phone=${encodeURIComponent(mock.base)}&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}` +
+    `&os3base=${encodeURIComponent(mock.base)}`;
+  await reloadPage(url);
+  const afterNav = mock.requests.length;
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
+  await expectCard(A, 'os3');
+  await waitForText('#os3-status', 'Connected', 6000);
+  A.ok(mock.requests.slice(gate).some((r) => r.path === '/cgi-bin/os3key' && r.search.indexOf('gateway=1') !== -1),
+    'card reads the device gateway key over loopback');
+  A.eq(mock.requests.slice(afterNav).some((r) => r.path === '/os3/status'), false,
+    'phone bridge status is not consulted when the device key is present');
+  A.eq(mock.os3WsOpen, opensBefore + 1, 'card opens the OS3 gateway socket itself');
+  A.eq(mock.os3WsPath, '/ws', 'socket uses the OS3 /ws path');
+  const init = mock.os3Frames.filter((f) => f.type === 'init').slice(-1)[0];
+  A.ok(init, 'gateway init frame sent');
+  A.eq(init && init.accessToken, key, 'init carries the device gateway key');
+  A.eq(init && init.channel, 'gw:gw_testgw', 'init channel is gw:<gatewayId>');
+  A.includes(await textOf('#os3-conn-state'), 'Gateway key on device', 'card names the device transport');
+  A.eq((await evalJs('document.body.innerHTML')).indexOf(key), -1, 'key never appears in the page DOM');
+  await clickSelector('.os3-chip'); await sleep(150);
+  await waitFor('message POSTed to OS3', () => mock.os3ApiCalls.length >= 1, 3000, 40);
+  const call = mock.os3ApiCalls.slice(-1)[0];
+  A.eq(call.auth, 'Bearer ' + key, 'POST /api/v1/messages sends the Bearer key');
+  A.ok(call.idempotency && call.idempotency.length >= 1, 'POST sends an Idempotency-Key', call.idempotency);
+  A.eq(call.contentType, 'application/json', 'POST is JSON');
+  A.includes(call.text, "What's on my plate", 'POST body carries the prompt');
+  await waitFor('socket reply rendered', async () => (await evalJs('document.querySelectorAll("#os3-log .os3-msg.agent").length')) >= 1, 3000, 50);
+  A.includes(await textOf('#os3-log .os3-msg.agent'), 'OS3 got:', 'reply from the socket is rendered');
+  A.eq(mock.os3Bridge.sent.length, 0, 'phone bridge send path is not used');
+  mock.os3Gateway = { present: false, key: '' };
 });
 
 test('os3 connect: Connect OS3 sheet shows the phone hint (no PowerShell), polls the phone, connects when a transport appears', async (A) => {
@@ -3489,7 +3562,7 @@ test('os3 connect: Connect OS3 sheet shows the phone hint (no PowerShell), polls
   await clickSelector('#settings-os3'); await sleep(150);
   A.eq(await isVisible('#os3c-overlay'), true, 'Connect OS3 sheet opens');
   const cmd = await textOf('#os3c-cmd');
-  A.eq(cmd, 'Open the OS3Thing Media Helper on the phone, save an OS3 gateway key there, or tap "Open OS3 browser" and sign in to OS3.', 'sheet shows the phone hint');
+  A.eq(cmd, 'Add an OS3 gateway key on the device, or open the OS3Thing Media Helper on the phone, save a key there, or tap "Open OS3 browser" and sign in.', 'sheet shows the device and phone hints');
   A.ok((await evalJs('document.getElementById("os3c-overlay").innerText')).toLowerCase().indexOf('powershell') === -1, 'the PowerShell handover command is gone');
   A.includes(await textOf('#os3c-state'), 'Waiting for the phone', 'sheet says it is waiting for the phone');
   const geo = await evalJs(`(function(){var c=document.getElementById('os3c-cmd').getBoundingClientRect();var b=document.getElementById('os3c-overlay').getBoundingClientRect();return {cx:Math.round(c.left),cr:Math.round(c.right),cy:Math.round(c.top),cb:Math.round(c.bottom),bw:Math.round(b.width),bh:Math.round(b.height)};})()`);
@@ -5614,15 +5687,15 @@ test('console after reload: no errors from weather, OS3 or BT code paths', async
 
 // --- 25: structure (plain-script split, dead mascot states gone) ------------
 
-test('structure: 8 plain scripts in order, no dead mascot toggles, retired CSS/markup gone', async (A) => {
+test('structure: 9 plain scripts in order, no dead mascot toggles, retired CSS/markup gone', async (A) => {
   const html = await evalJs("fetch('/index.html').then(function(r){ return r.text(); })");
   const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
   A.eq(JSON.stringify(scripts), JSON.stringify([
     'app-core.js', 'app-data.js', 'app-render.js', 'app-sheets.js',
-    'app-os3.js', 'app-voice.js', 'app-input.js', 'app-main.js'
-  ]), 'index.html loads the 8 parts in order and no app.js');
+    'app-os3-gateway.js', 'app-os3.js', 'app-voice.js', 'app-input.js', 'app-main.js'
+  ]), 'index.html loads the 9 parts in order and no app.js');
   A.eq(html.indexOf('type="module"'), -1, 'plain scripts only (no ES modules)');
-  A.eq(await evalJs("document.querySelectorAll('script[src]').length"), 8, '8 script elements on the page');
+  A.eq(await evalJs("document.querySelectorAll('script[src]').length"), 9, '9 script elements on the page');
 
   const css = await evalJs("fetch('/style.css').then(function(r){ return r.text(); })");
   for (const dead of ['.hotword-pick', '.hotword-chev', '.os3-hotword', '.section-label-row']) {
