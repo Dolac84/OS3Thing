@@ -276,6 +276,37 @@ printf '%s' "$KEY_FORM_BAD" | grep -q 'Status: 400 Bad Request' && pass "form PO
 printf '%s' "$KEY_FORM_BAD" | grep -q 'os3g_bad' && fail "error page echoed the bad key" || pass "error page never echoes the bad key"
 check "malformed key leaves the stored key unchanged" "$(tr -d ' \r\n' < "$KEYROOT2/os3key" 2>/dev/null)" "$FAKE_GWKEY"
 
+# 3g. Tether address read (?addr=1, loopback only): the card shows the key-page
+# URL while a tether interface is up and no device key is stored.
+cat > "$WORK/bin/ip" <<'EOF'
+#!/usr/bin/bash
+# stub for busybox `ip -4 addr show dev <iface>`
+iface="${@: -1}"
+case "$iface" in
+  usb0)
+    if [ "${STUB_USB:-up}" = "up" ]; then
+      printf '2: usb0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500\n    inet 172.16.42.2/24 scope global usb0\n'
+    else
+      printf '2: usb0: <BROADCAST,MULTICAST> mtu 1500\n'
+    fi ;;
+  bnep0)
+    if [ "${STUB_BT:-up}" = "up" ]; then
+      printf '3: bnep0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500\n    inet 10.247.242.120/24 brd 10.247.242.255 scope global bnep0\n'
+    else
+      printf '3: bnep0: <BROADCAST,MULTICAST> mtu 1500\n'
+    fi ;;
+esac
+EOF
+chmod +x "$WORK/bin/ip"
+ADDR_BOTH=$(OS3VOICE_ROOT="$KEYROOT2" PATH="$WORK/bin:$PATH" REMOTE_ADDR=127.0.0.1 QUERY_STRING="addr=1" /usr/bin/sh "$KEY_CGI" 2>/dev/null)
+printf '%s' "$ADDR_BOTH" | grep -q '"usb":"172.16.42.2"' && pass "CGI /os3key?addr=1 reports the USB tether address" || fail "usb tether address missing"
+printf '%s' "$ADDR_BOTH" | grep -q '"bt":"10.247.242.120"' && pass "CGI /os3key?addr=1 reports the bnep0 address" || fail "bnep0 address missing"
+printf '%s' "$ADDR_BOTH" | grep -q '"port":8980' && pass "CGI /os3key?addr=1 reports the key-page port" || fail "key-page port missing"
+ADDR_DOWN=$(OS3VOICE_ROOT="$KEYROOT2" PATH="$WORK/bin:$PATH" REMOTE_ADDR=127.0.0.1 QUERY_STRING="addr=1" STUB_USB=down STUB_BT=down /usr/bin/sh "$KEY_CGI" 2>/dev/null)
+printf '%s' "$ADDR_DOWN" | grep -q '"usb":"","bt":"","port":8980' && pass "CGI /os3key?addr=1 reports empty addresses when no tether is up" || fail "down interfaces still reported an address"
+ADDR_TETHER=$(OS3VOICE_ROOT="$KEYROOT2" PATH="$WORK/bin:$PATH" REMOTE_ADDR=172.16.42.1 QUERY_STRING="addr=1" /usr/bin/sh "$KEY_CGI" 2>/dev/null)
+printf '%s' "$ADDR_TETHER" | grep -q '403 Forbidden' && pass "CGI /os3key?addr=1 refuses the tether host" || fail "tether address readable from the tether host"
+
 # 4. CGI /ptt?go=start -> ptt_req -> helper records one clip and dies by silence endpoint
 # (the wake listener that restarts after PTT reads STUB_WAKE_TEXT_FILE at that moment)
 printf '%s' "$STUB_WAKE_TEXT_2" > "$STUB_WAKE_TEXT_FILE"

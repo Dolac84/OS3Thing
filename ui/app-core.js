@@ -265,7 +265,7 @@
     'veil', 'screensaver', 'screensaver-time',
     'bt-overlay', 'bt-close', 'bt-pairing', 'bt-passkey', 'bt-disc', 'bt-pair-btn',
     'bt-known', 'bt-msg',
-    'os3-status', 'os3-dot', 'os3-note', 'os3-log', 'os3-prompts',
+    'os3-status', 'os3-dot', 'os3-note', 'os3-tether', 'os3-log', 'os3-prompts',
     'os3-mic', 'os3-mic-label', 'os3-voice-hint',
     'os3-mascot', 'os3-mascot-svg',
     'os3-conn-state',

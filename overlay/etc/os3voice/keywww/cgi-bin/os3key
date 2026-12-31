@@ -11,6 +11,8 @@
 #   GET  /cgi-bin/os3key?token=1   -> loopback only; adds "token" (the card reads it)
 #   GET  /cgi-bin/os3key?route=1   -> loopback only; re-runs the OS3 route lookup
 #   GET  /cgi-bin/os3key?gateway=1 -> loopback only; adds "key" when a gateway key is stored
+#   GET  /cgi-bin/os3key?addr=1    -> loopback only; adds "usb","bt" (current IPv4 of
+#                                    usb0 / bnep0 while up, "" when down) and "port"
 #   POST /cgi-bin/os3key           -> body = OS3 access token (any peer that reaches the port)
 #   POST /cgi-bin/os3key (form)    -> body = key=<os3g_...> from the browser key page
 #                                    (served at / from keywww); replies with HTML
@@ -27,6 +29,7 @@ ROOT="${OS3VOICE_ROOT:-/var/local/os3voice}"
 SESSION="$ROOT/os3session"
 KEY="$ROOT/os3key"
 OS3_BASE="${OS3KEY_BASE:-https://os3.rabbit.tech}"
+KEY_PORT=8980   # the key-intake httpd on the device (0.0.0.0:8980)
 
 json_esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 
@@ -83,6 +86,22 @@ valid_gateway_key() {
     _*|*_|*__*) return 1 ;;
   esac
   return 0
+}
+
+# Current IPv4 of a tethered interface while it is up; empty when down or absent.
+# busybox `ip` only; the UP flag sits in the angle-bracket flag list on line 1.
+iface_ipv4() {
+  o=$(ip -4 addr show dev "$1" 2>/dev/null)
+  [ -n "$o" ] || return 1
+  printf '%s\n' "$o" | sed -n '1s/.*<\(.*\)>.*/\1/p' | tr ',' '\n' | grep -qx UP || return 1
+  printf '%s\n' "$o" | sed -n 's/.*inet \([0-9][0-9.]*\).*/\1/p' | head -n 1
+}
+
+USB_ADDR=""
+BT_ADDR=""
+read_addrs() {
+  USB_ADDR=$(iface_ipv4 usb0 2>/dev/null)
+  BT_ADDR=$(iface_ipv4 bnep0 2>/dev/null)
 }
 
 GW=""
@@ -243,6 +262,13 @@ case "${REQUEST_METHOD:-GET}" in
           headers
           print_status ""
         fi
+        ;;
+      *addr=1*)
+        is_loopback || fail "403 Forbidden" "tether address is only readable on the device"
+        read_addrs
+        headers
+        print_status "$(printf ',"usb":"%s","bt":"%s","port":%s' \
+          "$(json_esc "$USB_ADDR")" "$(json_esc "$BT_ADDR")" "$KEY_PORT")"
         ;;
       *)
         headers

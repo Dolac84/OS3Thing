@@ -41,6 +41,38 @@
     return '';
   }
 
+  // Loopback-only tether address read (/cgi-bin/os3key?addr=1). The card shows
+  // the key-page URL while no device key is stored; "" when no tether is up.
+  var tetherAddr = '';
+  var tetherPort = 8980;
+  var tetherBusy = null;
+
+  function probeTether() {
+    if (!voiceEnabled || !voiceCtl) return Promise.resolve('');
+    if (tetherBusy) return tetherBusy;
+    tetherBusy = fetchWithTimeout(voiceCtl + '/os3key?addr=1', { cache: 'no-store' }, 2500)
+      .then(function (res) {
+        if (!res.ok) throw new Error('http ' + res.status);
+        return res.json();
+      })
+      .then(function (d) {
+        if (!d || !d.ok) return '';
+        if (typeof d.port === 'number' && d.port > 0) tetherPort = d.port;
+        return String(d.usb || d.bt || '');
+      })
+      .then(null, function () { return ''; })
+      .then(function (a) {
+        tetherAddr = a;
+        tetherBusy = null;
+        return a;
+      });
+    return tetherBusy;
+  }
+
+  CT.os3TetherProbe = probeTether;
+  CT.os3TetherAddr = function () { return tetherAddr; };
+  CT.os3TetherPort = function () { return tetherPort; };
+
   // Loopback-only read. The helper returns the key only for 127.0.0.1.
   function probe() {
     if (!voiceEnabled || !voiceCtl) return Promise.resolve(false);

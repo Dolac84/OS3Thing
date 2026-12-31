@@ -1725,6 +1725,22 @@ body.is-veiled #bunny-svg * { animation-play-state: paused; }
   overflow-wrap: break-word;
 }
 
+/* Tether key-page address: only shown while a tether interface has an address
+   and no device gateway key is stored yet. */
+.os3-tether {
+  margin-top: 10px;
+  padding: 10px 14px;
+  flex: none;
+  border-radius: 16px;
+  background: rgba(120, 220, 160, 0.12);
+  border: 1px solid rgba(120, 220, 160, 0.38);
+  font-size: 15.6px;
+  line-height: 1.45;
+  color: var(--cream-dim);
+  overflow-wrap: break-word;
+}
+.os3-tether b { color: var(--cream); }
+
 .os3-log {
   flex: 1 1 auto;
   min-height: 0;

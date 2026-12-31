@@ -562,6 +562,7 @@ function startMock() {
     // OS3 session handover helper mock (/cgi-bin/os3key)
     os3Session: { present: false, token: '', exp: 0, ws: '', routeOk: false },
     os3Gateway: { present: false, key: '' }, // device gateway key reported to loopback
+    os3Tether: { usb: '', bt: '', port: 8980 }, // ?addr=1 loopback read: tether IPv4s
     os3KeyDown: false,         // 503 on /cgi-bin/os3key
     os3KeyFailures: [],        // queue per helper request: 'error' | 'empty' | 'truncated'
     os3ApiCalls: [],           // POST /api/v1/messages calls (auth, idempotency, body)
@@ -798,17 +799,21 @@ function startMock() {
         const gwOn = !!(gw.present && gw.key);
         const gwFields = { gateway: gwOn, transport: gwOn ? 'gateway' : 'none' };
         const nowSec = Math.floor(Date.now() / 1000);
+        const tether = st.os3Tether || (st.os3Tether = { usb: '', bt: '', port: 8980 });
+        const tetherFields = u.searchParams.get('addr') === '1'
+          ? { usb: tether.usb || '', bt: tether.bt || '', port: tether.port || 8980 }
+          : {};
         // route=1 re-runs the OS3 lookup and overwrites a stale stored ws URL.
         if (u.searchParams.get('route') === '1' && sess.present && sess.routeOk) {
           sess.ws = st.base.replace(/^http/, 'ws') + '/ws';
         }
         if (!sess.present) {
-          const body = Object.assign({ ok: true, present: false, exp: 0, left: 0, ws: '' }, gwFields);
+          const body = Object.assign({ ok: true, present: false, exp: 0, left: 0, ws: '' }, gwFields, tetherFields);
           if (u.searchParams.get('gateway') === '1' && gwOn) body.key = gw.key;
           send(200, body, { 'Cache-Control': 'no-store' });
           return;
         }
-        const body = Object.assign({ ok: true, present: true, exp: sess.exp || 0, left: (sess.exp || 0) - nowSec, ws: sess.ws || '' }, gwFields);
+        const body = Object.assign({ ok: true, present: true, exp: sess.exp || 0, left: (sess.exp || 0) - nowSec, ws: sess.ws || '' }, gwFields, tetherFields);
         if (u.searchParams.get('token') === '1') body.token = sess.token;
         if (u.searchParams.get('gateway') === '1' && gwOn) body.key = gw.key;
         send(200, body, { 'Cache-Control': 'no-store' });
@@ -3576,6 +3581,46 @@ test('os3 connect: Connect OS3 sheet shows the phone hint (no PowerShell), polls
   await waitFor('Connect OS3 sheet reports Connected', async () => (await textOf('#os3c-state')).indexOf('Connected') === 0, 4000, 60);
   await clickSelector('#os3c-close'); await sleep(100);
   A.eq(await isVisible('#os3c-overlay'), false, 'Close hides the Connect OS3 sheet');
+});
+
+test('os3 tether: card shows the key-page URL only while tethered and with no device key', async (A) => {
+  mock.os3Gateway = { present: false, key: '' };
+  mock.os3Bridge = { transport: 'none', down: false, autoReply: true, replies: [], next: 0, sent: [] };
+  mock.os3Tether = { usb: '172.16.42.2', bt: '', port: 8980 };
+  const base = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
+    `&phone=${encodeURIComponent(mock.base)}&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}`;
+  await reloadPage(base);
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
+  await expectCard(A, 'os3');
+  await waitFor('tether readout shown', async () => (await isVisible('#os3-tether')), 4000, 50);
+  A.eq(await textOf('#os3-tether'), 'Open http://172.16.42.2:8980/ on your phone or PC and paste your key',
+    'tether line names the USB key-page URL with the one-line instruction');
+  A.ok(mock.requests.some((r) => r.path === '/cgi-bin/os3key' && r.search.indexOf('addr=1') !== -1),
+    'card read the tether address from the loopback helper');
+
+  // Bluetooth tether (no USB address) is shown when it is the only one up.
+  mock.os3Tether = { usb: '', bt: '10.247.242.120', port: 8980 };
+  await reloadPage(base);
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
+  await waitFor('bt tether readout shown', async () => (await isVisible('#os3-tether')), 4000, 50);
+  A.includes(await textOf('#os3-tether'), 'http://10.247.242.120:8980/', 'Bluetooth tether address is shown when it is the only one');
+
+  // No address: no line, honest.
+  mock.os3Tether = { usb: '', bt: '', port: 8980 };
+  await reloadPage(base);
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
+  await waitForText('#os3-status', 'Not connected', 3000);
+  A.eq(await isVisible('#os3-tether'), false, 'no tether address means no address line');
+
+  // Device gateway key stored: the line goes away even if tethered.
+  mock.os3Tether = { usb: '172.16.42.2', bt: '', port: 8980 };
+  mock.os3Gateway = { present: true, key: ['os3g', 'gw', 'testgw', 'NOTAREALKEY'].join('_') };
+  await reloadPage(base + `&os3base=${encodeURIComponent(mock.base)}`);
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
+  await waitForText('#os3-status', 'Connected', 6000);
+  A.eq(await isVisible('#os3-tether'), false, 'no key-page line once a device gateway key is stored');
+  mock.os3Gateway = { present: false, key: '' };
+  mock.os3Tether = { usb: '', bt: '', port: 8980 };
 });
 
 test('os3: phone bridge offline shows Phone not answering and recovers when it comes back', async (A) => {

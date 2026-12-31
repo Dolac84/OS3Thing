@@ -77,7 +77,10 @@
     if (os3StatusBusy) return Promise.resolve(state.os3);
     os3StatusBusy = true;
     return CT.os3GwProbe().then(function (on) {
-      if (!on) return os3PhoneStatus();
+      if (!on) {
+        // No device key: also learn the tether address for the key-page hint.
+        return CT.os3TetherProbe().then(function () { return os3PhoneStatus(); });
+      }
       os3StatusBusy = false;
       state.os3.transport = 'gateway';
       if (CT.os3GwReady()) {
@@ -267,6 +270,22 @@
       setHidden(el.os3Note, !noteHtml);
     }
 
+    // Tether key page: the device has no keyboard, so when an interface has an
+    // address and no gateway key is stored, name the URL to open from the
+    // tethered phone or PC, one line and only when there really is an address.
+    if (el.os3Tether) {
+      var addr = dev ? '' : CT.os3TetherAddr();
+      var tetherHtml = addr
+        ? 'Open <b>http://' + escapeHtml(addr) + ':' + escapeHtml(String(CT.os3TetherPort())) +
+          '/</b> on your phone or PC and paste your key'
+        : '';
+      if (el.os3Tether.__html !== tetherHtml) {
+        el.os3Tether.innerHTML = tetherHtml;
+        el.os3Tether.__html = tetherHtml;
+        setHidden(el.os3Tether, !tetherHtml);
+      }
+    }
+
     var html = '';
     for (var i = 0; i < state.os3.log.length; i++) {
       var m = state.os3.log[i];
@@ -330,6 +349,11 @@
       msg = state.os3.error || 'OS3 gateway error.';
     } else {
       msg = 'Waiting for the phone, or for an OS3 gateway key on the device. Open the OS3Thing Media Helper on the phone, or add a key on the device.';
+      var taddr = CT.os3TetherAddr();
+      if (taddr && !CT.os3GwActive()) {
+        msg = 'Add an OS3 gateway key from the tether: open http://' + taddr + ':' + CT.os3TetherPort() +
+          '/ on the tethered phone or PC. ' + msg;
+      }
     }
     setText(el.os3cState, msg);
     setText(el.os3cMsg, state.os3.error || '');
