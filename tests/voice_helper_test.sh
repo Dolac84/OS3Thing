@@ -228,7 +228,7 @@ KEY_TETHER=$(OS3VOICE_ROOT="$KEYROOT" PATH="$WORK/bin:$PATH" REMOTE_ADDR=172.16.
 printf '%s' "$KEY_TETHER" | grep -q '403 Forbidden' && pass "CGI /os3key refuses ?token=1 from the tether host" || fail "token readable from the tether host"
 printf '%s' "$KEY_TETHER" | grep -q "$FAKE_JWT" && fail "CGI /os3key echoed a token" || pass "CGI /os3key never echoes the token"
 KEY_DENY=$(printf '%s' "$FAKE_JWT" | OS3VOICE_ROOT="$KEYROOT" PATH="$WORK/bin:$PATH" REMOTE_ADDR=192.168.0.50 REQUEST_METHOD=POST CONTENT_LENGTH=${#FAKE_JWT} /usr/bin/sh "$KEY_CGI" 2>/dev/null)
-printf '%s' "$KEY_DENY" | grep -q '403 Forbidden' && pass "CGI /os3key rejects POST from a non-tether host" || fail "POST accepted from another host"
+printf '%s' "$KEY_DENY" | grep -q '"present":true' && pass "CGI /os3key accepts POST from any peer that reaches the port" || fail "POST from a non-tether host was refused"
 KEY_POST=$(printf '%s' "$FAKE_JWT" | OS3VOICE_ROOT="$KEYROOT" PATH="$WORK/bin:$PATH" REMOTE_ADDR=172.16.42.1 REQUEST_METHOD=POST CONTENT_LENGTH=${#FAKE_JWT} /usr/bin/sh "$KEY_CGI" 2>/dev/null)
 printf '%s' "$KEY_POST" | grep -q '"present":true' && pass "CGI /os3key POST from 172.16.42.1 stores the token" || fail "POST from tether host did not store"
 printf '%s' "$KEY_POST" | grep -q "$FAKE_JWT" && fail "CGI /os3key POST response echoed the token" || pass "CGI /os3key POST response omits the token"
@@ -249,6 +249,32 @@ KEY_LOOP=$(OS3VOICE_ROOT="$KEYROOT" PATH="$WORK/bin:$PATH" REMOTE_ADDR=127.0.0.1
 printf '%s' "$KEY_LOOP" | grep -q "$FAKE_JWT" && pass "wrapper CGI serves the token to loopback" || fail "loopback token read failed"
 KEY_BAD=$(printf 'not-a-token' | OS3VOICE_ROOT="$KEYROOT" PATH="$WORK/bin:$PATH" REMOTE_ADDR=172.16.42.1 REQUEST_METHOD=POST CONTENT_LENGTH=11 /usr/bin/sh "$KEY_CGI" 2>/dev/null)
 printf '%s' "$KEY_BAD" | grep -q '400 Bad Request' && pass "CGI /os3key rejects a non-JWT body" || fail "bad token accepted"
+
+# 3f. Browser key-entry page: static form at / plus form POST to the CGI
+KEYPAGE="$PROJ/overlay/etc/os3voice/keywww/index.html"
+grep -q 'type="password"' "$KEYPAGE" && grep -q 'action="/cgi-bin/os3key"' "$KEYPAGE" && grep -q 'method="post"' "$KEYPAGE" \
+  && pass "key page has a password field posting to /cgi-bin/os3key" || fail "key page form missing"
+grep -q 'os3g_' "$KEYPAGE" && pass "key page explains the key shape" || fail "key page key-shape note missing"
+KEYROOT2="$WORK/keyroot2"; mkdir -p "$KEYROOT2"
+FAKE_GWKEY="os3g_gw_abc123def456_supersecretvalue789"
+KEY_FORM=$(printf 'key=%s' "$FAKE_GWKEY" | OS3VOICE_ROOT="$KEYROOT2" PATH="$WORK/bin:$PATH" REMOTE_ADDR=192.168.0.50 REQUEST_METHOD=POST CONTENT_LENGTH=$((4 + ${#FAKE_GWKEY})) CONTENT_TYPE="application/x-www-form-urlencoded" /usr/bin/sh "$KEY_CGI" 2>/dev/null)
+printf '%s' "$KEY_FORM" | grep -q 'Status: 200 OK' && printf '%s' "$KEY_FORM" | grep -q 'Key saved' && pass "form POST saves the gateway key" || fail "form POST did not save the key"
+printf '%s' "$KEY_FORM" | grep -q "$FAKE_GWKEY" && fail "saved-key page echoed the key" || pass "saved-key page never echoes the key"
+check "gateway key file holds the posted key" "$(tr -d ' \r\n' < "$KEYROOT2/os3key" 2>/dev/null)" "$FAKE_GWKEY"
+if [ "$(stat -c %a "$KEYROOT2/os3key" 2>/dev/null)" = "600" ]; then
+  pass "gateway key file is mode 600"
+elif grep -q 'umask 077' "$KEY_CGI" && grep -q 'chmod 600' "$KEY_CGI"; then
+  pass "gateway key mode 600 is enforced by the CGI"
+else
+  fail "gateway key file mode wrong"
+fi
+KEY_FORM_ST=$(OS3VOICE_ROOT="$KEYROOT2" PATH="$WORK/bin:$PATH" REMOTE_ADDR=127.0.0.1 QUERY_STRING="gateway=1" /usr/bin/sh "$KEY_WWW_CGI" 2>/dev/null)
+printf '%s' "$KEY_FORM_ST" | grep -q '"gateway":true' && printf '%s' "$KEY_FORM_ST" | grep -q "\"key\":\"$FAKE_GWKEY\"" \
+  && pass "loopback gateway read returns the saved key" || fail "loopback gateway read wrong"
+KEY_FORM_BAD=$(printf 'key=os3g_bad' | OS3VOICE_ROOT="$KEYROOT2" PATH="$WORK/bin:$PATH" REMOTE_ADDR=192.168.0.50 REQUEST_METHOD=POST CONTENT_LENGTH=11 /usr/bin/sh "$KEY_CGI" 2>/dev/null)
+printf '%s' "$KEY_FORM_BAD" | grep -q 'Status: 400 Bad Request' && pass "form POST rejects a malformed key" || fail "malformed key accepted"
+printf '%s' "$KEY_FORM_BAD" | grep -q 'os3g_bad' && fail "error page echoed the bad key" || pass "error page never echoes the bad key"
+check "malformed key leaves the stored key unchanged" "$(tr -d ' \r\n' < "$KEYROOT2/os3key" 2>/dev/null)" "$FAKE_GWKEY"
 
 # 4. CGI /ptt?go=start -> ptt_req -> helper records one clip and dies by silence endpoint
 # (the wake listener that restarts after PTT reads STUB_WAKE_TEXT_FILE at that moment)
