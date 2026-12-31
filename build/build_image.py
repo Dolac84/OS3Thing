@@ -75,6 +75,7 @@ OVERLAY_EXTRA_FILES = [
     "etc/os3voice/www/cgi-bin/backlight", # portrait.17: backlight off/on for the veil
     "etc/os3voice/www/cgi-bin/os3key",  # portrait.11: page-side wrapper for the OS3 key CGI
     "etc/os3voice/keywww/cgi-bin/os3key", # portrait.11: OS3 session handover CGI (port 8980)
+    "etc/os3voice/keywww/cgi-bin/key",    # OS3Thing 1.4.1: browser key-entry page CGI (port 8980)
 ]
 # portrait.9/10: rebuilt Mira daemon (same binary path as stock). Re-registers the
 # BlueZ pairing agent after bluetoothd restarts (portrait.9) and starts Bluetooth
