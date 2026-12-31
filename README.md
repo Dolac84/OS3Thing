@@ -23,15 +23,15 @@ Spotify, or mira-thing.
 
 | Item | Value |
 | --- | --- |
-| Image zip | `output/OS3Thing-1.3.0-portrait.28.zip` (507,078,433 bytes) |
-| SHA-256 | `6a4756febba8cd8056d62af56bba6dd68e15be8848246f0a0db6abf3efd88195` |
-| Flash label (meta.json version) | `1.3.0-portrait.28` |
-| `/etc/mira/version.txt` | `v1.3.0-portrait.28` |
-| Rootfs (system_a = system_b) | 541,065,216 bytes = 516 MiB (the slot cap); **466.87 MiB used**, 49.13 MiB free |
+| Image zip | `output/OS3Thing-1.3.1.zip` (518,129,787 bytes) |
+| SHA-256 | `196b2c31c82e5a15ce913a5b679e85060f416c0e0cf043eb14524383fa93cdcf` |
+| Flash label (meta.json version) | `1.3.1` |
+| `/etc/mira/version.txt` | `v1.3.1` |
+| Rootfs (system_a = system_b) | 541,065,216 bytes = 516 MiB (the slot cap); **466.89 MiB used**, 49.12 MiB free |
 | Stock rootfs used | 487.09 MiB -> **-20.2 MiB** (Mira's UI and Noto fonts removed, our page + Power Grotesk + voice helper + 7 wake models added) |
-| Rootfs SHA-256 (both slots) | `94a985535847ffd2cae37969f59e5f47ae5a1efe9acbc12ea09865615c3dd09a` |
+| Rootfs SHA-256 (both slots) | `aa3731203b6edeb71bdbb0da7df790508595f033bdb2481334a9233b95853a53` |
 | Theme | **WinThing** (default): Winamp-classic skin - darkened grey bevel chrome, navy interior, black LCD panels, green LCD text - or **Mira OS3** (the original night-sky look), switched live in Settings (long-press Back), saved in `localStorage` `carthing.theme.v1` |
-| Boot splash | 480x800 upright OS3Thing: rim-less traced mascot (cream fill + black ink line) + white "OS3" (#FFFFFF, Power Grotesk) + rabbit orange "Thing" (#FF4D06, Figtree ExtraBold); U-Boot `logo.dump` `bootup_spotify` (RGB565 BMP) + `/etc/weston/background.png` (PNG) are still (portrait.25/26/27: the page then continues the same picture as an animated overlay whose wordmark starts hollow and fills, then the rabbit stamps into the background with a medium burst on the hit, see below) |
+| Boot splash | 480x800 upright OS3Thing: rim-less traced mascot (cream fill + black ink line) + solid white "OS3" (#FFFFFF, Power Grotesk) + rabbit orange outline "Thing" (#FF4D06, Figtree ExtraBold); U-Boot `logo.dump` `bootup_spotify` (RGB565 BMP) + `/etc/weston/background.png` (PNG) are still (portrait.25/26/27: the page then continues the same picture as an animated overlay whose wordmark starts hollow and fills, then the rabbit stamps into the background with a medium burst on the hit, see below) |
 | Page font | Power Grotesk Regular bundled in `ui/fonts/`; the page uses it throughout (Inter removed) |
 | Voice stack | Mira's own `oww_wake` + `sherpa_asr_server` + models reused unchanged; daemon voice off; page routes transcripts to Spotify + OS3; 7 wake models in `/etc/os3voice/wake/`; on-device **Wake word** picker writes `/var/local/os3voice/wake.name` and prompts a reboot; default still hey_mira |
 | Built / verified | 2026-12-26 (UTC), Luminox |
@@ -39,11 +39,18 @@ Spotify, or mira-thing.
 Re-running `build\build_image.py` produces the same bytes (two consecutive builds
 gave identical zip SHA `6a4756fe...d88195` and rootfs SHA).
 
-Previous builds (`1.3.0-portrait.1` flashed; `.2`-`.27`) and their sidecars are
-kept in `output/`; `1.3.0-portrait.28` supersedes them. From portrait.9 onward
-the image is named `OS3Thing-<version>.zip`; older zips keep their names.
-Every build's full changelog is kept per version in
-`output/CHANGELOG-1.3.0-portrait.<n>.md`.
+Previous builds (`1.3.0-portrait.1` flashed; `.2`-`.32`) and their sidecars are
+kept in `output/`; `1.3.1` supersedes them. From `1.3.1` the image is named
+`OS3Thing-<version>.zip` with plain semver (the `portrait.N` suffix is dropped);
+older zips keep their names. Every build's full changelog is kept per version,
+e.g. `output/CHANGELOG-1.3.1.md`.
+
+## What changed in 1.3.1: single transport, Audible art, and splash polish
+
+Versioning moved from `1.3.0-portrait.32` to plain semver `1.3.1` on the 1.3.0
+line. The static boot splash and `logo.dump` now show solid white "OS3" and an
+orange outline "Thing"; the mascot's eye and mouth strokes are thinner. Full
+detail in `output/CHANGELOG-1.3.1.md`.
 
 ## What changed in 1.3.0-portrait.31: OS3 card on the phone companion bridge
 
@@ -785,7 +792,7 @@ is `cache\mira_firmware_v1.3.0.zip` (SHA-256 checked).
 
 ```bat
 cd C:\Users\nonmi\OS3\projects\carthing-portrait
-python build\build_image.py             :: rootfs patch + voice helper + wake models + splash + daemon -> output\OS3Thing-1.3.0-portrait.28.zip
+python build\build_image.py             :: rootfs patch + voice helper + wake models + splash + daemon -> output\OS3Thing-1.3.1.zip
 python build\verify_image.py            :: 38 checks on the output zip (all pass)
 python splash\check_splash.py           :: 27 checks on the splash PNG/BMP/logo.dump (+ wordmark-only and outline PNGs)
 python splash\make_splash.py            :: re-render splash + splash-wordmark-480x800.png + splash-outline-480x800.png (copy to ui/splash-bg.png, ui/splash-outline.png)

@@ -20,8 +20,8 @@ reference; the build regenerates it from the stock dump + `bootup_spotify.bmp`.
 | --- | --- |
 | Background | `#121212` (same as weston `background-color=0xff121212` and Chromium's `--default-background-color`; quantises to RGB565 `0x1082` = the stock logo's background) |
 | Mascot | the OS3Thing rabbit mascot from `ui/index.html` (`#mascot-tpl` path data reused verbatim, portrait.22): traced 103x135 head + two blade ears, **rim-less** flat cream `#EBE8E2` fill + black ink line (no white keyline), face measured from the reference sticker (slash/hook, X eye, heavier arc eye); 226 px wide, centred, top at y=180 |
-| "OS3" | **Power Grotesk Regular** (the font rabbit.tech serves via `--font-power-grotesk`) in **white `#FFFFFF`** (portrait.22; was orange), cap height 58 px |
-| "Thing" | **Figtree ExtraBold** (variable, wght 800) in **rabbit.tech brand orange `#FF4D06`** (portrait.22; was Spotify green). Source of the hex: rabbit.tech's homepage markup header class `bg-[#FF4D06] sm:bg-[#FF5705]`. Spotify Mix is Spotify's exclusive custom typeface (2024, Dinamo; "designed just for us", trials only) with no redistribution licence, so it is not bundled and Figtree stays as the free adjacent style; cap height 58 px aligned with "OS3" |
+| "OS3" | **Power Grotesk Regular** (the font rabbit.tech serves via `--font-power-grotesk`) in **solid white `#FFFFFF`** (1.3.1; portrait.22 was orange), cap height 58 px |
+| "Thing" | **Figtree ExtraBold** (variable, wght 800) in **rabbit.tech brand orange `#FF4D06`**, **outline only** (1.3.1). Source of the hex: rabbit.tech's homepage markup header class `bg-[#FF4D06] sm:bg-[#FF5705]`. Spotify Mix is Spotify's exclusive custom typeface (2024, Dinamo; "designed just for us", trials only) with no redistribution licence, so it is not bundled and Figtree stays as the free adjacent style; cap height 58 px aligned with "OS3" |
 | Wordmark | `OS3Thing` on one baseline (y=595), 4 px gap, ink box centred on x=240; ~371 px wide with >= 53 px side margins |
 
 The whole canvas is drawn at 3x supersampling with Pillow and downsampled

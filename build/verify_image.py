@@ -35,7 +35,7 @@ import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(HERE)
-OUT_VERSION = "1.3.0-portrait.32"
+OUT_VERSION = "1.3.1"
 # portrait.9 onward: the saved naming rule wants the image called OS3Thing
 OUT_NAME = "OS3Thing-%s.zip" % OUT_VERSION
 STOCK_VERSION = "1.3.0"
@@ -509,14 +509,16 @@ def main():
                 ["/etc/mira/ui/" + f for f in STOCK_UI_FILES
                  if f != "index.html"]
                 + ["/etc/mira/ui/assets"])
-            expect_meta = sorted(["/etc/mira/ui/index.html", "/etc/mira/version.txt",
+            # 1.3.1: version.txt is "v1.3.1\n", same 7-byte size as stock
+            # "v1.3.0\n" (content checked above), so it is not a size diff.
+            expect_meta = sorted(["/etc/mira/ui/index.html",
                                   "/etc/weston/weston.ini", "/etc/weston/background.png",
                                   "/etc/sv/go-librespot/run", "/usr/bin/go-librespot"])
             check("full rootfs tree: added paths are the new UI files (style, README, 8 app parts) + font + os3voice helper tree + symlinks",
                   added == expect_added, "added: " + ", ".join(added) if added else "")
             check("full rootfs tree: removed paths are exactly 17 stock files (2 JS, 4 Inter, 11 Noto) + assets/ dir",
                   removed == expect_removed, "removed %d" % len(removed))
-            check("full rootfs tree: mode/owner/size differs only for index.html, version.txt, weston.ini, background.png, go-librespot/run, go-librespot binary",
+            check("full rootfs tree: mode/owner/size differs only for index.html, weston.ini, background.png, go-librespot/run, go-librespot binary",
                   meta_changed == expect_meta,
                   ("changed: " + ", ".join(meta_changed)) if meta_changed != expect_meta else "")
             print("     rootfs tree: %d paths (stock %d, new %d)" % (

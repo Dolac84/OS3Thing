@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Headless checks for the OS3Thing portrait splash assets.
 
 Proves, without a device, that the two splash pictures are 480x800 and not
@@ -173,16 +173,20 @@ def main():
     check("ui/splash-outline.png == splash/splash-outline-480x800.png",
           os.path.isfile(ui_ol) and sha(open(ui_ol, "rb").read()) == sha(open(ol_path, "rb").read()))
 
-    def _mask(im):
+    def _mask(im, white_only=False):
         m = Image.new("L", (480, 800), 0)
         p, q = im.load(), m.load()
         for yy in range(480, 720):
             for xx in range(480):
-                if p[xx, yy] != (0x12, 0x12, 0x12):
+                v = p[xx, yy]
+                if white_only:
+                    if min(v) > 200 and max(v) - min(v) <= 16:
+                        q[xx, yy] = 255
+                elif v != (0x12, 0x12, 0x12):
                     q[xx, yy] = 255
         return m
 
-    fill_mask, ol_mask = _mask(wm), _mask(ol)
+    fill_mask, ol_mask = _mask(wm, white_only=True), _mask(ol)
     ol_n = sum(1 for v in ol_mask.getdata() if v)
     olpx = ol.load()
     # hollow: glyph interiors (fill eroded 2 px) must be mostly background in the
@@ -210,6 +214,33 @@ def main():
                     and olpx[xx, yy][2] < 90)
     check("outline keeps the colours: white 'OS3' and orange 'Thing'",
           white_ol > 200 and orange_ol > 200, "white %d px, orange %d px" % (white_ol, orange_ol))
+
+    # ---- 1.3.1: static logo has 'OS3' solid white and 'Thing' outline only ----
+    # 'OS3' glyph interiors in the static splash are solid white.
+    os3_core = fill_mask.filter(ImageFilter.MinFilter(5))
+    os3_core_n = sum(1 for v in os3_core.getdata() if v)
+    os3_core_white = sum(1 for yy in range(480, 720) for xx in range(480)
+                         if os3_core.getpixel((xx, yy)) and min(px[xx, yy]) > 235)
+    check("static 'OS3' letters are solid white",
+          os3_core_n > 500 and os3_core_white >= os3_core_n * 0.98,
+          "%d/%d core px white" % (os3_core_white, os3_core_n))
+    # 'Thing' glyph interiors in the static splash stay background (outline only).
+    thing_mask = Image.new("L", (480, 800), 0)
+    tm = thing_mask.load()
+    for yy in range(480, 720):
+        for xx in range(480):
+            v = px[xx, yy]
+            if v[0] > 200 and 40 < v[1] < 150 and v[2] < 90 and v[0] > v[1] + 80:
+                tm[xx, yy] = 255
+    # The static Thing is the same outline band as the outline layer; a solid
+    # Thing would cover far more pixels.
+    thing_n = sum(1 for v in thing_mask.getdata() if v)
+    ol_thing_n = sum(1 for yy in range(480, 720) for xx in range(480)
+                     if olpx[xx, yy][0] > 200 and 40 < olpx[xx, yy][1] < 150
+                     and olpx[xx, yy][2] < 90 and olpx[xx, yy][0] > olpx[xx, yy][1] + 80)
+    check("static 'Thing' letters are outline only (same band as the outline layer)",
+          thing_n > 2000 and abs(thing_n - ol_thing_n) <= thing_n * 0.10,
+          "static %d px vs outline %d px" % (thing_n, ol_thing_n))
 
     # ---- logo.dump ----
     logo = open(logo_path, "rb").read()

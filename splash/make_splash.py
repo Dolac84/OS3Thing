@@ -77,10 +77,10 @@ HEAD = "M 57.28 57.38 L 64.69 57.21 L 99.63 89.33 Q 100.79 90.73 100.79 93.26 L 
 # ui/index.html; slash/hook, X eye x2, heavier arc eye), stroke widths in the
 # 103x139 body space.
 FACE = [
-    ("M 12.4 104.38 C 12.5 102.93 13.5 101.93 14.9 101.93 C 16.2 101.93 17 103.2 17 105.1", 6.2),
-    ("M 22 112.18 L 28.6 119.43", 6.2),
-    ("M 28.6 112.18 L 22 119.43", 6.2),
-    ("M 39.8 115.8 C 40.4 113.81 42.8 113.17 45.4 113.17 C 47.9 113.26 50 115.08 50.2 119.07", 7.0),
+    ("M 12.4 104.38 C 12.5 102.93 13.5 101.93 14.9 101.93 C 16.2 101.93 17 103.2 17 105.1", 4.0),
+    ("M 22 112.18 L 28.6 119.43", 4.0),
+    ("M 28.6 112.18 L 22 119.43", 4.0),
+    ("M 39.8 115.8 C 40.4 113.81 42.8 113.17 45.4 113.17 C 47.9 113.26 50 115.08 50.2 119.07", 4.6),
 ]
 LINE = 6.2            # black outline weight in body units (6% of mark width)
 CREAM = (0xEB, 0xE8, 0xE2)   # #EBE8E2
@@ -289,8 +289,10 @@ def render(with_mascot=True):
 
     fp, ff, x, base, w_p, gap = wordmark_layout()
     # portrait.22: "OS3" is white, "Thing" is rabbit.tech orange #FF4D06
+    # 1.3.1: static logo shows "OS3" solid white and "Thing" outline only.
     dr.text((x, base), "OS3", font=fp, fill=WHITE, anchor="ls")
-    dr.text((x + w_p + gap, base), "Thing", font=ff, fill=ORANGE, anchor="ls")
+    thing_out = _outline_band(_wordmark_mask("Thing", ff, x + w_p + gap, base), OUTLINE_R)
+    img.paste(Image.new("RGB", (W * SS, H * SS), ORANGE), (0, 0), thing_out)
 
     return img.resize((W, H), Image.LANCZOS)
 
