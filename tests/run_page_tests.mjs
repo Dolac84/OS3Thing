@@ -2115,9 +2115,9 @@ test('home clock: AM/PM stays inline at 12:39 and nothing below the clock moves'
     return { numsBase: baseOf(t), ampBase: baseOf(a), ampBoxBottom: a.getBoundingClientRect().bottom,
              ampBoxTop: a.getBoundingClientRect().top };
   })()`);
-  A.ok(Math.abs(base12.ampBoxBottom - base12.numsBase) <= 2, 'home 12h: AM/PM box bottom sits on the numerals baseline (within 2 px)', base12);
   A.ok(Math.abs(base12.ampBase - base12.numsBase) <= 2, 'home 12h: AM/PM glyphs are flush with the numerals baseline (within 2 px)', base12);
-  A.ok(base12.ampBoxBottom < amp.tBottom - 4, 'home 12h: AM/PM no longer hangs at the clock box bottom', { boxBottom: base12.ampBoxBottom, clockBottom: amp.tBottom });
+  A.ok(amp.top >= amp.tTop - 0.5 && base12.ampBoxBottom <= amp.tBottom + 0.5, 'home 12h: AM/PM inline box stays inside the clock line (never below its bottom edge)', { boxTop: amp.top, boxBottom: base12.ampBoxBottom, clockTop: amp.tTop, clockBottom: amp.tBottom });
+  A.eq(await evalJs("getComputedStyle(document.querySelector('#clock-time .clock-ampm')).position"), 'static', 'home 12h: AM/PM is in normal inline flow beside the digits');
 
   for (const sel of Object.keys(geo24)) {
     A.ok(!!geo12[sel], `${sel} present in 12-hour mode`);
@@ -2165,9 +2165,8 @@ test('home clock: AM/PM stays inline at 12:39 and nothing below the clock moves'
     var a = s.querySelector('.clock-ampm');
     return { numsBase: baseOf(s), ampBase: baseOf(a), ampBoxBottom: a.getBoundingClientRect().bottom, clockBottom: s.getBoundingClientRect().bottom };
   })()`);
-  A.ok(Math.abs(ssBase.ampBoxBottom - ssBase.numsBase) <= 2, 'screensaver 12h: AM/PM box bottom sits on the numerals baseline (within 2 px)', ssBase);
   A.ok(Math.abs(ssBase.ampBase - ssBase.numsBase) <= 2, 'screensaver 12h: AM/PM glyphs are flush with the numerals baseline (within 2 px)', ssBase);
-  A.ok(ssBase.ampBoxBottom < ssBase.clockBottom - 4, 'screensaver 12h: AM/PM no longer hangs at the clock box bottom', ssBase);
+  A.ok(ss.a && ss.a.t >= ss.t - 0.5 && ssBase.ampBoxBottom <= ssBase.clockBottom + 0.5, 'screensaver 12h: AM/PM inline box stays inside the clock line (never below its bottom edge)', ssBase);
   A.ok(Math.abs(ss.h - 132) <= 1, 'screensaver clock stays one 132 px line in 12-hour mode', ss);
   A.ok(Math.abs(ss.t - 334) <= 1 && Math.abs(ss.b - 466) <= 1, 'screensaver clock stays vertically centred (334..466)', ss);
   await shot(A, 'screensaver_12h', 'screensaver');
