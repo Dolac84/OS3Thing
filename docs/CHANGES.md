@@ -2095,3 +2095,10 @@ adds the source picker on top of portrait.30's phone media strip. Output zip
 - `build_image.py` gained `OVERLAY_CONFIG_FILES` (0644 files that replace stock configs, same debugfs path as data files); `verify_image.py` checks the conf matches the overlay, is 0644, and disables all 13 audio/call modules while leaving `network` enabled.
 - Also included from 1.4.8: the OS3 card is labelled as a gateway chat, separate from OS3 chats (ui/app-os3.js).
 - Not verified on hardware: the phone-side headset behaviour is only visible when pairing a real phone with a flashed device. Expect the phone's "calls/headset" entry for Mira to disappear; if it is already paired, the phone may need to forget and re-pair Mira for the updated services to be read.
+
+## 1.4.10 - Rebirth theme (third skin)
+
+- Added the r1 REBIRTH theme as a third skin in the theme switch; the switch cycles WinThing > Mira > Rebirth.
+- Flat off-white ground `#F2EDE4`, ink `#111111`, Rabbit Tech orange `#FF4D06` accent; no bevels, no sky.
+- T.E. influences: big numerals, small uppercase labels, plain soft-key blocks.
+- Page harness 70/70, Chrome 69 compat PASS, splash check 24/24, verify_image.py 40/40, two builds byte-identical.

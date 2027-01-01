@@ -3257,7 +3257,8 @@ test('os3: card uses the device gateway key, sends a prompt on the gateway socke
     'page read the device gateway key over loopback');
   A.eq(mock.requests.some((r) => r.path === '/os3/status'), false, 'page never calls the phone bridge');
   A.ok(mock.os3WsOpen >= 1, 'page opens the device gateway socket itself');
-  A.eq(await isVisible('#os3-note'), false, 'no setup note once connected');
+  A.eq(await isVisible('#os3-note'), true, 'gateway chat label shown once connected');
+  A.ok((await textOf('#os3-note')).indexOf('Gateway chat') !== -1, 'gateway chat label text');
   A.eq(await evalJs(`!!document.querySelector('#card-os3 input, #card-os3 textarea, #os3-input, #os3-send, .os3-compose')`), false,
     'OS3 card has no text box or Send button');
   const geo = await evalJs(`(function(){ var i=document.getElementById('os3-mic').getBoundingClientRect(); var n=document.getElementById('nav').getBoundingClientRect(); return { ib: Math.round(i.bottom), nt: Math.round(n.top), it: Math.round(i.top) }; })()`);

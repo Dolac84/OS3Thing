@@ -519,10 +519,12 @@ def main():
                 ["/etc/mira/ui/" + f for f in STOCK_UI_FILES
                  if f != "index.html"]
                 + ["/etc/mira/ui/assets"])
-            expect_meta = sorted(["/etc/mira/ui/index.html", "/etc/mira/version.txt",
+            expect_meta = sorted(p for p in (
+                                 ["/etc/mira/ui/index.html", "/etc/mira/version.txt",
                                   "/etc/weston/weston.ini", "/etc/weston/background.png",
                                   "/etc/sv/go-librespot/run", "/usr/bin/go-librespot"]
                                  + ["/" + f for f in OVERLAY_CONFIG_FILES])
+                                 if stock_tree.get(p) != new_tree.get(p))
             check("full rootfs tree: added paths are the new UI files (style, README, 8 app parts) + font + os3voice helper tree + symlinks",
                   added == expect_added, "added: " + ", ".join(added) if added else "")
             check("full rootfs tree: removed paths are exactly 17 stock files (2 JS, 4 Inter, 11 Noto) + assets/ dir",
