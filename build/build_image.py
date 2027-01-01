@@ -43,7 +43,7 @@ PROJECT = os.path.dirname(HERE)
 
 # --- stock Mira 1.3.0 facts (see docs/UPSTREAM.md) ---------------------------
 STOCK_VERSION = "1.3.0"
-OUT_VERSION = "1.4.7"
+OUT_VERSION = "1.4.9"
 # portrait.9 onward: the saved naming rule wants the image called OS3Thing
 OUT_NAME = "OS3Thing-%s.zip" % OUT_VERSION
 # portrait.18: the dashboard page is split into plain-script parts (no bundler,
@@ -106,6 +106,12 @@ OVERLAY_DATA_FILES = [
     "etc/os3voice/wake/oi_fuckwhit.tflite",
     "etc/os3voice/keywww/os3.ps1", # portrait.11: Windows handover script served over USB
     "etc/os3voice/keywww/index.html", # OS3Thing: static browser key-entry page (served at /)
+]
+# 1.4.9: stock config files replaced with mode 0644 (not scripts, not new data).
+# etc/sv/bluetoothd/conf: BlueZ 5.86 -P is noplugin; disable the audio/call
+# modules (hfp, a2dp, avrcp, LE-audio) and keep the network (PAN) module.
+OVERLAY_CONFIG_FILES = [
+    "etc/sv/bluetoothd/conf",
 ]
 # runit enables a service by a symlink in the current runlevel directory.
 # Every stock /etc/sv/<svc> also carries `supervise -> /run/runit/supervise.<svc>`
@@ -286,6 +292,7 @@ def check_no_cr(paths, what):
 def check_overlay_completeness(overlay):
     """Fail if any file under overlay/ is not covered by a build copy list."""
     accounted = set(OVERLAY_EXTRA_FILES) | set(OVERLAY_REPLACED_FILES) | set(OVERLAY_DATA_FILES)
+    accounted |= set(OVERLAY_CONFIG_FILES)
     accounted |= {"etc/weston/weston.ini", "etc/weston/background.png",
                   "etc/mira/version.txt"}
     all_files, _dirs = walk_tree(overlay)
@@ -416,7 +423,8 @@ def main():
     # unrunnable shebang on busybox (the 1.4.1-1.4.3 static-splash bug).
     ui_files_snapshot, _ = walk_tree(ui_dir)
     cr_paths = [os.path.join(overlay, rel.replace("/", os.sep))
-                for rel in OVERLAY_EXTRA_FILES + OVERLAY_REPLACED_FILES + OVERLAY_DATA_FILES]
+                for rel in OVERLAY_EXTRA_FILES + OVERLAY_REPLACED_FILES + OVERLAY_DATA_FILES
+                + OVERLAY_CONFIG_FILES]
     cr_paths += [weston_overlay, version_overlay]
     cr_paths += [os.path.join(ui_dir, f.replace("/", os.sep)) for f in ui_files_snapshot]
     check_no_cr(cr_paths, "overlay/ui")
@@ -559,6 +567,10 @@ def main():
         src = os.path.join(overlay, rel.replace("/", os.sep))
         if not os.path.isfile(src):
             raise SystemExit("overlay missing: %s" % src)
+    for rel in OVERLAY_CONFIG_FILES:
+        src = os.path.join(overlay, rel.replace("/", os.sep))
+        if not os.path.isfile(src):
+            raise SystemExit("overlay missing: %s" % src)
     wake_manifest = json.load(open(os.path.join(overlay, "etc", "os3voice", "wake", "manifest.json"),
                                   encoding="utf-8"))
     if len(wake_manifest.get("models", [])) != 7:
@@ -581,7 +593,7 @@ def main():
         cmds.append("cd /" + parent)
         cmds.append('write "%s" %s' % (fwd(src), name))
         cmds.append("set_inode_field /%s mode 0100755" % rel)
-    for rel in OVERLAY_DATA_FILES:
+    for rel in OVERLAY_DATA_FILES + OVERLAY_CONFIG_FILES:
         src = os.path.join(overlay, rel.replace("/", os.sep))
         parent, _, name = rel.rpartition("/")
         cmds.append("rm /" + rel)
@@ -594,6 +606,7 @@ def main():
     # deterministic inode times for every inode the patch touched
     touched_dirs = ["/etc/mira", "/etc/mira/ui", "/etc/weston", "/etc/sv",
                     "/etc/sv/go-librespot", "/etc/sv/os3voice",
+                    "/etc/sv/bluetoothd",
                     "/etc/runit/runsvdir/default", "/usr/sbin"] + \
         ["/etc/mira/ui/" + d for d in new_dirs] + \
         ["/" + d for d in OVERLAY_EXTRA_DIRS] + \
@@ -605,6 +618,7 @@ def main():
         ["/" + f for f in OVERLAY_EXTRA_FILES] + \
         ["/" + f for f in OVERLAY_REPLACED_FILES] + \
         ["/" + f for f in OVERLAY_DATA_FILES] + \
+        ["/" + f for f in OVERLAY_CONFIG_FILES] + \
         ["/" + s for s in OVERLAY_SYMLINKS]
     for p in touched_dirs + touched_files:
         for field in ("atime", "mtime", "ctime", "crtime"):
@@ -637,6 +651,7 @@ def main():
               + ["/" + f for f in OVERLAY_EXTRA_FILES]
               + ["/" + f for f in OVERLAY_REPLACED_FILES]
               + ["/" + f for f in OVERLAY_DATA_FILES]
+              + ["/" + f for f in OVERLAY_CONFIG_FILES]
               + ["/" + s for s in OVERLAY_SYMLINKS]
               + touched_files):
         stat_inode(p)
@@ -679,7 +694,7 @@ def main():
         st = debugfs(debugfs_exe, env, rootfs, cmd="stat /" + rel).stdout
         if not re.search(r"Mode:\s+0755", st):
             raise SystemExit("overlay file is not mode 0755 after patch: /%s\n%s" % (rel, st[-400:]))
-    for rel in OVERLAY_DATA_FILES:
+    for rel in OVERLAY_DATA_FILES + OVERLAY_CONFIG_FILES:
         out = os.path.join(work, "check_" + rel.replace("/", "_"))
         debugfs(debugfs_exe, env, rootfs, cmd="dump /%s %s" % (rel, fwd(out)))
         if sha256_file(out) != sha256_file(os.path.join(overlay, rel.replace("/", os.sep))):

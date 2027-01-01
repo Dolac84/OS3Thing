@@ -1,0 +1,4 @@
+# BlueZ 5.86: -P is "noplugin" (modules NOT to load); -p is "plugin" (only these).
+# OS3Thing 1.4.9: disable every audio/call module so the phone sees Mira only as
+# a PAN (network) peer, never as a headset. The network module (PAN) stays loaded.
+OPTS="-P hfp,a2dp,avrcp,bap,bass,csip,mcp,ccp,vcp,micp,tmap,gmap,asha"

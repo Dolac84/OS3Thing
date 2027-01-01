@@ -40,7 +40,7 @@ sys.path.insert(0, HERE)
 # the verifier cannot drift from what build_image.py actually copies.
 from build_image import (  # noqa: E402
     OUT_VERSION, OUT_NAME, OVERLAY_EXTRA_FILES, OVERLAY_REPLACED_FILES,
-    OVERLAY_DATA_FILES, OVERLAY_EXTRA_DIRS, OVERLAY_SYMLINKS, UI_JS_FILES,
+    OVERLAY_DATA_FILES, OVERLAY_CONFIG_FILES, OVERLAY_EXTRA_DIRS, OVERLAY_SYMLINKS, UI_JS_FILES,
     has_cr,
 )
 STOCK_VERSION = "1.3.0"
@@ -413,7 +413,7 @@ def main():
             # LF guard: a CR in any text file shipped into the image breaks
             # busybox CGI shebangs (the 1.4.1-1.4.3 static-splash bug).
             cr_bad = []
-            for rel in OVERLAY_REPLACED_FILES + OVERLAY_EXTRA_FILES + OVERLAY_DATA_FILES:
+            for rel in OVERLAY_REPLACED_FILES + OVERLAY_EXTRA_FILES + OVERLAY_DATA_FILES + OVERLAY_CONFIG_FILES:
                 got = dump(a_path, rel)
                 if os.path.isfile(got) and has_cr(got):
                     cr_bad.append("/" + rel)
@@ -452,6 +452,36 @@ def main():
                     wake_ok = False
             check("wake models + handover script: 7 TFLite + manifest + os3.ps1, 0644, hashes match overlay + manifest",
                   wake_ok, "; ".join(wake_detail))
+            # 1.4.9: bluetoothd conf replaces stock; BlueZ 5.86 -P is noplugin,
+            # so the audio/call modules are disabled and the network (PAN) one stays.
+            bt_ok = True
+            bt_detail = ""
+            for rel in OVERLAY_CONFIG_FILES:
+                exp = os.path.join(PROJECT, "overlay", rel.replace("/", os.sep))
+                got = dump(a_path, rel)
+                exp_txt = open(exp, encoding="utf-8").read()
+                got_txt = open(got, encoding="utf-8").read()
+                st = run([debugfs_exe, "-R", "stat /" + rel, a_path], env).stdout
+                if got_txt != exp_txt or has_cr(got) or re.search(r"Mode:\s+0644", st) is None:
+                    bt_ok = False
+                if rel == "etc/sv/bluetoothd/conf":
+                    m = re.search(r'OPTS="([^"]*)"', got_txt)
+                    if not m:
+                        bt_ok = False
+                    else:
+                        opts = m.group(1).split()
+                        noplug = ""
+                        if "-P" in opts:
+                            noplug = opts[opts.index("-P") + 1]
+                        names = noplug.split(",")
+                        audio = [n for n in names if n in
+                                 ("hfp", "a2dp", "avrcp", "bap", "bass", "csip", "mcp",
+                                  "ccp", "vcp", "micp", "tmap", "gmap", "asha")]
+                        bt_detail = "-P " + noplug
+                        if len(audio) != 13 or any(n in ("network", "input") for n in names):
+                            bt_ok = False
+            check("bluetoothd conf: 0644, matches overlay, disables all audio/call modules via -P (noplugin), keeps network",
+                  bt_ok, bt_detail)
             stock_wake_kept = sha256_file(dump(a_path, "usr/share/mira/voice/models/hey_mira.tflite")) == \
                 sha256_file(dump(stock_a, "usr/share/mira/voice/models/hey_mira.tflite"))
             check("stock hey_mira.tflite is untouched (default wake model unchanged)", stock_wake_kept)
@@ -491,7 +521,8 @@ def main():
                 + ["/etc/mira/ui/assets"])
             expect_meta = sorted(["/etc/mira/ui/index.html", "/etc/mira/version.txt",
                                   "/etc/weston/weston.ini", "/etc/weston/background.png",
-                                  "/etc/sv/go-librespot/run", "/usr/bin/go-librespot"])
+                                  "/etc/sv/go-librespot/run", "/usr/bin/go-librespot"]
+                                 + ["/" + f for f in OVERLAY_CONFIG_FILES])
             check("full rootfs tree: added paths are the new UI files (style, README, 8 app parts) + font + os3voice helper tree + symlinks",
                   added == expect_added, "added: " + ", ".join(added) if added else "")
             check("full rootfs tree: removed paths are exactly 17 stock files (2 JS, 4 Inter, 11 Noto) + assets/ dir",
