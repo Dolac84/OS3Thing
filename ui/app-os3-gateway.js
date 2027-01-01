@@ -4,7 +4,9 @@
  * The key lives only in this closure. It is read from the loopback voice helper
  * (/cgi-bin/os3key?gateway=1) and is never put in state, DOM, logs or URLs.
  * Socket: wss://os3.rabbit.tech/ws, init {accessToken, channel:'gw:<id>'}.
- * Sends:  POST https://os3.rabbit.tech/api/v1/messages (Bearer + Idempotency-Key).
+ * Sends:  chat.message frames on that socket (clientMessageId = idempotency key).
+ *         No HTTP POST: os3.rabbit.tech sends no CORS headers, so a browser
+ *         fetch from the device page is blocked.
  * Replies arrive on the socket as chat.message frames.
  */
 (function (CT) {
@@ -188,28 +190,25 @@
     ws.onerror = function () { /* onclose follows */ };
   }
 
+  // Send over the gateway socket. The page is served from http://127.0.0.1 and
+  // os3.rabbit.tech answers no CORS headers (its preflight is a bare 404), so a
+  // browser fetch to /api/v1/messages is blocked before it leaves the device.
+  // A socket `chat.message` frame is the documented same thing and needs no
+  // CORS; the reply comes back on the same socket with replyTo = clientMessageId.
   function send(text) {
     if (!deviceActive || !deviceKey) return Promise.resolve({ ok: false, error: 'no key' });
+    if (!gwWs || !gwReady || gwWs.readyState !== 1) return Promise.resolve({ ok: false, error: 'not connected' });
     seq += 1;
-    var idem = 'ct-' + Date.now().toString(36) + '-' + seq;
-    return fetchWithTimeout(OS3_BASE + '/api/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Authorization': 'Bearer ' + deviceKey,
-        'Idempotency-Key': idem,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({ text: text })
-    }, 12000).then(function (res) {
-      return res.json().catch(function () { return {}; }).then(function (d) {
-        if (!res.ok) {
-          var code = d && d.error && d.error.code;
-          return { ok: false, error: code || ('http_' + res.status) };
-        }
-        if (!d || !d.messageId) return { ok: false, error: 'bad response' };
-        return { ok: true, id: d.messageId, delivered: d.delivered !== false };
-      });
-    });
+    var cid = 'ct-' + Date.now().toString(36) + '-' + seq;
+    try {
+      gwWs.send(JSON.stringify({
+        type: 'chat.message', version: 1, timestamp: Date.now(),
+        text: text, clientMessageId: cid
+      }));
+    } catch (e) {
+      return Promise.resolve({ ok: false, error: 'socket write failed' });
+    }
+    return Promise.resolve({ ok: true, id: cid, delivered: true });
   }
 
   CT.os3GwProbe = probe;

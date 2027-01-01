@@ -242,8 +242,6 @@
     'card-home', 'card-playing', 'card-os3',
     'np-art', 'np-title', 'np-artist', 'np-album', 'np-spectrum', 'np-progress-fill', 'np-elapsed',
     'np-duration', 'np-play', 'np-prev', 'np-next', 'np-device',
-    'np-phone', 'np-phone-src', 'np-phone-state', 'np-phone-art', 'np-phone-title', 'np-phone-artist',
-    'np-phone-prev', 'np-phone-play', 'np-phone-next', 'np-phone-fwd',
     'np-empty-title', 'np-empty-sub',
     'np-lyrics-track', 'np-lyrics-scroll', 'np-lyrics-lines', 'np-lyrics-empty',
     'np-lyrics-empty-title', 'np-lyrics-empty-sub',

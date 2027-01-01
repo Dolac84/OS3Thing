@@ -10,7 +10,7 @@
   var VOICE_POLL_ACTIVE_MS = CT.VOICE_POLL_ACTIVE_MS; var VOICE_POLL_MS = CT.VOICE_POLL_MS; var fetchWithTimeout = CT.fetchWithTimeout; var os3AuthPresent = CT.os3AuthPresent;
   var os3Connect = CT.os3Connect; var os3Push = CT.os3Push; var os3Send = CT.os3Send; var os3SetStatus = CT.os3SetStatus;
   var renderClock = CT.renderClock; var renderHearts = CT.renderHearts; var renderHome = CT.renderHome; var renderHotwordSheet = CT.renderHotwordSheet;
-  var renderOs3 = CT.renderOs3; var renderOverlays = CT.renderOverlays; var renderPlaying = CT.renderPlaying; var renderPhone = CT.renderPhone; var renderRebootPrompt = CT.renderRebootPrompt;
+  var renderOs3 = CT.renderOs3; var renderOverlays = CT.renderOverlays; var renderPlaying = CT.renderPlaying; var renderRebootPrompt = CT.renderRebootPrompt;
   var renderStatus = CT.renderStatus; var renderVoice = CT.renderVoice; var renderWeather = CT.renderWeather; var state = CT.state;
   var voiceCtl = CT.voiceCtl; var voiceEnabled = CT.voiceEnabled; var voiceRunSpotify = CT.voiceRunSpotify;
 
@@ -158,7 +158,6 @@
     renderHearts();
     renderVoice();
     renderPlaying();
-    renderPhone();
     renderStatus();
     renderOverlays();
     renderOs3();

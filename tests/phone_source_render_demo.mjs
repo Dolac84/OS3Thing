@@ -1,4 +1,4 @@
-// Demo-only render proof for the phone media-helper source strip on the playing card.
+// Demo-only render proof for the phone media-helper source on the playing card.
 // Starts: static server for ui/, a stub of the phone helper (GET /session, /art, POST /command),
 // a dead-simple Mira daemon stub (204 = nothing playing), then drives the repo's Chromium 69
 // over CDP, takes a screenshot and clicks the phone transport buttons.
@@ -189,18 +189,15 @@ async function main() {
     const probe = await cdp.send('Runtime.evaluate', {
       expression: `(function(){
         var q=function(id){return document.getElementById(id);};
-        var art=q('np-phone-art');
+        var art=q('np-art');
         return {
           phoneState: window.__ct && window.__ct.state ? window.__ct.state.phone.state : null,
-          hidden: q('np-phone') ? q('np-phone').hidden : null,
-          src: q('np-phone-src') ? q('np-phone-src').textContent : null,
-          state: q('np-phone-state') ? q('np-phone-state').textContent : null,
-          title: q('np-phone-title') ? q('np-phone-title').textContent : null,
-          artist: q('np-phone-artist') ? q('np-phone-artist').textContent : null,
+          stripGone: !q('np-phone') && !document.querySelector('.np-phone, .np-phone-btn'),
+          title: q('np-title') ? q('np-title').textContent : null,
+          artist: q('np-artist') ? q('np-artist').textContent : null,
+          device: q('np-device') ? q('np-device').textContent : null,
           art: art ? art.getAttribute('src') : null,
           artLoaded: art ? (art.complete && art.naturalWidth > 0) : false,
-          playLabel: q('np-phone-play') ? q('np-phone-play').textContent : null,
-          buttons: ['np-phone-prev','np-phone-play','np-phone-next','np-phone-fwd'].map(function(id){ return q(id) ? q(id).textContent : null; }),
           card: window.__dash ? window.__dash.card : null
         };
       })()`, returnByValue: true
@@ -213,14 +210,14 @@ async function main() {
     fs.writeFileSync(OUT, Buffer.from(shot.data, 'base64'));
     console.log('SHOT ' + OUT);
 
-    // Click play/pause and next on the phone strip; the stub logs the POST bodies.
-    await cdp.send('Runtime.evaluate', { expression: `document.getElementById('np-phone-play').click(); true` });
+    // Click play/pause and next on the main card; the stub logs the POST bodies.
+    await cdp.send('Runtime.evaluate', { expression: `document.getElementById('np-play').click(); true` });
     await sleep(400);
-    await cdp.send('Runtime.evaluate', { expression: `document.getElementById('np-phone-next').click(); true` });
+    await cdp.send('Runtime.evaluate', { expression: `document.getElementById('np-next').click(); true` });
     await sleep(400);
     console.log('COMMANDS ' + JSON.stringify(cmdLog));
 
-    const ok = probeValue && probeValue.hidden === false && probeValue.phoneState === 'ok' &&
+    const ok = probeValue && probeValue.stripGone === true && probeValue.phoneState === 'ok' &&
       /Hell/.test(probeValue.title || '') && probeValue.artLoaded === true &&
       cmdLog.length >= 2 && cmdLog[0].action === 'playpause' && cmdLog[1].action === 'next' &&
       cmdLog[0].package === 'com.audible.application';
