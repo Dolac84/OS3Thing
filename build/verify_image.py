@@ -77,11 +77,9 @@ STOCK_UI_FILES = [
 INTER_FONTS = ["fonts/Inter-Bold.woff2", "fonts/Inter-Medium.woff2",
                "fonts/Inter-Regular.woff2", "fonts/Inter-SemiBold.woff2"]
 UI_FONT_FILES = ["PowerGrotesk-Regular.otf"]
-# portrait.25: splash-bg.png is the boot splash wordmark (no rabbit) behind the
-# page's animated boot splash; src is splash/splash-wordmark-480x800.png.
-# portrait.26: splash-outline.png is that wordmark hollow (fill start state),
-# src is splash/splash-outline-480x800.png.
-UI_ASSET_FILES = ["splash-bg.png", "splash-outline.png"]
+# portrait.31: splash-bg.png is the page's static boot splash; src is
+# splash/splash-480x800.png (same still as U-Boot/weston).
+UI_ASSET_FILES = ["splash-bg.png"]
 UI_TOP_FILES = ["index.html", "style.css", "README.md"] + list(UI_JS_FILES) + UI_ASSET_FILES
 
 
@@ -395,7 +393,7 @@ def main():
             check("all UI files are 0644 root:root; /etc/mira/ui and fonts/ are 0755 dirs",
                   files_ok and dirs_ok)
 
-            check("UI tree has exactly our 13 top-level files (index, style, README, 8 app parts, splash-bg.png, splash-outline.png) + fonts/ (Power Grotesk), no stock JS/Noto",
+            check("UI tree has exactly our 12 top-level files (index, style, README, 8 app parts, splash-bg.png) + fonts/ (Power Grotesk), no stock JS/Noto",
                   set(modes) == set(UI_TOP_FILES) | {"fonts"}
                   and set(modes_fonts) == set(UI_FONT_FILES),
                   str(sorted(modes_fonts)))

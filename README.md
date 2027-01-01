@@ -796,13 +796,11 @@ is `cache\mira_firmware_v1.3.0.zip` (SHA-256 checked).
 cd C:\Users\nonmi\OS3\projects\carthing-portrait
 python build\build_image.py             :: rootfs patch + voice helper + wake models + splash + daemon -> output\OS3Thing-1.3.0-portrait.28.zip
 python build\verify_image.py            :: 38 checks on the output zip (all pass)
-python splash\check_splash.py           :: 27 checks on the splash PNG/BMP/logo.dump (+ wordmark-only and outline PNGs)
-python splash\make_splash.py            :: re-render splash + splash-wordmark-480x800.png + splash-outline-480x800.png (copy to ui/splash-bg.png, ui/splash-outline.png)
+python splash\check_splash.py           :: checks on the static splash PNG/BMP/logo.dump (wordmark: white solid OS3, orange outline Thing)
+python splash\make_splash.py            :: re-render the static splash (copy splash-480x800.png to ui/splash-bg.png)
 node tests\compat_check.mjs             :: Chrome 69 feature scan of ui\ (0 violations)
-node tests\run_page_tests.mjs           :: Chromium 69 headless at 480x800, 68 tests (incl. themes)
-node tests\run_boot_splash_preview.mjs  :: headless 480x800 frames of fill -> stamp -> burst (boot_splash_fill/frame-00..13.png, t=0..1700 ms)
-python tests\make_boot_splash_gif.py    :: assemble those frames -> tests\screenshots\boot_splash_fill.gif
-python tests\make_mascot_sheet.py       :: mascot_vs_reference / mascot_face_closeup / mascot_hats_closeup sheets
+node tests\run_page_tests.mjs           :: Chromium 69 headless at 480x800, page tests (incl. themes)
+python tests\make_mascot_sheet.py       :: mascot_vs_reference / mascot_face_closeup sheets
 node tests\run_voice_helper_test.mjs    :: voice helper + CGI protocol (incl. os3key) vs stub wake/ASR/curl (56 checks)
 node tests\probe_os3_webui.mjs          :: Chromium 69 probe of https://os3.rabbit.tech (cannot-load)
 python build\tools\mirror_project.py    :: sync the deliverable mirror (C:\Users\nonmi\OS3\carthing-mira-os3)

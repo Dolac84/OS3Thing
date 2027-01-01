@@ -150,66 +150,48 @@ def main():
           all(abs(a - b) <= 12 for a, b in zip(oavg, (0xFF, 0x4D, 0x06))),
           "avg %s" % (oavg,))
 
-    # ---- portrait.25: wordmark-only picture for the page's animated splash ----
-    wm_path = os.path.join(HERE, "splash-wordmark-480x800.png")
+    # ---- portrait.31: page static splash asset == the still splash ----
     ui_bg = os.path.join(PROJECT, "ui", "splash-bg.png")
-    wm = Image.open(wm_path).convert("RGB")
-    check("wordmark-only PNG is 480x800 and flat #121212 where the rabbit was",
-          wm.size == (480, 800) and all(wm.getpixel((x, y)) == (0x12, 0x12, 0x12)
-                                        for y in range(160, 500, 8) for x in range(60, 420, 8)),
-          str(wm.size))
-    check("wordmark-only PNG matches the full splash below y=500 (identical wordmark)",
-          all(wm.getpixel((x, y)) == px[x, y] for y in range(500, 800) for x in range(480)))
-    check("ui/splash-bg.png == splash/splash-wordmark-480x800.png",
-          os.path.isfile(ui_bg) and sha(open(ui_bg, "rb").read()) == sha(open(wm_path, "rb").read()))
+    check("ui/splash-bg.png == splash/splash-480x800.png (page static splash)",
+          os.path.isfile(ui_bg) and sha(open(ui_bg, "rb").read()) == sha(open(png_path, "rb").read()))
+    check("obsolete animated-splash assets are gone (splash-outline.png, splash-wordmark)",
+          not os.path.exists(os.path.join(PROJECT, "ui", "splash-outline.png"))
+          and not os.path.exists(os.path.join(HERE, "splash-wordmark-480x800.png"))
+          and not os.path.exists(os.path.join(HERE, "splash-outline-480x800.png")))
 
-    # ---- portrait.26: hollow wordmark for the fill start state ----
-    ol_path = os.path.join(HERE, "splash-outline-480x800.png")
-    ui_ol = os.path.join(PROJECT, "ui", "splash-outline.png")
-    ol = Image.open(ol_path).convert("RGB")
-    check("outline PNG is 480x800 on #121212",
-          ol.size == (480, 800) and ol.getpixel((0, 0)) == (0x12, 0x12, 0x12)
-          and ol.getpixel((479, 799)) == (0x12, 0x12, 0x12))
-    check("ui/splash-outline.png == splash/splash-outline-480x800.png",
-          os.path.isfile(ui_ol) and sha(open(ui_ol, "rb").read()) == sha(open(ol_path, "rb").read()))
-
-    def _mask(im):
-        m = Image.new("L", (480, 800), 0)
-        p, q = im.load(), m.load()
-        for yy in range(480, 720):
-            for xx in range(480):
-                if p[xx, yy] != (0x12, 0x12, 0x12):
-                    q[xx, yy] = 255
-        return m
-
-    fill_mask, ol_mask = _mask(wm), _mask(ol)
-    ol_n = sum(1 for v in ol_mask.getdata() if v)
-    olpx = ol.load()
-    # hollow: glyph interiors (fill eroded 2 px) must be mostly background in the
-    # outline image; only the stroke band may carry ink there
-    inner = fill_mask.filter(ImageFilter.MinFilter(5))
-    inner_n = sum(1 for v in inner.getdata() if v)
-    dark_in = sum(1 for yy in range(480, 720) for xx in range(480)
-                  if inner.getpixel((xx, yy)) and max(olpx[xx, yy]) < 45)
-    check("outline letters are hollow (glyph interiors left at #121212)",
-          ol_n > 5000 and dark_in > inner_n * 0.25,
-          "%d/%d interior px still background, outline %d px" % (dark_in, inner_n, ol_n))
-    # the outline sits on the filled wordmark's contour: dilating the outline by
-    # 4 px must cover the contour band of the fill
-    contour = ImageChops.subtract(fill_mask, fill_mask.filter(ImageFilter.MinFilter(13)))
-    covered = ImageChops.multiply(contour, ol_mask.filter(ImageFilter.MaxFilter(9)))
-    contour_n = sum(1 for v in contour.getdata() if v)
-    covered_n = sum(1 for v in covered.getdata() if v)
-    check("outline traces the filled wordmark contour (dilated outline covers the edge)",
-          contour_n > 0 and covered_n >= contour_n * 0.95,
-          "%d/%d contour px covered" % (covered_n, contour_n))
-    white_ol = sum(1 for yy in range(480, 720) for xx in range(480)
-                   if olpx[xx, yy][0] > 180 and olpx[xx, yy][1] > 180 and olpx[xx, yy][2] > 180)
-    orange_ol = sum(1 for yy in range(480, 720) for xx in range(480)
-                    if olpx[xx, yy][0] > 180 and olpx[xx, yy][1] > 40 and olpx[xx, yy][1] < 150
-                    and olpx[xx, yy][2] < 90)
-    check("outline keeps the colours: white 'OS3' and orange 'Thing'",
-          white_ol > 200 and orange_ol > 200, "white %d px, orange %d px" % (white_ol, orange_ol))
+    # ---- wordmark: "OS3" solid filled white; "Thing" orange outline (hollow) ----
+    # Build the same glyph masks the renderer uses and inspect each half.
+    import make_splash as ms
+    fp, ff, wx, wbase, w_p, wgap = ms.wordmark_layout()
+    os3_mask = ms._wordmark_mask("OS3", fp, wx, wbase)
+    thing_mask = ms._wordmark_mask("Thing", ff, wx + w_p + wgap, wbase)
+    # interiors away from the antialias edge: OS3 is filled, so erode its glyph;
+    # Thing is outline only, so its interior is the glyph minus the stroke band.
+    os3_in = os3_mask.filter(ImageFilter.MinFilter(9))
+    thing_band = ms._outline_band(thing_mask, ms.OUTLINE_R)
+    thing_in = ImageChops.subtract(thing_mask, thing_band)
+    # sample at full resolution against the downsampled masks
+    def _down(m):
+        return m.resize((480, 800), Image.LANCZOS).point(lambda v: 255 if v >= 128 else 0)
+    os3_in_d, thing_in_d = _down(os3_in), _down(thing_in)
+    os3_in_n = sum(1 for v in os3_in_d.getdata() if v)
+    thing_in_n = sum(1 for v in thing_in_d.getdata() if v)
+    os3_white = sum(1 for yy in range(800) for xx in range(480)
+                    if os3_in_d.getpixel((xx, yy)) and px[xx, yy][0] > 235
+                    and px[xx, yy][1] > 235 and px[xx, yy][2] > 235)
+    thing_dark = sum(1 for yy in range(800) for xx in range(480)
+                     if thing_in_d.getpixel((xx, yy)) and max(px[xx, yy]) < 60)
+    check("'OS3' is solid white (glyph interiors filled #FFFFFF)",
+          os3_in_n > 300 and os3_white >= os3_in_n * 0.95,
+          "%d/%d interior px white" % (os3_white, os3_in_n))
+    check("'Thing' is outline-only orange (glyph interiors left #121212, unfilled)",
+          thing_in_n > 300 and thing_dark >= thing_in_n * 0.85,
+          "%d/%d interior px dark/background" % (thing_dark, thing_in_n))
+    orange_band = sum(1 for yy in range(480, 720) for xx in range(480)
+                      if px[xx, yy][0] > 180 and px[xx, yy][1] > 40 and px[xx, yy][1] < 150
+                      and px[xx, yy][2] < 90)
+    check("'Thing' outline stroke is orange #FF4D06",
+          orange_band > 500, "orange stroke px %d" % orange_band)
 
     # ---- logo.dump ----
     logo = open(logo_path, "rb").read()

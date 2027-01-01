@@ -431,55 +431,31 @@ body.is-veiled .np-page.is-page-prev { animation-play-state: paused; }
   50% { transform: rotate(-4deg); }
 }
 
-/* accessory sets: hidden until a .mascot-root[data-mascot] selects one. Paused
-   music keeps the headphones (same .a-music set) on the default float. */
+/* accessory sets: hidden until a .mascot-root[data-mascot] selects one.
+   portrait.31: music no longer shows a head accessory (headphones removed);
+   the music state only drives the dance/bounce and hides zzz. Weather states
+   rainy/cold likewise have no head accessory (rain hat and beanie removed). */
 .acc { display: none; }
 .mascot-root[data-mascot="sunny"] .a-sunny,
-.mascot-root[data-mascot="rainy"] .a-rainy,
-.mascot-root[data-mascot="cold"] .a-cold,
 .mascot-root[data-mascot="snowy"] .a-snowy,
 .mascot-root[data-mascot="windy"] .a-windy,
-.mascot-root[data-mascot="music"] .a-music,
-.mascot-root[data-mascot="music-paused"] .a-music,
 .mascot-root[data-mascot="query"] .a-query { display: inline; }
-
-/* portrait.23: under a hat that wraps the ear bases (the knit beanie and the
-   rain hat) the ear wrappers are clipped to the region ABOVE the hat's crown
-   curve (the clipPaths in #bunny-svg). Only the ear tip shows, poking out above
-   the crown outline; no ear fill or ink line remains beside or below the hat.
-   The wrapper does not animate, so the cut stays locked to the hat while the
-   inner .ear groups flick. Goggles / sunglasses / scarf / headphones / visor do
-   not sit on the ear bases and are left unclipped. */
-.mascot-root[data-mascot="cold"] .ear-slot { clip-path: url(#mascot-hat-clip-cold); }
-.mascot-root[data-mascot="rainy"] .ear-slot { clip-path: url(#mascot-hat-clip-rainy); }
 
 /* the sleeping zzz belongs to the calm states; dancing / querying is awake */
 #bunny[data-mascot="music"] .zzz,
 #bunny[data-mascot="query"] .zzz { display: none; }
 
 /* accessory paint: flat fills only, same black line weight, accent = page --accent */
-.m-hat { fill: #ebe8e2; stroke: #000; stroke-width: 6.2; stroke-linejoin: round; stroke-linecap: round; }
-.m-hat-a { fill: #ffcf8a; stroke: #000; stroke-width: 6.2; stroke-linejoin: round; stroke-linecap: round; }
-.m-hatf { fill: #ffcf8a; stroke: #000; stroke-width: 6.2; stroke-linejoin: round; stroke-linecap: round; }
-.m-bandfill { fill: #ffcf8a; stroke: #000; stroke-width: 5.2; stroke-linejoin: round; }
 .m-strap { fill: #161a2a; stroke: #000; stroke-width: 6.2; stroke-linejoin: round; }
 .m-frame { fill: #ffcf8a; stroke: #000; stroke-width: 6.2; }
 .m-visorf { fill: #ffcf8a; stroke: #000; stroke-width: 6.2; stroke-linejoin: round; }
 .m-lens { fill: #101420; stroke: #000; stroke-width: 3.4; }
 .m-glint { fill: none; stroke: #f7f0e2; stroke-width: 1.8; stroke-linecap: round; }
 .m-arm { fill: none; stroke: #000; stroke-width: 6.5; stroke-linecap: round; }
-.m-rib { fill: none; stroke: #000; stroke-width: 3.4; stroke-linecap: round; }
-.m-knit { fill: none; stroke: #000; stroke-width: 3.2; stroke-linecap: round; }
-.m-cup-hl { fill: none; stroke: #000; stroke-width: 3.2; stroke-linecap: round; }
-.m-pom { fill: #ffcf8a; stroke: #000; stroke-width: 6.2; }
 .m-cloth-fill { fill: #ebe8e2; stroke: none; }
 .m-cloth-line { fill: none; stroke: #000; stroke-width: 6.2; stroke-linejoin: round; }
 .m-stripes { fill: none; stroke: #ffcf8a; stroke-width: 7.5; }
 .m-knot { fill: #ffcf8a; stroke: #000; stroke-width: 6.2; }
-.m-band { fill: none; stroke: #000; stroke-width: 10.5; stroke-linecap: round; }
-.m-cup { fill: #ffcf8a; stroke: #000; stroke-width: 6.2; }
-.m-driver { fill: #000; }
-.m-driver-dot { fill: #ffcf8a; }
 .m-hud { fill: #ffcf8a; }
 .m-hud-dim { opacity: 0.55; }
 .m-hud-line { fill: none; stroke: #ffcf8a; stroke-width: 2.4; stroke-linecap: round; }
@@ -1993,13 +1969,12 @@ body.is-veiled #bunny-svg * { animation-play-state: paused; }
   word-break: break-all;
 }
 
-/* ---- portrait.25: animated boot splash -----------------------------------
-   Painted at page load over the dashboard, using the same layout and colours
-   as the still U-Boot/weston splash: #121212 background, wordmark in
-   splash-bg.png, and the rabbit as SVG (cream fill, black ink, no keyline).
-   It bops, its ears flop and the arc eye blinks once per 1.4 s loop; app-main.js
-   adds .is-out after one short pass (or on the first tap/key/wheel) and removes
-   the node after the fade. No hats/headgear in the splash art. */
+/* ---- portrait.31: static boot splash -------------------------------------
+   Painted at page load over the dashboard: one still picture, identical to
+   the U-Boot/weston splash bitmap (#121212 background, bare rabbit, "OS3"
+   solid white, "Thing" orange outline). No animation; app-main.js adds
+   .is-out after a short hold (or on the first tap/key/wheel) and removes the
+   node after the fade. */
 #boot-splash {
   position: absolute;
   left: 0;
@@ -2013,142 +1988,7 @@ body.is-veiled #bunny-svg * { animation-play-state: paused; }
   transition: opacity 0.28s ease;
 }
 #boot-splash.is-out { opacity: 0; pointer-events: none; }
-#boot-splash .bs-bg,
-#boot-splash .bs-fx,
-#boot-splash .bs-rabbit { position: absolute; left: 0; top: 0; display: block; }
-
-/* portrait.26: wordmark fill. The base picture has hollow letters; this clip
-   grows left to right over 1.25 s (the splash's own lifetime) revealing the
-   filled wordmark underneath. It starts at the wordmark's ink box (x=54, 372 px
-   wide) so the fill begins on the first glyph and ends on the last. Timed, not
-   tied to a boot signal - the page has none (ui/README.md). width-keyed so
-   Chrome 69 needs nothing newer than a plain keyframe animation. */
-#boot-splash .bs-fill {
-  position: absolute;
-  left: 54px;
-  top: 0;
-  width: 0;
-  height: 800px;
-  overflow: hidden;
-  animation: bsWordFill 1.25s linear forwards;
-}
-#boot-splash .bs-fill-img { position: absolute; left: -54px; top: 0; display: block; }
-@keyframes bsWordFill {
-  from { width: 0; }
-  to { width: 372px; }
-}
-
-.bs-shape { fill: #ebe8e2; stroke: #000; stroke-width: 6.2; stroke-linejoin: round; }
-.bs-face { fill: none; stroke: #000; stroke-linecap: round; stroke-linejoin: round; }
-
-.bs-bop {
-  transform-box: fill-box;
-  transform-origin: 50% 100%;
-  animation: bsBop 1.4s ease-in-out infinite;
-}
-.bs-sway {
-  transform-box: fill-box;
-  transform-origin: 50% 100%;
-  animation: bsSway 1.4s ease-in-out infinite;
-}
-.bs-ear { transform-box: fill-box; transform-origin: 50% 100%; }
-.bs-ear-l { animation: bsEarL 1.4s ease-in-out infinite; }
-.bs-ear-r { animation: bsEarR 1.4s ease-in-out infinite; }
-.bs-eye {
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
-  animation: bsBlink 1.4s linear infinite;
-}
-
-@keyframes bsBop {
-  0%, 100% { transform: translateY(0); }
-  28% { transform: translateY(-11px); }
-  56% { transform: translateY(0); }
-  70% { transform: translateY(-4px); }
-  84% { transform: translateY(0); }
-}
-@keyframes bsSway {
-  0%, 100% { transform: rotate(-1.4deg); }
-  50% { transform: rotate(1.4deg); }
-}
-@keyframes bsEarL {
-  0%, 100% { transform: rotate(-7deg); }
-  45% { transform: rotate(5deg); }
-}
-@keyframes bsEarR {
-  0%, 100% { transform: rotate(6deg); }
-  50% { transform: rotate(-5deg); }
-}
-@keyframes bsBlink {
-  0%, 60%, 78%, 100% { transform: scaleY(1); }
-  68% { transform: scaleY(0.12); }
-}
-
-/* ---- portrait.27: stamp + burst on the hit (t=1.25 s) --------------------
-   These four animations share one 1.70 s timeline that starts at page load
-   (the same clock as the 1.25 s wordmark fill and SPLASH_HOLD_MS = 1700 in
-   app-main.js), so freezing every boot-splash animation at any ms shows the
-   real state:
-     0     - 1.25 s  rabbit bops as before, fx invisible
-     1.25 s          hit: rabbit is at its oversized apex
-     1.35 s          slam: squashed flat on its ground line; shadow, ripple
-                     and the 12 burst rays at full strength
-     1.35 - 1.53 s   burst rays shoot out and fade (done before the fade)
-     1.35 - 1.70 s   rabbit rebounds and settles; splash dismisses at 1.70 s
-   Pivots are fixed in view-box units (ground line 240,470; shadow 240,474;
-   ripple 240,472; burst centre 240,325), so the bop inside never shifts
-   them. Keyframes name only transforms, opacity and the timing function
-   (Chrome 69 has all three). The burst rays are 44 px long, cream #EBE8E2,
-   7 px round-capped: medium comic-impact lines, all above the wordmark. */
-.bs-stamp {
-  transform-box: view-box;
-  transform-origin: 240px 470px;
-  animation: bsStamp 1.7s linear both;
-}
-.bs-shadow {
-  transform-box: view-box;
-  transform-origin: 240px 474px;
-  animation: bsShadow 1.7s linear both;
-}
-.bs-ripple {
-  transform-box: view-box;
-  transform-origin: 240px 472px;
-  animation: bsRipple 1.7s linear both;
-}
-.bs-burst {
-  transform-box: view-box;
-  transform-origin: 240px 325px;
-  animation: bsBurst 1.7s linear both;
-}
-.bs-ray { stroke: #ebe8e2; stroke-width: 7; stroke-linecap: round; }
-
-@keyframes bsStamp {
-  0%, 70% { transform: none; }
-  73.5% { transform: translateY(-46px) scale(1.17); animation-timing-function: cubic-bezier(0.6, 0, 1, 0.55); }
-  79.4% { transform: translateY(0) scale(1.20, 0.66); animation-timing-function: ease-out; }
-  81.2% { transform: translateY(0) scale(1.20, 0.66); }
-  88.2% { transform: translateY(-3px) scale(0.97, 1.04); }
-  94.1% { transform: translateY(0) scale(1.02, 0.98); }
-  100% { transform: none; }
-}
-@keyframes bsShadow {
-  0%, 73.5% { opacity: 0; transform: scale(0.5); }
-  79.4% { opacity: 0.6; transform: scale(1); }
-  88.2% { opacity: 0.5; transform: scale(1); }
-  100% { opacity: 0.35; transform: scale(1); }
-}
-@keyframes bsRipple {
-  0%, 79.4% { opacity: 0; transform: scale(0.3); }
-  80.6% { opacity: 0.9; transform: scale(0.45); }
-  91.8% { opacity: 0; transform: scale(2.8); }
-  100% { opacity: 0; transform: scale(2.8); }
-}
-@keyframes bsBurst {
-  0%, 76% { opacity: 0; transform: scale(0.55); }
-  79.4% { opacity: 1; transform: scale(1); }
-  90% { opacity: 0; transform: scale(1.16); }
-  100% { opacity: 0; transform: scale(1.16); }
-}
+#boot-splash .bs-pic { position: absolute; left: 0; top: 0; display: block; }
 
 /* ===========================================================================
    portrait.28 - THEMES
