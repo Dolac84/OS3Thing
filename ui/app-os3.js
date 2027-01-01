@@ -150,7 +150,9 @@
     setClass(el.os3Dot, 'off', st !== 'ready');
 
     var noteHtml = '';
-    if (st === 'offline') {
+    if (st === 'ready') {
+      noteHtml = 'Gateway chat (separate from your OS3 chats).';
+    } else if (st === 'offline') {
       noteHtml = '<b>The device gateway is not answering.</b> Check that the Car Thing has a network connection.';
     } else if (st === 'none') {
       noteHtml = '<b>No OS3 gateway key is stored on the device.</b> Open the key-entry page on a tethered phone or PC to add one.';
