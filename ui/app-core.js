@@ -102,7 +102,7 @@
   var CLOCK_24H_KEY = 'carthing.clock24.v1';    // '1' | '0'
   // Theme picker (Settings, long-press Back): 'winthing' (Winamp skin, default)
   // or 'mira' (the original night-sky look). Same localStorage convention.
-  var THEME_KEY = 'carthing.theme.v1';          // 'winthing' | 'mira'
+  var THEME_KEY = 'carthing.theme.v1';          // 'winthing' | 'mira' | 'rebirth'
   var THEME_DEFAULT = 'winthing';
   // Motion + ambient quality (Settings, long-press Back): 'off' | 'subtle' | 'full'.
   // Default subtle; preferred-reduced-motion overrides it at runtime (no slides,
@@ -200,7 +200,7 @@
     weatherState: 'idle',       // idle | loading | ok | error
     tempUnit: 'F',              // 'F' | 'C' (persisted, carthing.tempUnit.v1)
     clock24: true,              // 24-hour clock (persisted, carthing.clock24.v1)
-    theme: THEME_DEFAULT,       // 'winthing' | 'mira' (persisted, carthing.theme.v1)
+    theme: THEME_DEFAULT,       // 'winthing' | 'mira' | 'rebirth' (persisted, carthing.theme.v1)
     online: true,
     veil: false,
     screensaver: false,

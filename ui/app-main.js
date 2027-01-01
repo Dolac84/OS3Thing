@@ -140,7 +140,7 @@
     ambientLast = now;
     var ctx = ambientCtx;
     ctx.clearRect(0, 0, 480, 800);
-    var win = state.theme !== 'mira';
+    var win = state.theme === 'winthing';
     var full = fxLevel() === 'full';
     for (var i = 0; i < ambientParticles.length; i++) {
       var p = ambientParticles[i];

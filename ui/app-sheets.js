@@ -321,25 +321,37 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Theme (portrait.28). Two full skins, switched from the Settings sheet:
+  // Theme (portrait.28, Rebirth added in 1.4.8). Three full skins, switched in
+  // a cycle from the Settings sheet: winthing -> mira -> rebirth -> winthing.
   //   'winthing' - the dark-grey Winamp-classic skin (default)
   //   'mira'     - the original night-sky Mira OS3 look, kept whole
-  // The skin itself is CSS scoped on body.theme-winthing / body.theme-mira;
-  // this just owns the class, the saved choice (carthing.theme.v1, survives a
-  // reload/reboot) and the visible Settings label. Applied live, no reload.
+  //   'rebirth'  - the rabbit r1 REBIRTH look: flat off-white ground,
+  //                near-black ink, Rabbit Tech orange accent
+  // The skin itself is CSS scoped on body.theme-*; this just owns the class,
+  // the saved choice (carthing.theme.v1, survives a reload/reboot) and the
+  // visible Settings label. Applied live, no reload.
   // ---------------------------------------------------------------------------
 
+  var THEME_ORDER = ['winthing', 'mira', 'rebirth'];
+
   function themeLabel(theme) {
-    return theme === 'mira' ? 'Mira OS3' : 'WinThing';
+    if (theme === 'mira') return 'Mira OS3';
+    if (theme === 'rebirth') return 'Rebirth';
+    return 'WinThing';
   }
 
   function normalizeTheme(theme) {
-    return theme === 'mira' ? 'mira' : 'winthing';
+    return THEME_ORDER.indexOf(theme) === -1 ? 'winthing' : theme;
+  }
+
+  function nextTheme(theme) {
+    var i = THEME_ORDER.indexOf(normalizeTheme(theme));
+    return THEME_ORDER[(i + 1) % THEME_ORDER.length];
   }
 
   function renderThemeSetting() {
     var cur = normalizeTheme(state.theme);
-    var other = cur === 'mira' ? 'WinThing' : 'Mira OS3';
+    var other = themeLabel(nextTheme(cur));
     setText(el.settingsThemeName, 'Theme: ' + themeLabel(cur));
     setText(el.settingsThemeSub, 'Tap to switch to ' + other);
     setAttr(el.settingsTheme, 'aria-label', 'Theme: ' + themeLabel(cur) + '. Tap to switch to ' + other);
@@ -351,7 +363,7 @@
     state.theme = normalizeTheme(theme);
     var b = document.body;
     if (b && b.classList) {
-      b.classList.remove('theme-winthing', 'theme-mira');
+      b.classList.remove('theme-winthing', 'theme-mira', 'theme-rebirth');
       b.classList.add('theme-' + state.theme);
     }
     renderThemeSetting();
@@ -363,7 +375,7 @@
   }
 
   function toggleTheme() {
-    setTheme(state.theme === 'mira' ? 'winthing' : 'mira');
+    setTheme(nextTheme(state.theme));
   }
 
   function initialTheme() {

@@ -1558,8 +1558,12 @@ async function shot(A, name, kind = 'screen', opts = {}) {
       // portrait.28: the WinThing skin is a flat dark-grey/black/green palette
       // (no soft night-sky gradients), so its flat screens legitimately carry
       // fewer unique colours than the Mira sky. Mira keeps the original 80.
+      // Rebirth (1.4.8) is an even flatter light paper palette (one ground,
+      // ink, one accent), so it only needs enough colours to prove antialiased
+      // text and the artwork rendered.
       const themeWin = await evalJs("document.body.classList.contains('theme-winthing')");
-      const minColours = themeWin ? 60 : 80;
+      const themeRebirth = await evalJs("document.body.classList.contains('theme-rebirth')");
+      const minColours = themeWin ? 60 : (themeRebirth ? 30 : 80);
       A.ok(stats.uniqueColors >= minColours, `${name}.png has rich rendered content (unique colours >= ${minColours})`, stats.uniqueColors, '>= ' + minColours);
       A.ok(stats.brightFrac > 0.002, `${name}.png has bright pixels (text/art present)`, r2(stats.brightFrac, 4), '> 0.002');
       A.ok(stats.meanLuma > 12, `${name}.png is not a near-black frame (mean luma > 12)`, r2(stats.meanLuma, 1), '> 12');
@@ -5726,15 +5730,20 @@ test('themes: WinThing default skin, Mira OS3 selectable in Settings, live switc
   for (const card of ['homeBg','playingBg','os3Bg']) A.eq(perTheme.winthing[card], 'rgb(20, 20, 42)', 'WinThing: ' + card + ' is navy interior');
   for (const card of ['homeBg','playingBg','os3Bg']) A.eq(perTheme.mira[card], 'rgba(0, 0, 0, 0)', 'Mira: ' + card + ' is transparent over the sky');
 
-  // 6. Persists across a reload (Mira), and the row is reachable under Mira too.
+  // 6. Persists across a reload (Mira); the cycle continues Mira -> Rebirth -> WinThing.
   await reloadPage(pageUrl);
   await waitFor('theme after reload', () => evalJs("document.body.classList.contains('theme-mira')"), 4000, 50);
   A.eq(await evalJs('window.__dash.theme()'), 'mira', 'Mira survives a reload (persisted theme)');
   A.eq(await evalJs("document.getElementById('settings-theme-name').textContent"), 'Theme: Mira OS3', 'settings label shows Mira after reload');
   await keyDown('Escape'); await sleep(700); await keyUp('Escape'); await sleep(80);
   A.eq(await isVisible('#settings-theme'), true, 'theme row reachable under the Mira theme too');
-  await clickSelector('#settings-theme'); await sleep(120);
-  A.eq(await evalJs("document.body.classList.contains('theme-winthing')"), true, 'switching back to WinThing is live');
+  A.eq(await textOf('#settings-theme-sub'), 'Tap to switch to Rebirth', 'theme row names Rebirth as the next skin after Mira');
+  await clickSelector('#settings-theme'); await sleep(140);
+  A.eq(await evalJs("document.body.classList.contains('theme-rebirth')"), true, 'Mira cycles to Rebirth live');
+  A.eq(await evalJs("localStorage.getItem('carthing.theme.v1')"), 'rebirth', 'Rebirth choice persisted');
+  A.eq(await textOf('#settings-theme-name'), 'Theme: Rebirth', 'settings label shows Rebirth');
+  await clickSelector('#settings-theme'); await sleep(280);
+  A.eq(await evalJs("document.body.classList.contains('theme-winthing')"), true, 'Rebirth cycles back to WinThing live');
   A.eq(await evalJs("localStorage.getItem('carthing.theme.v1')"), 'winthing', 'WinThing choice persisted');
   A.eq(await textOf('#settings-theme-name'), 'Theme: WinThing', 'settings label shows WinThing again');
   await tap('Escape'); await sleep(120);
@@ -5744,6 +5753,131 @@ test('themes: WinThing default skin, Mira OS3 selectable in Settings, live switc
   await waitFor('theme after reload', () => evalJs("document.body.classList.contains('theme-winthing')"), 4000, 50);
   A.eq(await evalJs('window.__dash.theme()'), 'winthing', 'WinThing survives a reload (persisted theme)');
   A.eq(await evalJs("document.getElementById('settings-theme-name').textContent"), 'Theme: WinThing', 'settings label shows WinThing after reload');
+
+  // Clean default for any later runs.
+  await evalJs("(function(){ try { localStorage.removeItem('carthing.theme.v1'); } catch (e) {} return true; })()");
+  mockSetActive(trackA(), 45000);
+  await reloadPage(pageUrl);
+});
+
+// --- 28b: Rebirth skin (1.4.8) ---------------------------------------------
+
+test('themes: Rebirth skin (flat off-white ground, ink, Rabbit Tech orange) selectable in Settings, skins every screen, persists', async (A) => {
+  mock.voiceState = { rev: 0, state: 'idle', text: '', source: '' };
+  mockSetActive(trackA(), 45000);
+  await evalJs("(function(){ try { localStorage.removeItem('carthing.theme.v1'); } catch (e) {} return true; })()");
+  await reloadPage(pageUrl);
+  await waitFor('home clock rendered', () => evalJs("(function(){ var n=document.getElementById('clock-time'); return !!(n && n.textContent && n.textContent.length); })()"), 4000, 50);
+
+  // 1. Cycle through the Settings row: WinThing -> Mira OS3 -> Rebirth.
+  await keyDown('Escape'); await sleep(700); await keyUp('Escape'); await sleep(80);
+  A.eq(await isVisible('#settings-theme'), true, 'theme row is visible in Settings');
+  A.eq(await textOf('#settings-theme-sub'), 'Tap to switch to Mira OS3', 'WinThing row points at Mira OS3');
+  await clickSelector('#settings-theme'); await sleep(140);
+  A.eq(await textOf('#settings-theme-name'), 'Theme: Mira OS3', 'first tap switches to Mira OS3');
+  A.eq(await textOf('#settings-theme-sub'), 'Tap to switch to Rebirth', 'Mira row points at Rebirth');
+  await clickSelector('#settings-theme'); await sleep(420);
+
+  const rb = await evalJs(`(function(){
+    var cs=function(sel,prop){ var n=document.querySelector(sel); return n?getComputedStyle(n)[prop]:null; };
+    return {
+      cls:document.body.classList.contains('theme-rebirth'),
+      win:document.body.classList.contains('theme-winthing'),
+      mira:document.body.classList.contains('theme-mira'),
+      stored:localStorage.getItem('carthing.theme.v1'),
+      stateTheme:window.__dash.theme(),
+      name:document.getElementById('settings-theme-name').textContent,
+      sub:document.getElementById('settings-theme-sub').textContent,
+      aria:document.getElementById('settings-theme').getAttribute('aria-label'),
+      bodyBg:cs('body','backgroundColor'),
+      homeBg:cs('#card-home','backgroundColor'),
+      clock:cs('#clock-time','color'),
+      clockShadow:cs('#clock-time','textShadow'),
+      sky:cs('#sky','display'),
+      ambient:cs('#ambient','display'),
+      date:cs('#clock-date','color'),
+      locBg:cs('.loc-chip','backgroundColor'),
+      eyebrow:cs('#card-os3 .eyebrow','color'),
+      navOn:cs('.nav-dot.is-active','backgroundColor'),
+      sheetBg:cs('#settings-overlay','backgroundColor'),
+      sheetImg:cs('#settings-overlay','backgroundImage'),
+      sheetCloseBg:cs('#settings-close','backgroundColor'),
+      pulse:cs('.pulse','stroke'),
+      headFill:cs('.m-head','fill')
+    };
+  })()`);
+  A.eq(rb.cls, true, 'Rebirth is the active skin class on <body>');
+  A.eq(rb.win, false, 'WinThing class removed on switch to Rebirth');
+  A.eq(rb.mira, false, 'Mira class removed on switch to Rebirth');
+  A.eq(rb.stored, 'rebirth', 'Rebirth choice persisted in localStorage carthing.theme.v1');
+  A.eq(rb.stateTheme, 'rebirth', 'state.theme is rebirth');
+  A.eq(rb.name, 'Theme: Rebirth', 'Settings label shows Rebirth');
+  A.eq(rb.sub, 'Tap to switch to WinThing', 'Rebirth row points back at WinThing');
+  A.eq(rb.aria, 'Theme: Rebirth. Tap to switch to WinThing', 'aria-label follows the cycle');
+  A.eq(rb.bodyBg, 'rgb(242, 237, 228)', 'Rebirth: page ground is warm off-white #f2ede4');
+  A.eq(rb.homeBg, 'rgb(242, 237, 228)', 'Rebirth: card is the flat off-white ground');
+  A.eq(rb.clock, 'rgb(17, 17, 17)', 'Rebirth: home clock is near-black ink #111111');
+  A.eq(rb.clockShadow, 'none', 'Rebirth: no glow on the clock');
+  A.eq(rb.sky, 'none', 'Rebirth: the night sky is hidden');
+  A.eq(rb.ambient, 'none', 'Rebirth: the ambient dust canvas is hidden');
+  A.eq(rb.date, 'rgb(17, 17, 17)', 'Rebirth: home date is ink');
+  A.eq(rb.locBg, 'rgba(0, 0, 0, 0)', 'Rebirth: location chip is plain text, no box');
+  A.eq(rb.eyebrow, 'rgb(255, 77, 6)', 'Rebirth: accent is Rabbit Tech orange #ff4d06');
+  A.eq(rb.navOn, 'rgb(255, 77, 6)', 'Rebirth: active nav dot is the orange accent');
+  A.eq(rb.sheetBg, 'rgb(242, 237, 228)', 'Rebirth: sheets sit on the same flat ground');
+  A.eq(rb.sheetImg, 'none', 'Rebirth: no gradient background on sheets');
+  A.eq(rb.sheetCloseBg, 'rgb(17, 17, 17)', 'Rebirth: Close is a black plate');
+  A.eq(rb.pulse, 'rgb(255, 207, 138)', 'Rebirth: mascot pulse keeps the rabbit accent (mascot untouched)');
+  A.eq(rb.headFill, 'rgb(235, 232, 226)', 'Rebirth: mascot head stays cream #EBE8E2');
+  await shot(A, 'rebirth_settings');
+
+  // 2. Home + playing under Rebirth.
+  await tap('Escape'); await sleep(120);
+  await expectCard(A, 'home');
+  await sleep(120);
+  await shot(A, 'rebirth_home');
+  // 125% UI scale: the same home card at CSS zoom 1.25 on the 480x800 panel.
+  await evalJs("document.body.style.zoom = '1.25'");
+  await sleep(90);
+  await shot(A, 'rebirth_home_125');
+  await evalJs("document.body.style.zoom = ''");
+  await sleep(60);
+  await tap('Digit2'); await sleep(360);
+  await expectCard(A, 'playing');
+  const playRb = await evalJs(`(function(){
+    var cs=function(sel,prop){ var n=document.querySelector(sel); return n?getComputedStyle(n)[prop]:null; };
+    return {
+      cardBg:cs('#card-playing','backgroundColor'),
+      title:cs('#np-title','color'),
+      artist:cs('#np-artist','color'),
+      fill:cs('#np-progress-fill','backgroundColor'),
+      track:cs('#np-progress-track','backgroundColor'),
+      playBg:cs('#np-play','backgroundColor'),
+      playColor:cs('#np-play','color'),
+      spectrum:cs('#np-spectrum','display'),
+      pageDot:cs('.np-dot.is-active','backgroundColor')
+    };
+  })()`);
+  A.eq(playRb.cardBg, 'rgb(242, 237, 228)', 'Rebirth playing: flat off-white card');
+  A.eq(playRb.title, 'rgb(17, 17, 17)', 'Rebirth playing: title is ink');
+  A.eq(playRb.artist, 'rgb(107, 100, 89)', 'Rebirth playing: artist is the soft ink');
+  A.eq(playRb.fill, 'rgb(255, 77, 6)', 'Rebirth playing: seek fill is the orange accent');
+  A.eq(playRb.playBg, 'rgb(255, 77, 6)', 'Rebirth playing: the playing play button turns the orange accent');
+  A.eq(playRb.playColor, 'rgb(17, 17, 17)', 'Rebirth playing: the playing play glyph is ink');
+  A.eq(playRb.spectrum, 'none', 'Rebirth playing: the WinThing spectrum strip stays hidden');
+  A.eq(playRb.pageDot, 'rgb(255, 77, 6)', 'Rebirth playing: active page dot is the orange accent');
+  await shot(A, 'rebirth_playing');
+
+  // 3. Another skin is one tap away and the choice persists across reload.
+  await tap('Digit1'); await sleep(240);
+  await keyDown('Escape'); await sleep(700); await keyUp('Escape'); await sleep(80);
+  await reloadPage(pageUrl);
+  await waitFor('rebirth after reload', () => evalJs("document.body.classList.contains('theme-rebirth')"), 4000, 50);
+  A.eq(await evalJs('window.__dash.theme()'), 'rebirth', 'Rebirth survives a reload');
+  A.eq(await evalJs("document.getElementById('settings-theme-name').textContent"), 'Theme: Rebirth', 'settings label shows Rebirth after reload');
+  await keyDown('Escape'); await sleep(700); await keyUp('Escape'); await sleep(80);
+  await clickSelector('#settings-theme'); await sleep(280);
+  A.eq(await evalJs("document.body.classList.contains('theme-winthing')"), true, 'Rebirth cycles back to WinThing live');
 
   // Clean default for any later runs.
   await evalJs("(function(){ try { localStorage.removeItem('carthing.theme.v1'); } catch (e) {} return true; })()");

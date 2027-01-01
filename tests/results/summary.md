@@ -1,168 +1,173 @@
 # Car Thing portrait dashboard - page test summary
 
-- Run: 2027-01-01T02:49:00.673Z -> 2027-01-01T02:54:23.313Z (322640 ms)
-- UI dir: `C:\Users\nonmi\OS3\worktrees\os3thing-bare-mascot\ui`
+- Run: 2027-01-01T04:40:16.641Z -> 2027-01-01T04:45:54.413Z (337772 ms)
+- UI dir: `C:\Users\nonmi\OS3\worktrees\os3thing-weather-layout\ui`
 - Browser: HeadlessChrome/69.0.3497.0 (headless, 480x800, raw CDP)
-- Page URL: http://127.0.0.1:57984/?api=http%3A%2F%2F127.0.0.1%3A58178&now=2026-12-20T13%3A37%3A00Z&offline=1
-- Result: **69/69 passed**, 0 failed
+- Page URL: http://127.0.0.1:52277/?api=http%3A%2F%2F127.0.0.1%3A52409&now=2026-12-20T13%3A37%3A00Z&offline=1
+- Result: **70/70 passed**, 0 failed
 
 | # | Test | Result | Checks | Time |
 | --- | --- | --- | --- | --- |
-| 1 | load: page renders at 480x800 with the full DOM contract ids | PASS | 31/31 | 6 ms |
-| 2 | boot splash: one static still picture (no animation), dismisses itself or on the first key | PASS | 22/22 | 4582 ms |
-| 3 | clock: ?now= instant + daemon utc_offset_min drive clock, date and seconds | PASS | 15/15 | 3962 ms |
-| 4 | home clock: default 24-hour, tap flips to 12-hour and back, survives reload | PASS | 14/14 | 7332 ms |
-| 5 | home clock: AM/PM stays inline at 12:39 and nothing below the clock moves | PASS | 65/65 | 6043 ms |
-| 6 | home: sunrise/sunset computed offline and weather shows Offline | PASS | 12/12 | 5 ms |
-| 7 | input: presets Digit1-3 switch cards, Digit4 unused, auto-repeat ignored | PASS | 36/36 | 1009 ms |
-| 8 | input: dial wheel deltaX next/prev/wrap on cards and playing pages, debounce, reversal, deltaY-only | PASS | 40/40 | 4748 ms |
-| 9 | input: Escape returns home; Enter acts per card (home/os3=voice, playing=playpause) | PASS | 28/28 | 3291 ms |
-| 10 | click: nav dots switch cards; transport buttons POST playpause/next/prev | PASS | 23/23 | 701 ms |
-| 11 | playing: active track, art, metadata, progress advancing, home strip | PASS | 35/35 | 3378 ms |
-| 12 | phone source: a playing phone session is the card source; the daemon wins when the phone is idle | PASS | 24/24 | 5292 ms |
-| 13 | lyrics page: full synced list, current line highlighted, auto-advance, touch scroll, dial paging, swipe wrap | PASS | 72/72 | 11581 ms |
-| 14 | empty states: lyrics 404 shows no-lyrics states; missing art falls back locally | PASS | 25/25 | 4073 ms |
-| 15 | settings status: network, tether, daemon, auth, bt devices, sky, offset rows in the Settings sheet | PASS | 43/43 | 3735 ms |
-| 16 | overlay veil: KeyM tap toggles it, any input wakes, hold >=600 ms does nothing | PASS | 17/17 | 1821 ms |
-| 17 | overlay screensaver: double-tap KeyM opens it; any input wakes | PASS | 15/15 | 997 ms |
-| 18 | empty: idle daemon message + device names; 204 no session -> Nothing playing | PASS | 30/30 | 5384 ms |
-| 19 | offline: daemon gone keeps last data, marks daemon offline, clock keeps ticking | PASS | 29/29 | 5767 ms |
-| 20 | console: no errors, uncaught exceptions or unhandled rejections | PASS | 6/6 | 0 ms |
+| 1 | load: page renders at 480x800 with the full DOM contract ids | PASS | 31/31 | 5 ms |
+| 2 | boot splash: one static still picture (no animation), dismisses itself or on the first key | PASS | 22/22 | 4591 ms |
+| 3 | clock: ?now= instant + daemon utc_offset_min drive clock, date and seconds | PASS | 15/15 | 4010 ms |
+| 4 | home clock: default 24-hour, tap flips to 12-hour and back, survives reload | PASS | 14/14 | 7351 ms |
+| 5 | home clock: AM/PM stays inline at 12:39 and nothing below the clock moves | PASS | 65/65 | 6087 ms |
+| 6 | home: sunrise/sunset computed offline and weather shows Offline | PASS | 12/12 | 4 ms |
+| 7 | input: presets Digit1-3 switch cards, Digit4 unused, auto-repeat ignored | PASS | 36/36 | 996 ms |
+| 8 | input: dial wheel deltaX next/prev/wrap on cards and playing pages, debounce, reversal, deltaY-only | PASS | 40/40 | 4804 ms |
+| 9 | input: Escape returns home; Enter acts per card (home/os3=voice, playing=playpause) | PASS | 28/28 | 3258 ms |
+| 10 | click: nav dots switch cards; transport buttons POST playpause/next/prev | PASS | 23/23 | 638 ms |
+| 11 | playing: active track, art, metadata, progress advancing, home strip | PASS | 35/35 | 3517 ms |
+| 12 | phone source: a playing phone session is the card source; the daemon wins when the phone is idle | PASS | 24/24 | 5306 ms |
+| 13 | lyrics page: full synced list, current line highlighted, auto-advance, touch scroll, dial paging, swipe wrap | PASS | 72/72 | 11710 ms |
+| 14 | empty states: lyrics 404 shows no-lyrics states; missing art falls back locally | PASS | 25/25 | 4020 ms |
+| 15 | settings status: network, tether, daemon, auth, bt devices, sky, offset rows in the Settings sheet | PASS | 43/43 | 3676 ms |
+| 16 | overlay veil: KeyM tap toggles it, any input wakes, hold >=600 ms does nothing | PASS | 17/17 | 1846 ms |
+| 17 | overlay screensaver: double-tap KeyM opens it; any input wakes | PASS | 15/15 | 998 ms |
+| 18 | empty: idle daemon message + device names; 204 no session -> Nothing playing | PASS | 30/30 | 5341 ms |
+| 19 | offline: daemon gone keeps last data, marks daemon offline, clock keeps ticking | PASS | 29/29 | 5763 ms |
+| 20 | console: no errors, uncaught exceptions or unhandled rejections | PASS | 6/6 | 1 ms |
 | 21 | network: with offline=1 only local origins are contacted; observer polls are no-store | PASS | 4/4 | 1 ms |
-| 22 | layout: nav dots sit bottom-left, above the dial dead band, inside 480x800 | PASS | 37/37 | 897 ms |
-| 23 | layout: playing-card page dots are a vertical column along the right edge, vertically centred | PASS | 33/33 | 3388 ms |
-| 24 | touch: swipe left/right changes cards via CDP touch events and mouse drags; buttons untouched | PASS | 32/32 | 5613 ms |
-| 25 | bluetooth: Pair / manage sheet drives the daemon BT API (discoverable, passkey, connect, forget) | PASS | 41/41 | 9580 ms |
-| 26 | hotword picker: lists manifest models, saves the pick via helper CGI, prompts reboot (never reboots) | PASS | 50/50 | 7337 ms |
-| 27 | weather: fetches Maple Valley open-meteo, renders it, survives a failed lookup, retries | PASS | 18/18 | 2588 ms |
-| 28 | home temperature: default °F, tap flips to °C and back, survives reload, 44 px hit area | PASS | 28/28 | 7724 ms |
-| 29 | os3: card uses the device gateway key, sends a prompt on the gateway socket, shows the reply | PASS | 30/30 | 2974 ms |
-| 30 | os3: with no device key the card says no key is stored and never calls the phone bridge | PASS | 9/9 | 2387 ms |
-| 31 | os3 gateway: device key opens /ws, sends chat.message frames with clientMessageId, replies on socket | PASS | 19/19 | 2571 ms |
-| 32 | os3 connect: Connect OS3 sheet gives the key-entry hint (no PowerShell) and connects when a key appears | PASS | 20/20 | 4919 ms |
-| 33 | os3 tether: card shows the key-page URL only while tethered and with no device key | PASS | 10/10 | 9479 ms |
+| 22 | layout: nav dots sit bottom-left, above the dial dead band, inside 480x800 | PASS | 37/37 | 891 ms |
+| 23 | layout: playing-card page dots are a vertical column along the right edge, vertically centred | PASS | 33/33 | 3408 ms |
+| 24 | touch: swipe left/right changes cards via CDP touch events and mouse drags; buttons untouched | PASS | 32/32 | 5840 ms |
+| 25 | bluetooth: Pair / manage sheet drives the daemon BT API (discoverable, passkey, connect, forget) | PASS | 41/41 | 9560 ms |
+| 26 | hotword picker: lists manifest models, saves the pick via helper CGI, prompts reboot (never reboots) | PASS | 50/50 | 7354 ms |
+| 27 | weather: fetches Maple Valley open-meteo, renders it, survives a failed lookup, retries | PASS | 18/18 | 2524 ms |
+| 28 | home temperature: default °F, tap flips to °C and back, survives reload, 44 px hit area | PASS | 28/28 | 7740 ms |
+| 29 | os3: card uses the device gateway key, sends a prompt on the gateway socket, shows the reply | PASS | 30/30 | 3005 ms |
+| 30 | os3: with no device key the card says no key is stored and never calls the phone bridge | PASS | 9/9 | 2380 ms |
+| 31 | os3 gateway: device key opens /ws, sends chat.message frames with clientMessageId, replies on socket | PASS | 19/19 | 2565 ms |
+| 32 | os3 connect: Connect OS3 sheet gives the key-entry hint (no PowerShell) and connects when a key appears | PASS | 20/20 | 4997 ms |
+| 33 | os3 tether: card shows the key-page URL only while tethered and with no device key | PASS | 10/10 | 9509 ms |
 | 34 | os3: no device key shows Not connected, names the missing key and points at the key page | PASS | 3/3 | 2370 ms |
-| 35 | os3: agent replies arrive on the gateway socket without any phone reply poll | PASS | 2/2 | 2674 ms |
-| 36 | os3: send goes over the gateway socket (the browser cannot POST the API without CORS) | PASS | 2/2 | 2622 ms |
-| 37 | voice: Talk button posts PTT, transcript goes to the OS3 socket, reply renders, wake + KeyM hold + cancel | PASS | 29/29 | 5508 ms |
-| 38 | voice: without an OS3 key the transcript is still shown (home dial stays home) and no socket opens | PASS | 14/14 | 2664 ms |
-| 39 | voice: helper down disables the Talk button, home dial is a visible no-op, no requests | PASS | 13/13 | 2990 ms |
-| 40 | voice: dial click on home starts listening on home, mascot pulses behind the rabbit, second press cancels | PASS | 55/55 | 3922 ms |
-| 41 | voice: home-dial transcript goes to the OS3 socket, reply stored in the log, still on home; OS3 card shows it later | PASS | 24/24 | 3096 ms |
-| 42 | os3 dialog: dial wheel scrolls the log and stays on os3; touch + mouse drag scroll; Escape leaves | PASS | 62/62 | 7506 ms |
-| 43 | transitions: card change slides/fades in (next from right, prev from left), veil pauses, mid-flight frame differs | PASS | 45/45 | 3084 ms |
-| 44 | playing pages: playlists from /library/playlists, tap plays via /player/play, touch scroll, dial paging, honest unavailable state | PASS | 39/39 | 11291 ms |
-| 45 | playlists auto-refresh: first focus on page 2 fetches once, staying focused does not re-fetch, rapid toggles coalesce, visibility toggles refresh | PASS | 23/23 | 9677 ms |
-| 46 | settings: long-press Back is the only route; short press keeps old action; swipe/dial/presets never reach it | PASS | 49/49 | 5689 ms |
-| 47 | backlight: power-button veil asks the helper to blank the panel; wake restores it; screensaver stays lit | PASS | 18/18 | 3695 ms |
-| 48 | playing pages: vertical page transition matches the card transition (direction, 220 ms, paused under veil, mid-flight frame) | PASS | 33/33 | 3917 ms |
-| 49 | heart: reads /player/saved, taps like/unlike, follows track change, home shows it only with a loaded track | PASS | 61/61 | 9062 ms |
-| 50 | heart: a slow write with lagging read-backs still lands and the heart ends filled (daemon read is the truth) | PASS | 9/9 | 4118 ms |
-| 51 | voice: dial press on the OS3 card starts listening, second press cancels, silence-end returns to idle | PASS | 12/12 | 2972 ms |
-| 52 | voice: "pause" transcript pauses Spotify AND still sends the OS3 chat message | PASS | 11/11 | 2470 ms |
-| 53 | voice: Spotify command from wake word acts on the player without switching cards; chat still opens OS3 | PASS | 20/20 | 4052 ms |
-| 54 | voice: unclear transcript sends OS3 chat but does not touch the Spotify player | PASS | 16/16 | 2880 ms |
-| 55 | voice: intent router maps clear commands to daemon routes; play/queue/volume/next act | PASS | 32/32 | 3766 ms |
-| 56 | mascot: home card draws the rabbit-tech mascot rim-less (cream fill + black line, canonical face, no white keyline) | PASS | 32/32 | 2608 ms |
-| 57 | mascot silhouette: canonical mark proportions (aspect 0.74, ears 40%, head 58%) and silhouette IoU vs the favicon | PASS | 7/7 | 2191 ms |
+| 35 | os3: agent replies arrive on the gateway socket without any phone reply poll | PASS | 2/2 | 2681 ms |
+| 36 | os3: send goes over the gateway socket (the browser cannot POST the API without CORS) | PASS | 2/2 | 2624 ms |
+| 37 | voice: Talk button posts PTT, transcript goes to the OS3 socket, reply renders, wake + KeyM hold + cancel | PASS | 29/29 | 5555 ms |
+| 38 | voice: without an OS3 key the transcript is still shown (home dial stays home) and no socket opens | PASS | 14/14 | 2677 ms |
+| 39 | voice: helper down disables the Talk button, home dial is a visible no-op, no requests | PASS | 13/13 | 2996 ms |
+| 40 | voice: dial click on home starts listening on home, mascot pulses behind the rabbit, second press cancels | PASS | 55/55 | 3957 ms |
+| 41 | voice: home-dial transcript goes to the OS3 socket, reply stored in the log, still on home; OS3 card shows it later | PASS | 24/24 | 3086 ms |
+| 42 | os3 dialog: dial wheel scrolls the log and stays on os3; touch + mouse drag scroll; Escape leaves | PASS | 62/62 | 7462 ms |
+| 43 | transitions: card change slides/fades in (next from right, prev from left), veil pauses, mid-flight frame differs | PASS | 45/45 | 3153 ms |
+| 44 | playing pages: playlists from /library/playlists, tap plays via /player/play, touch scroll, dial paging, honest unavailable state | PASS | 39/39 | 11255 ms |
+| 45 | playlists auto-refresh: first focus on page 2 fetches once, staying focused does not re-fetch, rapid toggles coalesce, visibility toggles refresh | PASS | 23/23 | 9670 ms |
+| 46 | settings: long-press Back is the only route; short press keeps old action; swipe/dial/presets never reach it | PASS | 49/49 | 5721 ms |
+| 47 | backlight: power-button veil asks the helper to blank the panel; wake restores it; screensaver stays lit | PASS | 18/18 | 3700 ms |
+| 48 | playing pages: vertical page transition matches the card transition (direction, 220 ms, paused under veil, mid-flight frame) | PASS | 33/33 | 3890 ms |
+| 49 | heart: reads /player/saved, taps like/unlike, follows track change, home shows it only with a loaded track | PASS | 61/61 | 9108 ms |
+| 50 | heart: a slow write with lagging read-backs still lands and the heart ends filled (daemon read is the truth) | PASS | 9/9 | 4082 ms |
+| 51 | voice: dial press on the OS3 card starts listening, second press cancels, silence-end returns to idle | PASS | 12/12 | 2978 ms |
+| 52 | voice: "pause" transcript pauses Spotify AND still sends the OS3 chat message | PASS | 11/11 | 2510 ms |
+| 53 | voice: Spotify command from wake word acts on the player without switching cards; chat still opens OS3 | PASS | 20/20 | 4076 ms |
+| 54 | voice: unclear transcript sends OS3 chat but does not touch the Spotify player | PASS | 16/16 | 2917 ms |
+| 55 | voice: intent router maps clear commands to daemon routes; play/queue/volume/next act | PASS | 32/32 | 3812 ms |
+| 56 | mascot: home card draws the rabbit-tech mascot rim-less (cream fill + black line, canonical face, no white keyline) | PASS | 32/32 | 2605 ms |
+| 57 | mascot silhouette: canonical mark proportions (aspect 0.74, ears 40%, head 58%) and silhouette IoU vs the favicon | PASS | 7/7 | 2214 ms |
 | 58 | mascot face: slash / X eye / arc eye match the measured reference face proportions (head-box normalised, tol 0.02) | PASS | 11/11 | 2203 ms |
-| 59 | mascot has no head-worn accessories (no headphones, rain hat or beanie) | PASS | 12/12 | 2334 ms |
-| 60 | mascot weather: sunny / rainy / cold / snowy / windy / default from the fetched weather, no flicker, default on failure | PASS | 70/70 | 4222 ms |
-| 61 | mascot music: dance + bounce only while playing (no head accessory); paused and stopped fall back | PASS | 33/33 | 4560 ms |
-| 62 | mascot OS3 query: AR eye display from send through drafts until the reply lands; query > music > weather | PASS | 28/28 | 3190 ms |
-| 63 | os3 card mascot: corner box clear of chips/Talk/nav/log, AR visor on query, pulses when listening, same path data as home | PASS | 67/67 | 5321 ms |
+| 59 | mascot has no head-worn accessories (no headphones, rain hat or beanie) | PASS | 12/12 | 2331 ms |
+| 60 | mascot weather: sunny / rainy / cold / snowy / windy / default from the fetched weather, no flicker, default on failure | PASS | 70/70 | 4346 ms |
+| 61 | mascot music: dance + bounce only while playing (no head accessory); paused and stopped fall back | PASS | 33/33 | 4577 ms |
+| 62 | mascot OS3 query: AR eye display from send through drafts until the reply lands; query > music > weather | PASS | 28/28 | 3217 ms |
+| 63 | os3 card mascot: corner box clear of chips/Talk/nav/log, AR visor on query, pulses when listening, same path data as home | PASS | 67/67 | 5395 ms |
 | 64 | console after reload: no errors from weather, OS3 or BT code paths | PASS | 3/3 | 0 ms |
-| 65 | structure: 9 plain scripts in order, no dead mascot toggles, retired CSS/markup gone | PASS | 18/18 | 2292 ms |
-| 66 | polls: one loop keeps idle / listening HTTP request rates in bounds | PASS | 6/6 | 25415 ms |
+| 65 | structure: 9 plain scripts in order, no dead mascot toggles, retired CSS/markup gone | PASS | 18/18 | 2387 ms |
+| 66 | polls: one loop keeps idle / listening HTTP request rates in bounds | PASS | 6/6 | 25419 ms |
 | 67 | perf: load time, DOM size and card-switch cost stay light | PASS | 5/5 | 2222 ms |
-| 68 | themes: WinThing default skin, Mira OS3 selectable in Settings, live switch, persists across reload, every screen follows | PASS | 122/122 | 18144 ms |
-| 69 | motion + ambient: quality off/subtle/full from Settings, one ambient canvas of particles, breathing art glow, parallax cap, reduced motion | PASS | 58/58 | 10983 ms |
+| 68 | themes: WinThing default skin, Mira OS3 selectable in Settings, live switch, persists across reload, every screen follows | PASS | 126/126 | 20081 ms |
+| 69 | themes: Rebirth skin (flat off-white ground, ink, Rabbit Tech orange) selectable in Settings, skins every screen, persists | PASS | 72/72 | 12029 ms |
+| 70 | motion + ambient: quality off/subtle/full from Settings, one ambient canvas of particles, breathing art glow, parallax cap, reduced motion | PASS | 58/58 | 11007 ms |
 
 ## Screenshots (480x800 PNG, CDP Page.captureScreenshot)
 
 | File | Size | Bytes | Mean luma | Max luma | Dark frac | Bright frac | Unique colours |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | screenshots/boot_splash_static.png | 480x800 | 42940 | 38.3 | 255 | 0.0457 | 0.0934 | 107 |
-| screenshots/home_clock_24h.png | 480x800 | 79347 | 45.5 | 236.1 | 0.2645 | 0.131 | 217 |
-| screenshots/home_clock_12h.png | 480x800 | 82455 | 44.8 | 233 | 0.2687 | 0.1277 | 220 |
+| screenshots/home_clock_24h.png | 480x800 | 79308 | 45.5 | 236.1 | 0.2645 | 0.131 | 216 |
+| screenshots/home_clock_12h.png | 480x800 | 81418 | 44.8 | 233 | 0.2688 | 0.1276 | 221 |
 | screenshots/screensaver_12h.png | 480x800 | 69017 | 15.8 | 203.3 | 0.7007 | 0.0394 | 62 |
-| screenshots/playing.png | 480x800 | 99076 | 44.2 | 230 | 0.0566 | 0.0352 | 772 |
-| screenshots/home.png | 480x800 | 79116 | 44.5 | 234.1 | 0.2697 | 0.1262 | 215 |
-| screenshots/playing-phone-audible.png | 480x800 | 113178 | 37.3 | 239.8 | 0.077 | 0.0451 | 367 |
-| screenshots/playing_lyrics.png | 480x800 | 33783 | 31.5 | 230 | 0 | 0.0431 | 98 |
-| screenshots/playing_lyrics_empty.png | 480x800 | 18750 | 25.7 | 230 | 0 | 0.0107 | 72 |
+| screenshots/playing.png | 480x800 | 99373 | 44.2 | 230 | 0.0566 | 0.0352 | 780 |
+| screenshots/home.png | 480x800 | 79080 | 44.5 | 234.1 | 0.2698 | 0.1262 | 216 |
+| screenshots/playing-phone-audible.png | 480x800 | 113159 | 37.3 | 239.8 | 0.077 | 0.0451 | 369 |
+| screenshots/playing_lyrics.png | 480x800 | 33679 | 31.6 | 230 | 0 | 0.0431 | 97 |
+| screenshots/playing_lyrics_empty.png | 480x800 | 18737 | 25.7 | 230 | 0 | 0.0107 | 72 |
 | screenshots/settings_status.png | 480x800 | 47082 | 17.7 | 230 | 0.4898 | 0.0308 | 113 |
 | screenshots/veil.png | 480x800 | 3187 | 2.2 | 2.2 | 1 | 0 | 1 |
 | screenshots/screensaver.png | 480x800 | 68187 | 16 | 203.3 | 0.6994 | 0.0403 | 59 |
 | screenshots/empty.png | 480x800 | 18488 | 25.4 | 230 | 0 | 0.0115 | 77 |
 | screenshots/settings_status_offline.png | 480x800 | 47997 | 17.8 | 230 | 0.4889 | 0.0315 | 120 |
-| screenshots/home_offline.png | 480x800 | 80439 | 44.5 | 232.2 | 0.2695 | 0.1265 | 211 |
-| screenshots/os3_unconfigured.png | 480x800 | 36487 | 18.3 | 232.2 | 0.5139 | 0.0279 | 130 |
-| screenshots/playing_page_dots.png | 480x800 | 18750 | 25.6 | 230 | 0 | 0.0107 | 74 |
+| screenshots/home_offline.png | 480x800 | 80281 | 44.6 | 232.2 | 0.2695 | 0.1264 | 215 |
+| screenshots/os3_unconfigured.png | 480x800 | 36577 | 18.3 | 232.2 | 0.5139 | 0.0278 | 129 |
+| screenshots/playing_page_dots.png | 480x800 | 18750 | 25.6 | 230 | 0 | 0.0107 | 75 |
 | screenshots/bt_sheet.png | 480x800 | 30651 | 25.5 | 230 | 0.0881 | 0.017 | 99 |
 | screenshots/bt_pairing.png | 480x800 | 54220 | 24.4 | 230 | 0.2268 | 0.0301 | 170 |
-| screenshots/os3_hotword.png | 480x800 | 37902 | 18.6 | 232.2 | 0.5139 | 0.0295 | 121 |
+| screenshots/os3_hotword.png | 480x800 | 37715 | 18.6 | 232.2 | 0.5139 | 0.0295 | 120 |
 | screenshots/hotword_sheet.png | 480x800 | 38493 | 14.2 | 230 | 0.6421 | 0.0254 | 68 |
 | screenshots/hotword_reboot.png | 480x800 | 25996 | 27.3 | 230 | 0 | 0.0173 | 74 |
-| screenshots/home_weather.png | 480x800 | 83103 | 45.2 | 236.1 | 0.265 | 0.1289 | 226 |
-| screenshots/home_temp_f.png | 480x800 | 83206 | 45.4 | 232.2 | 0.2652 | 0.1291 | 223 |
-| screenshots/home_temp_c.png | 480x800 | 83334 | 45.3 | 233 | 0.2661 | 0.1292 | 220 |
-| screenshots/os3_chat.png | 480x800 | 50527 | 29.1 | 255 | 0.4444 | 0.0642 | 132 |
+| screenshots/home_weather.png | 480x800 | 82824 | 45.2 | 235.1 | 0.265 | 0.1289 | 226 |
+| screenshots/home_temp_f.png | 480x800 | 83188 | 45.4 | 232.2 | 0.2652 | 0.1291 | 223 |
+| screenshots/home_temp_c.png | 480x800 | 82531 | 45.3 | 233 | 0.2661 | 0.1292 | 221 |
+| screenshots/os3_chat.png | 480x800 | 50425 | 29.1 | 255 | 0.4444 | 0.0641 | 132 |
 | screenshots/os3_connect.png | 480x800 | 26850 | 24.9 | 230 | 0.0788 | 0.0187 | 60 |
-| screenshots/os3_voice.png | 480x800 | 39863 | 21.3 | 255 | 0.4925 | 0.034 | 133 |
-| screenshots/home_idle.png | 480x800 | 86192 | 45.4 | 236.1 | 0.2655 | 0.1297 | 236 |
-| screenshots/home_listening.png | 480x800 | 90533 | 46.7 | 234 | 0.2656 | 0.1304 | 279 |
-| screenshots/home_voice_log.png | 480x800 | 33995 | 19.6 | 255 | 0.5096 | 0.0298 | 126 |
-| screenshots/os3_scrollbar.png | 480x800 | 88494 | 33.5 | 232.2 | 0.4566 | 0.0935 | 111 |
-| screenshots/transition_frame.png | 480x800 | 86473 | 39.5 | 216 | 0.0857 | 0.0337 | 614 |
+| screenshots/os3_voice.png | 480x800 | 39753 | 21.3 | 255 | 0.4925 | 0.034 | 130 |
+| screenshots/home_idle.png | 480x800 | 86208 | 45.5 | 235.1 | 0.2648 | 0.13 | 224 |
+| screenshots/home_listening.png | 480x800 | 90635 | 46.7 | 234 | 0.2648 | 0.1306 | 263 |
+| screenshots/home_voice_log.png | 480x800 | 34168 | 19.6 | 255 | 0.5096 | 0.0298 | 132 |
+| screenshots/os3_scrollbar.png | 480x800 | 88714 | 33.5 | 232.2 | 0.4566 | 0.0934 | 114 |
+| screenshots/transition_frame.png | 480x800 | 86477 | 39.5 | 216 | 0.0857 | 0.0337 | 614 |
 | screenshots/transition_settled.png | 480x800 | 87131 | 43.1 | 230 | 0.0734 | 0.0356 | 657 |
-| screenshots/playing_playlists.png | 480x800 | 48750 | 15.8 | 230 | 0.6059 | 0.0262 | 98 |
-| screenshots/playing_playlists_unavailable.png | 480x800 | 17895 | 25.7 | 230 | 0 | 0.0108 | 68 |
+| screenshots/playing_playlists.png | 480x800 | 51174 | 15.8 | 230 | 0.6058 | 0.0262 | 98 |
+| screenshots/playing_playlists_unavailable.png | 480x800 | 17878 | 25.7 | 230 | 0 | 0.0108 | 67 |
 | screenshots/settings.png | 480x800 | 43628 | 17 | 230 | 0.5322 | 0.0295 | 110 |
 | screenshots/page_transition_frame.png | 480x800 | 16891 | 22.5 | 230 | 0.1349 | 0.005 | 73 |
 | screenshots/page_transition_settled.png | 480x800 | 16547 | 22.2 | 230 | 0.1372 | 0.0067 | 65 |
-| screenshots/home_heart_unliked.png | 480x800 | 84391 | 45.3 | 238.1 | 0.2653 | 0.1294 | 233 |
-| screenshots/playing_heart_unliked.png | 480x800 | 83602 | 42.8 | 230 | 0.0793 | 0.0353 | 612 |
-| screenshots/playing_heart_liked.png | 480x800 | 86033 | 43.1 | 230 | 0.0752 | 0.0358 | 630 |
-| screenshots/home_heart_liked.png | 480x800 | 83410 | 45.2 | 236.1 | 0.2657 | 0.1293 | 235 |
-| screenshots/home_heart_paused.png | 480x800 | 85440 | 45.2 | 240.1 | 0.2653 | 0.1291 | 241 |
-| screenshots/home_heart_hidden.png | 480x800 | 85526 | 45.6 | 232.2 | 0.2642 | 0.1301 | 233 |
-| screenshots/home_mascot.png | 480x800 | 80377 | 44.7 | 232.2 | 0.2702 | 0.1267 | 226 |
-| screenshots/mascot_sunny.png | 480x800 | 85659 | 43.1 | 240.5 | 0.2737 | 0.1192 | 233 |
-| screenshots/mascot_rainy.png | 480x800 | 83697 | 45.3 | 232.2 | 0.2658 | 0.129 | 226 |
-| screenshots/mascot_snowy.png | 480x800 | 83695 | 41.5 | 240.5 | 0.2764 | 0.1121 | 236 |
-| screenshots/mascot_cold.png | 480x800 | 83446 | 45.4 | 234 | 0.2658 | 0.1293 | 219 |
-| screenshots/mascot_windy.png | 480x800 | 87239 | 45.8 | 234 | 0.2762 | 0.134 | 262 |
-| screenshots/mascot_default.png | 480x800 | 82922 | 45.5 | 234 | 0.2656 | 0.1289 | 218 |
-| screenshots/mascot_music_playing.png | 480x800 | 83854 | 45.2 | 236.1 | 0.2651 | 0.1286 | 220 |
-| screenshots/mascot_music_paused.png | 480x800 | 84684 | 45.3 | 234 | 0.2658 | 0.1293 | 230 |
-| screenshots/mascot_priority_music_over_weather.png | 480x800 | 84747 | 45.4 | 236.1 | 0.2649 | 0.1301 | 222 |
-| screenshots/mascot_os3_query.png | 480x800 | 86056 | 43.1 | 235.1 | 0.2737 | 0.1201 | 234 |
-| screenshots/os3_mascot.png | 480x800 | 26090 | 16.4 | 232.2 | 0.543 | 0.0216 | 109 |
-| screenshots/os3_mascot_query.png | 480x800 | 35672 | 20 | 255 | 0.4978 | 0.0288 | 137 |
-| screenshots/os3_mascot_listening.png | 480x800 | 39818 | 23 | 255 | 0.4939 | 0.044 | 168 |
-| screenshots/os3_mascot_long_log.png | 480x800 | 76847 | 42.5 | 255 | 0.2416 | 0.0842 | 143 |
-| screenshots/winthing_home.png | 480x800 | 79267 | 44.7 | 236.1 | 0.2692 | 0.1268 | 213 |
-| screenshots/winthing_playing.png | 480x800 | 83142 | 42.9 | 230 | 0.0794 | 0.0356 | 605 |
+| screenshots/home_heart_unliked.png | 480x800 | 85364 | 45.4 | 237.1 | 0.2646 | 0.1298 | 220 |
+| screenshots/playing_heart_unliked.png | 480x800 | 83356 | 42.8 | 230 | 0.0794 | 0.0353 | 609 |
+| screenshots/playing_heart_liked.png | 480x800 | 85536 | 43.1 | 230 | 0.0758 | 0.0358 | 626 |
+| screenshots/home_heart_liked.png | 480x800 | 84260 | 45.3 | 237.1 | 0.2648 | 0.1295 | 220 |
+| screenshots/home_heart_paused.png | 480x800 | 86201 | 45.3 | 239.1 | 0.2646 | 0.1293 | 224 |
+| screenshots/home_heart_hidden.png | 480x800 | 86208 | 45.7 | 232.2 | 0.2636 | 0.1303 | 228 |
+| screenshots/home_mascot.png | 480x800 | 80274 | 44.7 | 232.2 | 0.2701 | 0.1267 | 222 |
+| screenshots/mascot_sunny.png | 480x800 | 85459 | 43.1 | 240.5 | 0.2736 | 0.1192 | 235 |
+| screenshots/mascot_rainy.png | 480x800 | 83257 | 45.3 | 232.2 | 0.266 | 0.1291 | 229 |
+| screenshots/mascot_snowy.png | 480x800 | 84146 | 41.5 | 240.5 | 0.2763 | 0.1122 | 243 |
+| screenshots/mascot_cold.png | 480x800 | 83545 | 45.4 | 234 | 0.2657 | 0.1292 | 214 |
+| screenshots/mascot_windy.png | 480x800 | 87613 | 45.8 | 234 | 0.2761 | 0.134 | 263 |
+| screenshots/mascot_default.png | 480x800 | 82953 | 45.4 | 234 | 0.2656 | 0.1288 | 220 |
+| screenshots/mascot_music_playing.png | 480x800 | 83829 | 45.2 | 236.1 | 0.2651 | 0.1286 | 219 |
+| screenshots/mascot_music_paused.png | 480x800 | 84929 | 45.3 | 234 | 0.2658 | 0.1293 | 230 |
+| screenshots/mascot_priority_music_over_weather.png | 480x800 | 84455 | 45.4 | 236.1 | 0.2648 | 0.13 | 225 |
+| screenshots/mascot_os3_query.png | 480x800 | 86495 | 43.1 | 236.1 | 0.2737 | 0.1201 | 240 |
+| screenshots/os3_mascot.png | 480x800 | 26250 | 16.4 | 232.2 | 0.543 | 0.0216 | 110 |
+| screenshots/os3_mascot_query.png | 480x800 | 35498 | 20 | 255 | 0.4977 | 0.0288 | 134 |
+| screenshots/os3_mascot_listening.png | 480x800 | 39675 | 23 | 255 | 0.4939 | 0.044 | 160 |
+| screenshots/os3_mascot_long_log.png | 480x800 | 76762 | 42.5 | 255 | 0.2416 | 0.0842 | 142 |
+| screenshots/winthing_home.png | 480x800 | 79263 | 44.7 | 235.1 | 0.2692 | 0.1268 | 213 |
+| screenshots/winthing_playing.png | 480x800 | 83435 | 42.9 | 230 | 0.0793 | 0.0356 | 608 |
 | screenshots/winthing_settings.png | 480x800 | 43628 | 17 | 230 | 0.5322 | 0.0295 | 110 |
-| screenshots/mira_settings.png | 480x800 | 48667 | 23.8 | 240.5 | 0 | 0.0251 | 139 |
-| screenshots/fx_subtle_playing.png | 480x800 | 88725 | 43.2 | 230 | 0.0716 | 0.0359 | 690 |
-| screenshots/fx_full_playing.png | 480x800 | 98635 | 43.8 | 230 | 0.0614 | 0.0344 | 752 |
+| screenshots/mira_settings.png | 480x800 | 48630 | 23.8 | 240.5 | 0 | 0.0251 | 139 |
+| screenshots/rebirth_settings.png | 480x800 | 42988 | 225.2 | 237.4 | 0 | 0.9811 | 69 |
+| screenshots/rebirth_home.png | 480x800 | 47382 | 191.3 | 237.4 | 0.0363 | 0.7967 | 122 |
+| screenshots/rebirth_home_125.png | 480x800 | 47949 | 198.7 | 237.4 | 0.057 | 0.8328 | 129 |
+| screenshots/rebirth_playing.png | 480x800 | 63472 | 186.4 | 237.4 | 0 | 0.7023 | 477 |
+| screenshots/fx_subtle_playing.png | 480x800 | 88955 | 43.2 | 230 | 0.0711 | 0.0359 | 692 |
+| screenshots/fx_full_playing.png | 480x800 | 99015 | 43.8 | 230 | 0.0607 | 0.0346 | 764 |
 
 ## Console / network
 
 - Uncaught exceptions: 0
 - console.error/assert calls: 0
 - Page window error/unhandledrejection events: 0
-- Browser log entries: 96 (levels: {"network:error":96})
-- HTTP(s) requests observed: 2811; failed loads: 194
-- Mock daemon requests: 1544
+- Browser log entries: 97 (levels: {"network:error":97})
+- HTTP(s) requests observed: 2909; failed loads: 194
+- Mock daemon requests: 1603
 
 ## Cleanup
 
 ```json
 {
-  "treeKillPid": 47980,
+  "treeKillPid": 54364,
   "profileKills": [],
   "leftoverPids": [],
   "profileRemoved": true

@@ -93,10 +93,10 @@ a wake word.
 
 ### Themes (portrait.28)
 
-Two full skins, switched live from the Settings sheet's first row
-(`#settings-theme`, "Theme: WinThing / Mira OS3" + "Tap to switch to ...").
-No reload: the row toggles a class on `<body>` and the skin is theme-scoped
-CSS in `style.css`.
+Three full skins, switched live from the Settings sheet's first row
+(`#settings-theme`, "Theme: ..." + "Tap to switch to ..."). Each tap cycles
+WinThing -> Mira OS3 -> Rebirth -> WinThing. No reload: the row swaps the
+class on `<body>` and the skin is theme-scoped CSS in `style.css`.
 
 - **WinThing** (default, `body.theme-winthing`) - the Winamp-classic skin:
   darkened grey bevel chrome (face `#2a2a2e`, highlight `#444`, shadow `#111`),
@@ -116,9 +116,17 @@ CSS in `style.css`.
 - **Mira OS3** (`body.theme-mira`) - the original night-sky look, kept whole;
   the base sheet above these theme blocks is its CSS, so the class needs no
   rules of its own.
+- **Rebirth** (`body.theme-rebirth`, 1.4.8) - the rabbit r1 REBIRTH look: one
+  flat warm off-white ground `#f2ede4`, near-black ink `#111111` (soft
+  `#6b6459`, faint `#9a9285`), Rabbit Tech orange `#ff4d06` as the only
+  accent. No night sky, ambient dust, art glow, bevels, LCD panels or shadows;
+  square-ish flat surfaces with the home date enlarged, ink agent text and
+  black user plates on the OS3 card, solid black play button. The mascot
+  (cream + black ink) stays untouched and `--accent` stays `#ffcf8a` for the
+  rabbit's pulse rings; `#veil` and `#boot-splash` are untouched.
 
 The choice persists in `localStorage` key `carthing.theme.v1` (`'winthing'` |
-`'mira'`); with no key stored the page defaults to WinThing. The JS lives in
+`'mira'` | `'rebirth'`); with no key stored the page defaults to WinThing. The JS lives in
 `app-core.js` (`THEME_KEY`/`THEME_DEFAULT`, `state.theme`), `app-sheets.js`
 (`applyTheme`, `setTheme`, `toggleTheme`, `renderThemeSetting`),
 `app-input.js` (row click) and `app-main.js` (applied in `init` before the first

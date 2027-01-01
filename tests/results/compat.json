@@ -1,7 +1,7 @@
 {
   "tool": "compat_check.mjs",
-  "generatedAt": "2027-01-01T02:54:33.403Z",
-  "uiDir": "C:\\Users\\nonmi\\OS3\\worktrees\\os3thing-bare-mascot\\ui",
+  "generatedAt": "2027-01-01T04:38:07.467Z",
+  "uiDir": "C:\\Users\\nonmi\\OS3\\worktrees\\os3thing-weather-layout\\ui",
   "target": "Chromium 69 (2018)",
   "filesScanned": [
     "app-core.js",
