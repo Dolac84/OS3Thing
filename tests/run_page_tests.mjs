@@ -5763,12 +5763,23 @@ test('themes: WinThing default skin, Mira OS3 selectable in Settings, live switc
 
 // --- 28b: Rebirth skin (1.4.8) ---------------------------------------------
 
-test('themes: Rebirth skin (flat off-white ground, ink, Rabbit Tech orange) selectable in Settings, skins every screen, persists', async (A) => {
+test('themes: Rebirth skin (black ground, light text, Rabbit Tech orange blocks) selectable in Settings, readable on every surface, persists', async (A) => {
   mock.voiceState = { rev: 0, state: 'idle', text: '', source: '' };
   mockSetActive(trackA(), 45000);
   await evalJs("(function(){ try { localStorage.removeItem('carthing.theme.v1'); } catch (e) {} return true; })()");
   await reloadPage(pageUrl);
   await waitFor('home clock rendered', () => evalJs("(function(){ var n=document.getElementById('clock-time'); return !!(n && n.textContent && n.textContent.length); })()"), 4000, 50);
+
+  // WCAG 2.x contrast ratio from two computed rgb()/rgba() CSS colours.
+  const lumOf = (col) => {
+    const m = (col || '').match(/[\d.]+/g).map(Number);
+    const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(m[0]) + 0.7152 * f(m[1]) + 0.0722 * f(m[2]);
+  };
+  const ratio = (a, b) => {
+    const x = lumOf(a), y = lumOf(b);
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  };
 
   // 1. Cycle through the Settings row: WinThing -> Mira OS3 -> Rebirth.
   await keyDown('Escape'); await sleep(700); await keyUp('Escape'); await sleep(80);
@@ -5797,14 +5808,18 @@ test('themes: Rebirth skin (flat off-white ground, ink, Rabbit Tech orange) sele
       sky:cs('#sky','display'),
       ambient:cs('#ambient','display'),
       date:cs('#clock-date','color'),
+      soft:cs('.clock-sub','color'),
       locBg:cs('.loc-chip','backgroundColor'),
+      locColor:cs('.loc-chip','color'),
       eyebrow:cs('#card-os3 .eyebrow','color'),
       navOn:cs('.nav-dot.is-active','backgroundColor'),
       sheetBg:cs('#settings-overlay','backgroundColor'),
       sheetImg:cs('#settings-overlay','backgroundImage'),
       sheetCloseBg:cs('#settings-close','backgroundColor'),
+      sheetCloseColor:cs('#settings-close','color'),
       pulse:cs('.pulse','stroke'),
-      headFill:cs('.m-head','fill')
+      headFill:cs('.m-head','fill'),
+      hillFill:cs('#bunny-svg > ellipse','fill')
     };
   })()`);
   A.eq(rb.cls, true, 'Rebirth is the active skin class on <body>');
@@ -5815,34 +5830,67 @@ test('themes: Rebirth skin (flat off-white ground, ink, Rabbit Tech orange) sele
   A.eq(rb.name, 'Theme: Rebirth', 'Settings label shows Rebirth');
   A.eq(rb.sub, 'Tap to switch to WinThing', 'Rebirth row points back at WinThing');
   A.eq(rb.aria, 'Theme: Rebirth. Tap to switch to WinThing', 'aria-label follows the cycle');
-  A.eq(rb.bodyBg, 'rgb(242, 237, 228)', 'Rebirth: page ground is warm off-white #f2ede4');
-  A.eq(rb.homeBg, 'rgb(242, 237, 228)', 'Rebirth: card is the flat off-white ground');
-  A.eq(rb.clock, 'rgb(17, 17, 17)', 'Rebirth: home clock is near-black ink #111111');
+  A.eq(rb.bodyBg, 'rgb(17, 17, 17)', 'Rebirth: page ground is near-black #111111');
+  A.eq(rb.homeBg, 'rgb(17, 17, 17)', 'Rebirth: card is the black ground');
+  A.eq(rb.clock, 'rgb(242, 237, 228)', 'Rebirth: home clock is light off-white #f2ede4');
   A.eq(rb.clockShadow, 'none', 'Rebirth: no glow on the clock');
   A.eq(rb.sky, 'none', 'Rebirth: the night sky is hidden');
   A.eq(rb.ambient, 'none', 'Rebirth: the ambient dust canvas is hidden');
-  A.eq(rb.date, 'rgb(17, 17, 17)', 'Rebirth: home date is ink');
+  A.eq(rb.date, 'rgb(242, 237, 228)', 'Rebirth: home date is light');
   A.eq(rb.locBg, 'rgba(0, 0, 0, 0)', 'Rebirth: location chip is plain text, no box');
   A.eq(rb.eyebrow, 'rgb(255, 77, 6)', 'Rebirth: accent is Rabbit Tech orange #ff4d06');
   A.eq(rb.navOn, 'rgb(255, 77, 6)', 'Rebirth: active nav dot is the orange accent');
-  A.eq(rb.sheetBg, 'rgb(242, 237, 228)', 'Rebirth: sheets sit on the same flat ground');
+  A.eq(rb.sheetBg, 'rgb(17, 17, 17)', 'Rebirth: sheets sit on the same black ground');
   A.eq(rb.sheetImg, 'none', 'Rebirth: no gradient background on sheets');
-  A.eq(rb.sheetCloseBg, 'rgb(17, 17, 17)', 'Rebirth: Close is a black plate');
+  A.eq(rb.sheetCloseBg, 'rgb(255, 77, 6)', 'Rebirth: Close is an orange accent block');
+  A.eq(rb.sheetCloseColor, 'rgb(17, 17, 17)', 'Rebirth: Close text is ink on the orange block');
   A.eq(rb.pulse, 'rgb(255, 207, 138)', 'Rebirth: mascot pulse keeps the rabbit accent (mascot untouched)');
   A.eq(rb.headFill, 'rgb(235, 232, 226)', 'Rebirth: mascot head stays cream #EBE8E2');
+  A.eq(rb.hillFill, 'rgb(255, 77, 6)', 'Rebirth: the rabbit hill becomes the orange accent block');
+  A.ok(ratio(rb.clock, rb.homeBg) >= 7, 'Rebirth contrast: primary text on black ground >= 7:1', ratio(rb.clock, rb.homeBg).toFixed(2));
+  A.ok(ratio(rb.soft, rb.homeBg) >= 4.5, 'Rebirth contrast: secondary text on black ground >= 4.5:1', ratio(rb.soft, rb.homeBg).toFixed(2));
+  A.ok(ratio(rb.sheetCloseColor, rb.sheetCloseBg) >= 4.5, 'Rebirth contrast: ink on orange block >= 4.5:1', ratio(rb.sheetCloseColor, rb.sheetCloseBg).toFixed(2));
   await shot(A, 'rebirth_settings');
 
-  // 2. Home + playing under Rebirth.
+  // 2. Home: plain (no media) then with the rabbit-hole media strip showing a track.
   await tap('Escape'); await sleep(120);
   await expectCard(A, 'home');
-  await sleep(120);
+  mockSetNone();
+  await syncObserver();
+  await sleep(160);
   await shot(A, 'rebirth_home');
+  mockSetActive(trackA(), 45000);
+  await syncObserver();
+  await sleep(160);
+  const homeRb = await evalJs(`(function(){
+    var cs=function(sel,prop){ var n=document.querySelector(sel); return n?getComputedStyle(n)[prop]:null; };
+    return {
+      stripText:document.getElementById('home-nowplaying').textContent,
+      stripBg:cs('#home-np-strip','backgroundColor'),
+      stripColor:cs('#home-nowplaying','color'),
+      stripIcBg:cs('.np-strip-ic','backgroundColor'),
+      stripIcColor:cs('.np-strip-ic','color'),
+      heartColor:cs('#home-heart','color'),
+      hintColor:cs('#home-hint','color')
+    };
+  })()`);
+  A.ok(/Midnight City/.test(homeRb.stripText), 'Rebirth home: the media strip shows the playing track', homeRb.stripText);
+  A.eq(homeRb.stripBg, 'rgb(0, 0, 0)', 'Rebirth home: media strip is a solid black plate over the orange hill');
+  A.eq(homeRb.stripColor, 'rgb(242, 237, 228)', 'Rebirth home: media text is light on the black plate');
+  A.eq(homeRb.stripIcBg, 'rgb(255, 176, 46)', 'Rebirth home: media icon tile is the amber accent panel');
+  A.eq(homeRb.stripIcColor, 'rgb(17, 17, 17)', 'Rebirth home: media icon glyph is ink on amber');
+  A.ok(ratio(homeRb.stripColor, homeRb.stripBg) >= 7, 'Rebirth contrast: media text on black plate >= 7:1', ratio(homeRb.stripColor, homeRb.stripBg).toFixed(2));
+  A.ok(ratio(homeRb.stripIcColor, homeRb.stripIcBg) >= 4.5, 'Rebirth contrast: ink on amber panel >= 4.5:1', ratio(homeRb.stripIcColor, homeRb.stripIcBg).toFixed(2));
+  A.ok(ratio(homeRb.hintColor, rb.homeBg) >= 4.5, 'Rebirth contrast: home hint on black ground >= 4.5:1', ratio(homeRb.hintColor, rb.homeBg).toFixed(2));
+  await shot(A, 'rebirth_home_media');
   // 125% UI scale: the same home card at CSS zoom 1.25 on the 480x800 panel.
   await evalJs("document.body.style.zoom = '1.25'");
   await sleep(90);
   await shot(A, 'rebirth_home_125');
   await evalJs("document.body.style.zoom = ''");
   await sleep(60);
+
+  // 3. Playing.
   await tap('Digit2'); await sleep(360);
   await expectCard(A, 'playing');
   const playRb = await evalJs(`(function(){
@@ -5851,25 +5899,53 @@ test('themes: Rebirth skin (flat off-white ground, ink, Rabbit Tech orange) sele
       cardBg:cs('#card-playing','backgroundColor'),
       title:cs('#np-title','color'),
       artist:cs('#np-artist','color'),
+      album:cs('#np-album','color'),
       fill:cs('#np-progress-fill','backgroundColor'),
       track:cs('#np-progress-track','backgroundColor'),
       playBg:cs('#np-play','backgroundColor'),
       playColor:cs('#np-play','color'),
       spectrum:cs('#np-spectrum','display'),
-      pageDot:cs('.np-dot.is-active','backgroundColor')
+      pageDot:cs('.np-dot.is-active','backgroundColor'),
+      eyebrow:cs('#card-playing .eyebrow','color')
     };
   })()`);
-  A.eq(playRb.cardBg, 'rgb(242, 237, 228)', 'Rebirth playing: flat off-white card');
-  A.eq(playRb.title, 'rgb(17, 17, 17)', 'Rebirth playing: title is ink');
-  A.eq(playRb.artist, 'rgb(107, 100, 89)', 'Rebirth playing: artist is the soft ink');
+  A.eq(playRb.cardBg, 'rgb(17, 17, 17)', 'Rebirth playing: black ground card');
+  A.eq(playRb.title, 'rgb(242, 237, 228)', 'Rebirth playing: title is light');
+  A.eq(playRb.artist, 'rgb(189, 180, 166)', 'Rebirth playing: artist is the soft light');
   A.eq(playRb.fill, 'rgb(255, 77, 6)', 'Rebirth playing: seek fill is the orange accent');
-  A.eq(playRb.playBg, 'rgb(255, 77, 6)', 'Rebirth playing: the playing play button turns the orange accent');
-  A.eq(playRb.playColor, 'rgb(17, 17, 17)', 'Rebirth playing: the playing play glyph is ink');
+  A.eq(playRb.playBg, 'rgb(255, 77, 6)', 'Rebirth playing: play button is an orange accent block');
+  A.eq(playRb.playColor, 'rgb(17, 17, 17)', 'Rebirth playing: the play glyph is ink on orange');
   A.eq(playRb.spectrum, 'none', 'Rebirth playing: the WinThing spectrum strip stays hidden');
   A.eq(playRb.pageDot, 'rgb(255, 77, 6)', 'Rebirth playing: active page dot is the orange accent');
+  A.ok(ratio(playRb.title, playRb.cardBg) >= 7, 'Rebirth contrast: playing title on black ground >= 7:1', ratio(playRb.title, playRb.cardBg).toFixed(2));
+  A.ok(ratio(playRb.artist, playRb.cardBg) >= 4.5, 'Rebirth contrast: playing artist on black ground >= 4.5:1', ratio(playRb.artist, playRb.cardBg).toFixed(2));
+  A.ok(ratio(playRb.playColor, playRb.playBg) >= 4.5, 'Rebirth contrast: play glyph ink on orange >= 4.5:1', ratio(playRb.playColor, playRb.playBg).toFixed(2));
   await shot(A, 'rebirth_playing');
 
-  // 3. Another skin is one tap away and the choice persists across reload.
+  // 4. OS3 card: light agent text on the ground, orange block for a user turn.
+  await tap('Digit3'); await sleep(360);
+  await expectCard(A, 'os3');
+  const os3Rb = await evalJs(`(function(){
+    var cs=function(sel,prop){ var n=document.querySelector(sel); return n?getComputedStyle(n)[prop]:null; };
+    return {
+      cardBg:cs('#card-os3','backgroundColor'),
+      eyebrow:cs('#card-os3 .eyebrow','color'),
+      status:cs('#os3-status','color'),
+      agent:cs('.os3-msg.agent','color'),
+      agentBg:cs('.os3-msg.agent','backgroundColor'),
+      micBg:cs('#os3-mic','backgroundColor'),
+      micColor:cs('#os3-mic','color')
+    };
+  })()`);
+  A.eq(os3Rb.cardBg, 'rgb(17, 17, 17)', 'Rebirth OS3: black ground card');
+  A.eq(os3Rb.eyebrow, 'rgb(255, 77, 6)', 'Rebirth OS3: eyebrow is the orange accent');
+  A.ok(ratio(os3Rb.agent || os3Rb.status, os3Rb.cardBg) >= 7, 'Rebirth contrast: OS3 agent text on black ground >= 7:1', ratio(os3Rb.agent || os3Rb.status, os3Rb.cardBg).toFixed(2));
+  A.eq(os3Rb.micBg, 'rgb(255, 77, 6)', 'Rebirth OS3: Talk button is an orange accent block');
+  A.eq(os3Rb.micColor, 'rgb(17, 17, 17)', 'Rebirth OS3: Talk glyph is ink on orange');
+  A.ok(ratio(os3Rb.micColor, os3Rb.micBg) >= 4.5, 'Rebirth contrast: Talk glyph ink on orange >= 4.5:1', ratio(os3Rb.micColor, os3Rb.micBg).toFixed(2));
+  await shot(A, 'rebirth_os3');
+
+  // 5. Another skin is one tap away and the choice persists across reload.
   await tap('Digit1'); await sleep(240);
   await keyDown('Escape'); await sleep(700); await keyUp('Escape'); await sleep(80);
   await reloadPage(pageUrl);

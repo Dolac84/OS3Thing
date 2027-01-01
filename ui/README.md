@@ -116,12 +116,16 @@ class on `<body>` and the skin is theme-scoped CSS in `style.css`.
 - **Mira OS3** (`body.theme-mira`) - the original night-sky look, kept whole;
   the base sheet above these theme blocks is its CSS, so the class needs no
   rules of its own.
-- **Rebirth** (`body.theme-rebirth`, 1.4.8) - the rabbit r1 REBIRTH look: one
-  flat warm off-white ground `#f2ede4`, near-black ink `#111111` (soft
-  `#6b6459`, faint `#9a9285`), Rabbit Tech orange `#ff4d06` as the only
-  accent. No night sky, ambient dust, art glow, bevels, LCD panels or shadows;
-  square-ish flat surfaces with the home date enlarged, ink agent text and
-  black user plates on the OS3 card, solid black play button. The mascot
+- **Rebirth** (`body.theme-rebirth`, 1.4.8; dark since 1.4.11) - the rabbit r1
+  REBIRTH look inverted onto black: near-black ground `#111111`, warm off-white
+  text `#f2ede4` (soft `#bdb4a6`, faint `#8f8779`), solid colour blocks -
+  Rabbit Tech orange `#ff4d06` for active things, amber `#ffb02e` and cream
+  `#f2ede4` accent panels, and a black `#000000` plate for the home media
+  strip. Contrast is per surface via `--rb-ink`, `--rb-ground`, `--rb-on-plate`,
+  `--rb-on-accent` (and `-2` / `-3` for the amber and cream panels): light text
+  on the ground and dark plates, ink text on accent blocks. The rabbit's hill
+  is an orange block. No night sky, ambient dust, art glow, bevels, LCD panels
+  or shadows; square-ish flat surfaces with the home date enlarged. The mascot
   (cream + black ink) stays untouched and `--accent` stays `#ffcf8a` for the
   rabbit's pulse rings; `#veil` and `#boot-splash` are untouched.
 

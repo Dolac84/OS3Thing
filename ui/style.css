@@ -2552,41 +2552,50 @@ body.theme-winthing #screensaver-time {
 }
 
 /* ===========================================================================
-   1.4.8 - THE REBIRTH SKIN (body.theme-rebirth)
-   Matches the rabbit r1 REBIRTH interface: one flat warm off-white ground
-   (#f2ede4), near-black ink (#111111), Rabbit Tech orange (#ff4d06) as the
-   only accent. No bevels, no LCD panels, no scanlines, no shadows: square-ish
-   flat surfaces and hierarchy from space and type size. The night sky,
-   ambient dust canvas and album-art glow are hidden. The mascot artwork,
-   #veil and #boot-splash are untouched and --accent stays #ffcf8a for the
-   rabbit's own pulse rings. Geometry, touch targets and font sizes are the
-   same as the other skins (except a larger home date, as in the r1 flow).
+   1.4.8 - THE REBIRTH SKIN (body.theme-rebirth), dark since 1.4.11
+   Matches the rabbit r1 REBIRTH interface inverted onto black: the ground is
+   near-black ink (#111111), text is warm off-white (#F2EDE4), Rabbit Tech
+   orange (#FF4D06) is the accent block, and two more solid panels (amber
+   #FFB02E, cream #F2EDE4) give the flat colour blocks Rebirth uses. No
+   bevels, no LCD panels, no scanlines, no shadows: square-ish flat surfaces
+   and hierarchy from space and type size. The night sky, ambient dust canvas
+   and album-art glow are hidden. The mascot artwork, #veil and #boot-splash
+   are untouched and --accent stays #ffcf8a for the rabbit's own pulse rings.
+   Contrast is per surface, never one global colour: text on the ground or a
+   dark plate uses --rb-ink / --rb-on-plate (light); text on an accent block
+   uses --rb-on-accent / --rb-on-accent-2 / --rb-on-accent-3 (ink).
    =========================================================================== */
 
 body.theme-rebirth {
-  --rb-ground: #f2ede4;
-  --rb-ink: #111111;
-  --rb-ink-soft: #6b6459;
-  --rb-ink-faint: #9a9285;
-  --rb-hair: rgba(17, 17, 17, 0.14);
-  --rb-plate: #111111;
-  --rb-on-plate: #f2ede4;
-  --rb-accent: #ff4d06;
-  --rb-tint: rgba(17, 17, 17, 0.05);
-  background: #f2ede4;
+  --rb-ground: #111111;
+  --rb-ink: #f2ede4;              /* primary text on the dark ground 16.2:1 */
+  --rb-ink-soft: #bdb4a6;         /* secondary text 9.2:1 */
+  --rb-ink-faint: #8f8779;        /* tertiary / hints 5.3:1 */
+  --rb-hair: rgba(242, 237, 228, 0.16);
+  --rb-plate: #000000;            /* solid black plate */
+  --rb-on-plate: #f2ede4;         /* light text on a black plate 18:1 */
+  --rb-accent: #ff4d06;           /* Rabbit Tech orange block */
+  --rb-on-accent: #111111;        /* ink text on the orange block 5.7:1 */
+  --rb-accent-2: #ffb02e;         /* amber accent panel */
+  --rb-on-accent-2: #111111;      /* ink text on amber 10.3:1 */
+  --rb-accent-3: #f2ede4;         /* cream accent panel */
+  --rb-on-accent-3: #111111;      /* ink text on cream 16.2:1 */
+  --rb-tint: rgba(242, 237, 228, 0.07);
+  --rb-tint-2: rgba(242, 237, 228, 0.13);
+  background: #111111;
+  color: var(--rb-ink);
 }
 
 body.theme-rebirth #sky,
 body.theme-rebirth #ambient { display: none; }
 body.theme-rebirth .art-glow { display: none; }
-/* The mascot stage's night scene (stars, moon, blue hill) is decoration that
-   clashes with the flat ground: keep the rabbit, drop the scene and make the
-   hill a flat ink ground line. */
+/* The mascot stage's night scene (stars, moon) is dropped. The hill ellipse
+   becomes the solid orange accent block (the "hole" the rabbit sits in). */
 body.theme-rebirth #bunny-svg .star,
 body.theme-rebirth #bunny-svg .moon { display: none; }
-body.theme-rebirth #bunny-svg > ellipse { fill: var(--rb-ink); }
+body.theme-rebirth #bunny-svg > ellipse { fill: var(--rb-accent); }
 
-/* Every card is the ground itself: flat paper, no frame, no shadow. */
+/* Every card is the ground itself: flat ink, no frame, no shadow. */
 body.theme-rebirth .card { background: var(--rb-ground); }
 
 /* ---- home ---- */
@@ -2605,7 +2614,7 @@ body.theme-rebirth .loc-chip {
   padding: 0;
   color: var(--rb-ink-soft);
 }
-body.theme-rebirth .loc-ic { color: var(--rb-accent); }
+body.theme-rebirth .loc-ic { color: var(--rb-accent-2); }
 
 body.theme-rebirth .clock-btn { border-radius: 4px; }
 body.theme-rebirth .clock-btn:active { background: var(--rb-tint); }
@@ -2637,16 +2646,24 @@ body.theme-rebirth .strip-val { color: var(--rb-ink); }
 body.theme-rebirth .sun-ic path,
 body.theme-rebirth .sun-ic circle { stroke: var(--rb-accent); }
 
+/* Media strip on the home screen sits over the orange hill: a solid black
+   plate with light text (the old light skin put ink text here and it
+   vanished into the dark hole). Icon tile is the amber accent panel. */
 body.theme-rebirth .np-strip {
-  background: transparent;
+  background: var(--rb-plate);
   border: 0;
-  border-top: 1px solid var(--rb-hair);
-  border-radius: 0;
+  border-radius: 4px;
+  color: var(--rb-on-plate);
+  padding: 0 16px 0 8px;
 }
-body.theme-rebirth .np-strip-ic { background: transparent; color: var(--rb-accent); }
-body.theme-rebirth .eq i { background: var(--rb-accent); }
-body.theme-rebirth .np-strip-text { color: var(--rb-ink); font-weight: 600; }
-body.theme-rebirth .heart-btn { color: var(--rb-ink-faint); }
+body.theme-rebirth .np-strip-ic {
+  background: var(--rb-accent-2);
+  color: var(--rb-on-accent-2);
+  border-radius: 4px;
+}
+body.theme-rebirth .np-strip.is-playing .eq i { background: var(--rb-on-accent-2); }
+body.theme-rebirth .np-strip-text { color: var(--rb-on-plate); font-weight: 600; }
+body.theme-rebirth .heart-btn { color: var(--rb-on-plate); }
 body.theme-rebirth .heart-btn.is-liked { color: var(--rb-accent); }
 body.theme-rebirth .heart-btn.is-unknown { color: var(--rb-ink-faint); }
 body.theme-rebirth .home-hint { color: var(--rb-ink-faint); }
@@ -2663,23 +2680,23 @@ body.theme-rebirth .head-meta { color: var(--rb-ink-soft); }
 body.theme-rebirth .np-page-head { background: transparent; border: 0; }
 body.theme-rebirth .np-page-title { color: var(--rb-ink-soft); }
 body.theme-rebirth .np-page-meta { color: var(--rb-ink-soft); }
-body.theme-rebirth .np-scroll { scrollbar-color: rgba(17, 17, 17, 0.35) transparent; }
+body.theme-rebirth .np-scroll { scrollbar-color: rgba(242, 237, 228, 0.35) transparent; }
 body.theme-rebirth .np-scroll::-webkit-scrollbar-track,
 body.theme-rebirth .os3-log::-webkit-scrollbar-track,
 body.theme-rebirth .settings-scroll::-webkit-scrollbar-track { background: transparent; }
 body.theme-rebirth .np-scroll::-webkit-scrollbar-thumb,
 body.theme-rebirth .os3-log::-webkit-scrollbar-thumb,
-body.theme-rebirth .settings-scroll::-webkit-scrollbar-thumb { background: rgba(17, 17, 17, 0.35); border-radius: 0; }
+body.theme-rebirth .settings-scroll::-webkit-scrollbar-thumb { background: rgba(242, 237, 228, 0.35); border-radius: 0; }
 body.theme-rebirth .np-scroll::-webkit-scrollbar-thumb:hover,
-body.theme-rebirth .os3-log::-webkit-scrollbar-thumb:hover { background: rgba(17, 17, 17, 0.55); }
+body.theme-rebirth .os3-log::-webkit-scrollbar-thumb:hover { background: rgba(242, 237, 228, 0.55); }
 body.theme-rebirth .np-scroll::-webkit-scrollbar-thumb:active,
 body.theme-rebirth .os3-log::-webkit-scrollbar-thumb:active,
-body.theme-rebirth .settings-scroll::-webkit-scrollbar-thumb:active { background: var(--rb-ink); }
+body.theme-rebirth .settings-scroll::-webkit-scrollbar-thumb:active { background: var(--rb-accent); }
 body.theme-rebirth .os3-log,
-body.theme-rebirth .settings-scroll { scrollbar-color: rgba(17, 17, 17, 0.35) transparent; }
+body.theme-rebirth .settings-scroll { scrollbar-color: rgba(242, 237, 228, 0.35) transparent; }
 
-body.theme-rebirth .np-lyric-row { color: rgba(17, 17, 17, 0.32); }
-body.theme-rebirth .np-lyric-row.is-past { color: rgba(17, 17, 17, 0.16); }
+body.theme-rebirth .np-lyric-row { color: rgba(242, 237, 228, 0.38); }
+body.theme-rebirth .np-lyric-row.is-past { color: rgba(242, 237, 228, 0.18); }
 body.theme-rebirth .np-lyric-row.is-current { color: var(--rb-ink); text-shadow: none; }
 body.theme-rebirth .np-pl-row { border-bottom-color: var(--rb-hair); }
 body.theme-rebirth .np-pl-row:active { background: var(--rb-tint); }
@@ -2687,7 +2704,7 @@ body.theme-rebirth .np-pl-row.is-sel { background: var(--rb-tint); }
 body.theme-rebirth .np-pl-ic { background: transparent; color: var(--rb-accent); }
 body.theme-rebirth .np-pl-name { color: var(--rb-ink); }
 body.theme-rebirth .np-pl-meta { color: var(--rb-ink-soft); }
-body.theme-rebirth .np-pl-bar { background: rgba(17, 17, 17, 0.10); border-radius: 0; }
+body.theme-rebirth .np-pl-bar { background: rgba(242, 237, 228, 0.12); border-radius: 0; }
 body.theme-rebirth .np-pl-note,
 body.theme-rebirth .np-page-msg,
 body.theme-rebirth .np-lyrics-empty .empty-sub,
@@ -2695,57 +2712,57 @@ body.theme-rebirth .np-playlists-empty .empty-sub { color: var(--rb-ink-soft); }
 body.theme-rebirth .np-lyrics-empty .empty-title,
 body.theme-rebirth .np-playlists-empty .empty-title { color: var(--rb-ink); }
 
-body.theme-rebirth .np-dot { background: rgba(17, 17, 17, 0.22); box-shadow: none; }
+body.theme-rebirth .np-dot { background: rgba(242, 237, 228, 0.26); box-shadow: none; }
 body.theme-rebirth .np-dot.is-active { background: var(--rb-accent); box-shadow: none; }
 
 body.theme-rebirth .art {
   border-radius: 6px;
-  background: #ded7ca;
+  background: #1e1e1e;
   box-shadow: none;
 }
 body.theme-rebirth .np-title { color: var(--rb-ink); }
 body.theme-rebirth .np-artist { color: var(--rb-ink-soft); }
 body.theme-rebirth .np-album { color: var(--rb-ink-faint); }
-body.theme-rebirth .progress-track { background: rgba(17, 17, 17, 0.12); border-radius: 2px; }
+body.theme-rebirth .progress-track { background: rgba(242, 237, 228, 0.16); border-radius: 2px; }
 body.theme-rebirth .progress-fill { background: var(--rb-accent); border-radius: 2px; box-shadow: none; }
 body.theme-rebirth .progress-times { color: var(--rb-ink-soft); }
 
 body.theme-rebirth .tp {
   background: transparent;
-  border: 2px solid rgba(17, 17, 17, 0.26);
+  border: 2px solid rgba(242, 237, 228, 0.28);
   color: var(--rb-ink);
 }
 body.theme-rebirth .tp:active { background: var(--rb-tint); }
 body.theme-rebirth .tp-play {
-  background: var(--rb-plate);
+  background: var(--rb-accent);
   border: 0;
-  color: var(--rb-on-plate);
+  color: var(--rb-on-accent);
   box-shadow: none;
 }
-body.theme-rebirth .tp-play.is-playing { background: var(--rb-accent); color: var(--rb-ink); }
-body.theme-rebirth .tp-play:active { background: var(--rb-accent); color: var(--rb-ink); }
+body.theme-rebirth .tp-play.is-playing { background: var(--rb-accent); color: var(--rb-on-accent); }
+body.theme-rebirth .tp-play:active { background: var(--rb-accent-2); color: var(--rb-on-accent-2); }
 
 body.theme-rebirth .empty-title { color: var(--rb-ink); }
 body.theme-rebirth .empty-sub { color: var(--rb-ink-soft); }
 
 /* ---- navigation dots ---- */
-body.theme-rebirth .nav-dot { background: rgba(17, 17, 17, 0.22); border-radius: 4px; }
+body.theme-rebirth .nav-dot { background: rgba(242, 237, 228, 0.26); border-radius: 4px; }
 body.theme-rebirth .nav-dot.is-active { background: var(--rb-accent); box-shadow: none; }
 
-/* ---- screensaver: the ground, big ink clock ---- */
+/* ---- screensaver: black ground, big light clock ---- */
 body.theme-rebirth #screensaver { background-color: var(--rb-ground); background-image: none; }
 body.theme-rebirth #screensaver-time { color: var(--rb-ink); text-shadow: none; }
 
 /* ---- sheets (Settings, Bluetooth, wake word, reboot prompt, Connect OS3) ---- */
 body.theme-rebirth .sheet,
-body.theme-rebirth .sheet-dialog { background: var(--rb-ground); }
+body.theme-rebirth .sheet-dialog { background: var(--rb-ground); color: var(--rb-ink); }
 body.theme-rebirth .sheet-head { background: transparent; border: 0; }
 body.theme-rebirth .sheet-head .eyebrow { color: var(--rb-ink); }
 body.theme-rebirth .sheet-close {
-  background: var(--rb-plate);
+  background: var(--rb-accent);
   border: 0;
   border-radius: 4px;
-  color: var(--rb-on-plate);
+  color: var(--rb-on-accent);
 }
 body.theme-rebirth .panel { background: var(--rb-tint); border: 0; border-radius: 4px; }
 body.theme-rebirth .row { border-bottom-color: var(--rb-hair); }
@@ -2754,7 +2771,7 @@ body.theme-rebirth .row-val { color: var(--rb-ink); }
 body.theme-rebirth .section-label { color: var(--rb-ink-soft); }
 body.theme-rebirth .section-meta { color: var(--rb-ink-faint); }
 body.theme-rebirth .settings-row { border-bottom-color: var(--rb-hair); color: var(--rb-ink); }
-body.theme-rebirth .settings-row:active { background: rgba(17, 17, 17, 0.06); }
+body.theme-rebirth .settings-row:active { background: var(--rb-tint); }
 body.theme-rebirth .settings-row-name { color: var(--rb-ink); }
 body.theme-rebirth .settings-row-sub { color: var(--rb-ink-soft); }
 body.theme-rebirth .settings-chev { color: var(--rb-ink); }
@@ -2766,14 +2783,14 @@ body.theme-rebirth .bt-pair {
   border-radius: 4px;
 }
 body.theme-rebirth .bt-pair-title { color: var(--rb-ink); }
-body.theme-rebirth .bt-passkey { color: var(--rb-ink); text-shadow: none; }
+body.theme-rebirth .bt-passkey { color: var(--rb-accent); text-shadow: none; }
 body.theme-rebirth .bt-pair-sub { color: var(--rb-ink-soft); }
 body.theme-rebirth .bt-row { border-bottom-color: var(--rb-hair); }
 body.theme-rebirth .bt-name { color: var(--rb-ink); }
-body.theme-rebirth .bt-state { background: rgba(17, 17, 17, 0.08); color: var(--rb-ink-soft); border-radius: 4px; }
-body.theme-rebirth .bt-state.on { background: rgba(255, 77, 6, 0.14); color: var(--rb-accent); }
+body.theme-rebirth .bt-state { background: var(--rb-tint-2); color: var(--rb-ink-soft); border-radius: 4px; }
+body.theme-rebirth .bt-state.on { background: var(--rb-accent); color: var(--rb-on-accent); }
 body.theme-rebirth .bt-row .bt-state { color: var(--rb-ink-faint); }
-body.theme-rebirth .bt-row .bt-state.on { color: var(--rb-accent); }
+body.theme-rebirth .bt-row .bt-state.on { color: var(--rb-on-accent); }
 body.theme-rebirth .bt-empty { color: var(--rb-ink-soft); }
 body.theme-rebirth .bt-btn {
   background: transparent;
@@ -2781,8 +2798,8 @@ body.theme-rebirth .bt-btn {
   border-radius: 4px;
   color: var(--rb-ink);
 }
-body.theme-rebirth .bt-btn.primary { background: var(--rb-plate); border-color: var(--rb-plate); color: var(--rb-on-plate); }
-body.theme-rebirth .bt-btn.armed { background: var(--rb-accent); border-color: var(--rb-accent); color: var(--rb-ink); }
+body.theme-rebirth .bt-btn.primary { background: var(--rb-accent); border-color: var(--rb-accent); color: var(--rb-on-accent); }
+body.theme-rebirth .bt-btn.armed { background: var(--rb-accent-2); border-color: var(--rb-accent-2); color: var(--rb-on-accent-2); }
 body.theme-rebirth .bt-help {
   background: var(--rb-tint);
   border: 0;
@@ -2792,7 +2809,7 @@ body.theme-rebirth .bt-help {
 body.theme-rebirth .bt-help b { color: var(--rb-ink); }
 body.theme-rebirth .bt-msg { color: var(--rb-ink-soft); }
 
-body.theme-rebirth .wide-btn { background: var(--rb-plate); color: var(--rb-on-plate); border-radius: 4px; }
+body.theme-rebirth .wide-btn { background: var(--rb-accent); color: var(--rb-on-accent); border-radius: 4px; }
 body.theme-rebirth .wide-btn.is-on {
   background: transparent;
   border: 2px solid var(--rb-ink);
@@ -2805,16 +2822,17 @@ body.theme-rebirth .hw-sub { color: var(--rb-ink-soft); }
 body.theme-rebirth .hw-row { border-bottom-color: var(--rb-hair); color: var(--rb-ink); }
 body.theme-rebirth .hw-row:active { background: var(--rb-tint); }
 body.theme-rebirth .hw-row-sub { color: var(--rb-ink-soft); }
-body.theme-rebirth .hw-badge { background: var(--rb-accent); color: var(--rb-ink); border-radius: 4px; }
+body.theme-rebirth .hw-badge { background: var(--rb-accent); color: var(--rb-on-accent); border-radius: 4px; }
 body.theme-rebirth .hw-reboot-ic { background: var(--rb-accent); border: 0; border-radius: 4px; }
-body.theme-rebirth .hw-reboot-ic svg path { stroke: var(--rb-ink); }
+body.theme-rebirth .hw-reboot-ic svg path { stroke: var(--rb-on-accent); }
 body.theme-rebirth .hw-reboot-title { color: var(--rb-ink); }
 body.theme-rebirth .hw-reboot-text { color: var(--rb-ink); }
 body.theme-rebirth .hw-reboot-note { color: var(--rb-ink-soft); }
 
-/* ---- OS3 card: plain ink agent text, black plates for user turns ---- */
+/* ---- OS3 card: light agent text on the ground, orange blocks for user turns ---- */
 body.theme-rebirth .card-os3 .card-head { background: transparent; border: 0; }
 body.theme-rebirth .card-os3 .eyebrow { color: var(--rb-accent); }
+body.theme-rebirth .os3-dot { background: var(--rb-accent); box-shadow: none; }
 body.theme-rebirth #os3-status { color: var(--rb-ink-soft); }
 body.theme-rebirth .os3-note {
   background: var(--rb-tint);
@@ -2834,7 +2852,7 @@ body.theme-rebirth .os3-tether {
 body.theme-rebirth .os3-log { background: transparent; border: 0; }
 body.theme-rebirth .os3-msg { border-radius: 4px; }
 body.theme-rebirth .os3-msg.agent { background: transparent; border: 0; color: var(--rb-ink); }
-body.theme-rebirth .os3-msg.user { background: var(--rb-plate); border: 0; color: var(--rb-on-plate); }
+body.theme-rebirth .os3-msg.user { background: var(--rb-accent); border: 0; color: var(--rb-on-accent); }
 body.theme-rebirth .os3-msg.sys { color: var(--rb-ink-soft); }
 body.theme-rebirth .os3-msg.voice { border: 1px dashed var(--rb-ink-soft); }
 body.theme-rebirth .os3-chip {
@@ -2843,21 +2861,21 @@ body.theme-rebirth .os3-chip {
   border-radius: 4px;
   color: var(--rb-ink);
 }
-body.theme-rebirth .os3-chip:active { background: rgba(17, 17, 17, 0.08); }
+body.theme-rebirth .os3-chip:active { background: var(--rb-tint); }
 body.theme-rebirth .os3-mic {
-  background: var(--rb-plate);
+  background: var(--rb-accent);
   border: 0;
   border-radius: 4px;
-  color: var(--rb-on-plate);
+  color: var(--rb-on-accent);
 }
-body.theme-rebirth .os3-mic.is-listening { background: var(--rb-accent); color: var(--rb-ink); animation: none; }
+body.theme-rebirth .os3-mic.is-listening { background: var(--rb-accent-3); color: var(--rb-on-accent-3); animation: none; }
 body.theme-rebirth .os3-voice-hint { color: var(--rb-ink-soft); }
 
 /* ---- Connect OS3 sheet ---- */
 body.theme-rebirth .os3c-state { color: var(--rb-ink); }
 body.theme-rebirth .os3c-sub { color: var(--rb-ink-soft); }
 body.theme-rebirth .os3c-cmd {
-  background: rgba(17, 17, 17, 0.06);
+  background: var(--rb-tint);
   border: 0;
   border-radius: 4px;
   color: var(--rb-ink);
