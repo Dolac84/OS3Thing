@@ -2102,3 +2102,10 @@ adds the source picker on top of portrait.30's phone media strip. Output zip
 - Flat off-white ground `#F2EDE4`, ink `#111111`, Rabbit Tech orange `#FF4D06` accent; no bevels, no sky.
 - T.E. influences: big numerals, small uppercase labels, plain soft-key blocks.
 - Page harness 70/70, Chrome 69 compat PASS, splash check 24/24, verify_image.py 40/40, two builds byte-identical.
+
+## 1.4.11 - Rebirth theme, dark palette
+
+- Rebirth theme reworked to a dark palette: black ground #111111, off-white text #F2EDE4, solid accent blocks (orange hill, play, Talk, Close; amber media tile).
+- Home media strip sits on a black plate so the track text is readable; text colour is set per surface by theme tokens.
+- Rebirth skin only; WinThing and Mira unchanged.
+- Page harness 70/70, Chrome 69 compat PASS, splash check 24/24, verify_image.py 40/40, two builds byte-identical.

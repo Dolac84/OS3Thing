@@ -1,14 +1,14 @@
 {
   "tool": "run_page_tests.mjs",
-  "startedAt": "2027-01-01T06:04:10.298Z",
-  "finishedAt": "2027-01-01T06:09:49.437Z",
-  "durationMs": 339139,
+  "startedAt": "2027-01-01T06:45:43.613Z",
+  "finishedAt": "2027-01-01T06:51:23.044Z",
+  "durationMs": 339431,
   "uiDir": "C:\\Users\\nonmi\\OS3\\worktrees\\os3thing-weather-layout\\ui",
   "chrome": {
     "path": "C:\\Users\\nonmi\\.os3\\sandbox\\agent_1e310c25c33e49169eda2baf64ba81b6\\chromium69\\chrome-win32\\chrome.exe",
     "product": "HeadlessChrome/69.0.3497.0"
   },
-  "pageUrl": "http://127.0.0.1:50599/?api=http%3A%2F%2F127.0.0.1%3A50732&now=2026-12-20T13%3A37%3A00Z&offline=1",
+  "pageUrl": "http://127.0.0.1:52840/?api=http%3A%2F%2F127.0.0.1%3A52969&now=2026-12-20T13%3A37%3A00Z&offline=1",
   "viewport": {
     "width": 480,
     "height": 800
@@ -21,7 +21,7 @@
     {
       "name": "load: page renders at 480x800 with the full DOM contract ids",
       "status": "pass",
-      "durationMs": 6,
+      "durationMs": 4,
       "assertionCount": 31,
       "assertions": [
         {
@@ -222,7 +222,7 @@
     {
       "name": "boot splash: one static still picture (no animation), dismisses itself or on the first key",
       "status": "pass",
-      "durationMs": 4580,
+      "durationMs": 4594,
       "assertionCount": 22,
       "assertions": [
         {
@@ -286,7 +286,7 @@
           "actual": true
         },
         {
-          "label": "bootSplash().progress is in 0..1 while up (0.013)",
+          "label": "bootSplash().progress is in 0..1 while up (0.011)",
           "ok": true,
           "expected": true,
           "actual": true
@@ -328,7 +328,7 @@
           "actual": 38.3
         },
         {
-          "label": "overlay held for its short pass, then faded (2027 ms since navigate)",
+          "label": "overlay held for its short pass, then faded (2034 ms since navigate)",
           "ok": true,
           "expected": true,
           "actual": true
@@ -363,7 +363,7 @@
     {
       "name": "clock: ?now= instant + daemon utc_offset_min drive clock, date and seconds",
       "status": "pass",
-      "durationMs": 3960,
+      "durationMs": 3966,
       "assertionCount": 15,
       "assertions": [
         {
@@ -466,7 +466,7 @@
     {
       "name": "home clock: default 24-hour, tap flips to 12-hour and back, survives reload",
       "status": "pass",
-      "durationMs": 7344,
+      "durationMs": 7364,
       "assertionCount": 14,
       "assertions": [
         {
@@ -577,7 +577,7 @@
     {
       "name": "home clock: AM/PM stays inline at 12:39 and nothing below the clock moves",
       "status": "pass",
-      "durationMs": 6021,
+      "durationMs": 6047,
       "assertionCount": 65,
       "assertions": [
         {
@@ -608,7 +608,7 @@
           "label": "home_clock_24h.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 218
+          "actual": 217
         },
         {
           "label": "home_clock_24h.png has bright pixels (text/art present)",
@@ -948,13 +948,13 @@
           "label": "home_clock_12h.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 223
+          "actual": 221
         },
         {
           "label": "home_clock_12h.png has bright pixels (text/art present)",
           "ok": true,
           "expected": "> 0.002",
-          "actual": 0.1277
+          "actual": 0.1276
         },
         {
           "label": "home_clock_12h.png is not a near-black frame (mean luma > 12)",
@@ -1213,7 +1213,7 @@
     {
       "name": "input: presets Digit1-3 switch cards, Digit4 unused, auto-repeat ignored",
       "status": "pass",
-      "durationMs": 997,
+      "durationMs": 990,
       "assertionCount": 36,
       "assertions": [
         {
@@ -1438,7 +1438,7 @@
     {
       "name": "input: dial wheel deltaX next/prev/wrap on cards and playing pages, debounce, reversal, deltaY-only",
       "status": "pass",
-      "durationMs": 4783,
+      "durationMs": 4779,
       "assertionCount": 40,
       "assertions": [
         {
@@ -1687,7 +1687,7 @@
     {
       "name": "input: Escape returns home; Enter acts per card (home/os3=voice, playing=playpause)",
       "status": "pass",
-      "durationMs": 3250,
+      "durationMs": 3289,
       "assertionCount": 28,
       "assertions": [
         {
@@ -1864,7 +1864,7 @@
     {
       "name": "click: nav dots switch cards; transport buttons POST playpause/next/prev",
       "status": "pass",
-      "durationMs": 607,
+      "durationMs": 624,
       "assertionCount": 23,
       "assertions": [
         {
@@ -1902,9 +1902,9 @@
           "ok": true,
           "expected": true,
           "actual": {
-            "x": 112.80220794677734,
+            "x": 111.83818817138672,
             "y": 609,
-            "w": 58.00000762939453,
+            "w": 57.99999237060547,
             "h": 58
           }
         },
@@ -1937,7 +1937,7 @@
           "actual": {
             "x": 27,
             "y": 737,
-            "w": 8.078125,
+            "w": 8,
             "h": 8
           }
         },
@@ -2031,7 +2031,7 @@
     {
       "name": "playing: active track, art, metadata, progress advancing, home strip",
       "status": "pass",
-      "durationMs": 3510,
+      "durationMs": 3496,
       "assertionCount": 35,
       "assertions": [
         {
@@ -2085,8 +2085,8 @@
         {
           "label": "#np-art uses the daemon track_image URL",
           "ok": true,
-          "expected": "http://127.0.0.1:50600/art/cover.png",
-          "actual": "http://127.0.0.1:50600/art/cover.png"
+          "expected": "http://127.0.0.1:52841/art/cover.png",
+          "actual": "http://127.0.0.1:52841/art/cover.png"
         },
         {
           "label": "album art natural width",
@@ -2124,8 +2124,8 @@
           "expected": true,
           "actual": {
             "elapsed": "0:45",
-            "widthPct": 18.72,
-            "fillW": 78.234375,
+            "widthPct": 18.69,
+            "fillW": 78.109375,
             "trackW": 420
           }
         },
@@ -2144,15 +2144,15 @@
           "ok": true,
           "expected": true,
           "actual": {
-            "before": 18.72,
-            "after": 19.54
+            "before": 18.69,
+            "after": 19.51
           }
         },
         {
           "label": "progress width near expected ~19% for 45 s / 243 s",
           "ok": true,
           "expected": true,
-          "actual": 18.72
+          "actual": 18.69
         },
         {
           "label": "screenshot playing.png is a PNG",
@@ -2176,7 +2176,7 @@
           "label": "playing.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 784
+          "actual": 780
         },
         {
           "label": "playing.png has bright pixels (text/art present)",
@@ -2242,13 +2242,13 @@
           "label": "home.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 220
+          "actual": 213
         },
         {
           "label": "home.png has bright pixels (text/art present)",
           "ok": true,
           "expected": "> 0.002",
-          "actual": 0.1261
+          "actual": 0.126
         },
         {
           "label": "home.png is not a near-black frame (mean luma > 12)",
@@ -2262,7 +2262,7 @@
     {
       "name": "phone source: a playing phone session is the card source; the daemon wins when the phone is idle",
       "status": "pass",
-      "durationMs": 5269,
+      "durationMs": 5221,
       "assertionCount": 24,
       "assertions": [
         {
@@ -2371,7 +2371,7 @@
           "label": "playing-phone-audible.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 367
+          "actual": 369
         },
         {
           "label": "playing-phone-audible.png has bright pixels (text/art present)",
@@ -2415,7 +2415,7 @@
     {
       "name": "lyrics page: full synced list, current line highlighted, auto-advance, touch scroll, dial paging, swipe wrap",
       "status": "pass",
-      "durationMs": 11558,
+      "durationMs": 11546,
       "assertionCount": 72,
       "assertions": [
         {
@@ -2868,7 +2868,7 @@
     {
       "name": "empty states: lyrics 404 shows no-lyrics states; missing art falls back locally",
       "status": "pass",
-      "durationMs": 4111,
+      "durationMs": 4144,
       "assertionCount": 25,
       "assertions": [
         {
@@ -3027,7 +3027,7 @@
     {
       "name": "settings status: network, tether, daemon, auth, bt devices, sky, offset rows in the Settings sheet",
       "status": "pass",
-      "durationMs": 3694,
+      "durationMs": 3714,
       "assertionCount": 43,
       "assertions": [
         {
@@ -3298,7 +3298,7 @@
     {
       "name": "overlay veil: KeyM tap toggles it, any input wakes, hold >=600 ms does nothing",
       "status": "pass",
-      "durationMs": 1819,
+      "durationMs": 1853,
       "assertionCount": 17,
       "assertions": [
         {
@@ -3414,7 +3414,7 @@
     {
       "name": "overlay screensaver: double-tap KeyM opens it; any input wakes",
       "status": "pass",
-      "durationMs": 999,
+      "durationMs": 1000,
       "assertionCount": 15,
       "assertions": [
         {
@@ -3520,7 +3520,7 @@
     {
       "name": "empty: idle daemon message + device names; 204 no session -> Nothing playing",
       "status": "pass",
-      "durationMs": 5389,
+      "durationMs": 5331,
       "assertionCount": 30,
       "assertions": [
         {
@@ -3709,7 +3709,7 @@
     {
       "name": "offline: daemon gone keeps last data, marks daemon offline, clock keeps ticking",
       "status": "pass",
-      "durationMs": 5774,
+      "durationMs": 5752,
       "assertionCount": 29,
       "assertions": [
         {
@@ -3878,13 +3878,13 @@
           "label": "home_offline.png has bright pixels (text/art present)",
           "ok": true,
           "expected": "> 0.002",
-          "actual": 0.1265
+          "actual": 0.1264
         },
         {
           "label": "home_offline.png is not a near-black frame (mean luma > 12)",
           "ok": true,
           "expected": "> 12",
-          "actual": 44.5
+          "actual": 44.6
         }
       ],
       "error": null
@@ -3973,7 +3973,7 @@
     {
       "name": "layout: nav dots sit bottom-left, above the dial dead band, inside 480x800",
       "status": "pass",
-      "durationMs": 867,
+      "durationMs": 881,
       "assertionCount": 37,
       "assertions": [
         {
@@ -4285,7 +4285,7 @@
     {
       "name": "layout: playing-card page dots are a vertical column along the right edge, vertically centred",
       "status": "pass",
-      "durationMs": 3372,
+      "durationMs": 3375,
       "assertionCount": 33,
       "assertions": [
         {
@@ -4625,7 +4625,7 @@
     {
       "name": "touch: swipe left/right changes cards via CDP touch events and mouse drags; buttons untouched",
       "status": "pass",
-      "durationMs": 5588,
+      "durationMs": 5655,
       "assertionCount": 32,
       "assertions": [
         {
@@ -4826,7 +4826,7 @@
     {
       "name": "bluetooth: Pair / manage sheet drives the daemon BT API (discoverable, passkey, connect, forget)",
       "status": "pass",
-      "durationMs": 9592,
+      "durationMs": 9595,
       "assertionCount": 41,
       "assertions": [
         {
@@ -5081,7 +5081,7 @@
     {
       "name": "hotword picker: lists manifest models, saves the pick via helper CGI, prompts reboot (never reboots)",
       "status": "pass",
-      "durationMs": 7314,
+      "durationMs": 7321,
       "assertionCount": 50,
       "assertions": [
         {
@@ -5390,7 +5390,7 @@
     {
       "name": "weather: fetches Maple Valley open-meteo, renders it, survives a failed lookup, retries",
       "status": "pass",
-      "durationMs": 2505,
+      "durationMs": 2484,
       "assertionCount": 18,
       "assertions": [
         {
@@ -5467,7 +5467,7 @@
           "label": "home_weather.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 226
+          "actual": 227
         },
         {
           "label": "home_weather.png has bright pixels (text/art present)",
@@ -5511,7 +5511,7 @@
     {
       "name": "home temperature: default °F, tap flips to °C and back, survives reload, 44 px hit area",
       "status": "pass",
-      "durationMs": 7738,
+      "durationMs": 7705,
       "assertionCount": 28,
       "assertions": [
         {
@@ -5594,7 +5594,7 @@
           "label": "home_temp_f.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 223
+          "actual": 224
         },
         {
           "label": "home_temp_f.png has bright pixels (text/art present)",
@@ -5660,7 +5660,7 @@
           "label": "home_temp_c.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 220
+          "actual": 219
         },
         {
           "label": "home_temp_c.png has bright pixels (text/art present)",
@@ -5698,7 +5698,7 @@
     {
       "name": "os3: card uses the device gateway key, sends a prompt on the gateway socket, shows the reply",
       "status": "pass",
-      "durationMs": 3008,
+      "durationMs": 2977,
       "assertionCount": 31,
       "assertions": [
         {
@@ -5907,7 +5907,7 @@
           "label": "os3_chat.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 133
+          "actual": 131
         },
         {
           "label": "os3_chat.png has bright pixels (text/art present)",
@@ -5927,7 +5927,7 @@
     {
       "name": "os3: with no device key the card says no key is stored and never calls the phone bridge",
       "status": "pass",
-      "durationMs": 2401,
+      "durationMs": 2370,
       "assertionCount": 9,
       "assertions": [
         {
@@ -5990,7 +5990,7 @@
     {
       "name": "os3 gateway: device key opens /ws, sends chat.message frames with clientMessageId, replies on socket",
       "status": "pass",
-      "durationMs": 2589,
+      "durationMs": 2572,
       "assertionCount": 19,
       "assertions": [
         {
@@ -6054,7 +6054,7 @@
           "actual": {
             "type": "init",
             "version": 1,
-            "timestamp": 1798783568762,
+            "timestamp": 1798786062235,
             "accessToken": "os3g_gw_testgw_NOTAREALKEY",
             "channel": "gw:gw_testgw"
           }
@@ -6087,7 +6087,7 @@
           "label": "frame carries a valid clientMessageId",
           "ok": true,
           "expected": true,
-          "actual": "ct-myclamdo-1"
+          "actual": "ct-mycms2ci-1"
         },
         {
           "label": "frame carries the prompt text",
@@ -6119,7 +6119,7 @@
     {
       "name": "os3 connect: Connect OS3 sheet gives the key-entry hint (no PowerShell) and connects when a key appears",
       "status": "pass",
-      "durationMs": 4923,
+      "durationMs": 4898,
       "assertionCount": 20,
       "assertions": [
         {
@@ -6255,7 +6255,7 @@
     {
       "name": "os3 tether: card shows the key-page URL only while tethered and with no device key",
       "status": "pass",
-      "durationMs": 9465,
+      "durationMs": 9516,
       "assertionCount": 10,
       "assertions": [
         {
@@ -6324,7 +6324,7 @@
     {
       "name": "os3: no device key shows Not connected, names the missing key and points at the key page",
       "status": "pass",
-      "durationMs": 2387,
+      "durationMs": 2384,
       "assertionCount": 3,
       "assertions": [
         {
@@ -6351,7 +6351,7 @@
     {
       "name": "os3: agent replies arrive on the gateway socket without any phone reply poll",
       "status": "pass",
-      "durationMs": 2680,
+      "durationMs": 2678,
       "assertionCount": 2,
       "assertions": [
         {
@@ -6372,14 +6372,14 @@
     {
       "name": "os3: send goes over the gateway socket (the browser cannot POST the API without CORS)",
       "status": "pass",
-      "durationMs": 2614,
+      "durationMs": 2621,
       "assertionCount": 2,
       "assertions": [
         {
           "label": "chat.message carries a valid clientMessageId",
           "ok": true,
           "expected": true,
-          "actual": "ct-myclb3d6-1"
+          "actual": "ct-mycmsjcl-1"
         },
         {
           "label": "chat.message carries the prompt text",
@@ -6393,7 +6393,7 @@
     {
       "name": "voice: Talk button posts PTT, transcript goes to the OS3 socket, reply renders, wake + KeyM hold + cancel",
       "status": "pass",
-      "durationMs": 5541,
+      "durationMs": 5562,
       "assertionCount": 29,
       "assertions": [
         {
@@ -6560,13 +6560,13 @@
           "label": "os3_voice.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 136
+          "actual": 129
         },
         {
           "label": "os3_voice.png has bright pixels (text/art present)",
           "ok": true,
           "expected": "> 0.002",
-          "actual": 0.0363
+          "actual": 0.0364
         },
         {
           "label": "os3_voice.png is not a near-black frame (mean luma > 12)",
@@ -6580,7 +6580,7 @@
     {
       "name": "voice: without an OS3 key the transcript is still shown (home dial stays home) and no socket opens",
       "status": "pass",
-      "durationMs": 2647,
+      "durationMs": 2675,
       "assertionCount": 14,
       "assertions": [
         {
@@ -6673,7 +6673,7 @@
     {
       "name": "voice: helper down disables the Talk button, home dial is a visible no-op, no requests",
       "status": "pass",
-      "durationMs": 2994,
+      "durationMs": 3003,
       "assertionCount": 13,
       "assertions": [
         {
@@ -6760,7 +6760,7 @@
     {
       "name": "voice: dial click on home starts listening on home, mascot pulses behind the rabbit, second press cancels",
       "status": "pass",
-      "durationMs": 3894,
+      "durationMs": 3922,
       "assertionCount": 55,
       "assertions": [
         {
@@ -6893,19 +6893,19 @@
           "label": "home_idle.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 231
+          "actual": 224
         },
         {
           "label": "home_idle.png has bright pixels (text/art present)",
           "ok": true,
           "expected": "> 0.002",
-          "actual": 0.13
+          "actual": 0.1297
         },
         {
           "label": "home_idle.png is not a near-black frame (mean luma > 12)",
           "ok": true,
           "expected": "> 12",
-          "actual": 45.5
+          "actual": 45.4
         },
         {
           "label": "one PTT start posted",
@@ -7025,27 +7025,27 @@
           "label": "home_listening.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 254
+          "actual": 269
         },
         {
           "label": "home_listening.png has bright pixels (text/art present)",
           "ok": true,
           "expected": "> 0.002",
-          "actual": 0.1306
+          "actual": 0.1304
         },
         {
           "label": "home_listening.png is not a near-black frame (mean luma > 12)",
           "ok": true,
           "expected": "> 12",
-          "actual": 46.8
+          "actual": 46.7
         },
         {
           "label": "listening pulse rings render visibly around the rabbit at 480x800 (accent pixels)",
           "ok": true,
           "expected": true,
           "actual": {
-            "idle": 1650,
-            "listening": 7313
+            "idle": 1638,
+            "listening": 7294
           }
         },
         {
@@ -7102,7 +7102,7 @@
     {
       "name": "voice: home-dial transcript goes to the OS3 socket, reply stored in the log, still on home; OS3 card shows it later",
       "status": "pass",
-      "durationMs": 3077,
+      "durationMs": 3108,
       "assertionCount": 24,
       "assertions": [
         {
@@ -7235,7 +7235,7 @@
           "label": "home_voice_log.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 130
+          "actual": 127
         },
         {
           "label": "home_voice_log.png has bright pixels (text/art present)",
@@ -7255,7 +7255,7 @@
     {
       "name": "os3 dialog: dial wheel scrolls the log and stays on os3; touch + mouse drag scroll; Escape leaves",
       "status": "pass",
-      "durationMs": 7412,
+      "durationMs": 7451,
       "assertionCount": 62,
       "assertions": [
         {
@@ -7406,7 +7406,7 @@
           "label": "os3_scrollbar.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 116
+          "actual": 117
         },
         {
           "label": "os3_scrollbar.png has bright pixels (text/art present)",
@@ -7485,7 +7485,7 @@
           "ok": true,
           "expected": true,
           "actual": {
-            "scrollTop": 343
+            "scrollTop": 342
           }
         },
         {
@@ -7499,7 +7499,7 @@
           "ok": true,
           "expected": true,
           "actual": {
-            "scrollTop": 176
+            "scrollTop": 175
           }
         },
         {
@@ -7682,7 +7682,7 @@
     {
       "name": "transitions: card change slides/fades in (next from right, prev from left), veil pauses, mid-flight frame differs",
       "status": "pass",
-      "durationMs": 3180,
+      "durationMs": 3129,
       "assertionCount": 45,
       "assertions": [
         {
@@ -7919,13 +7919,13 @@
           "label": "transition_frame.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 612
+          "actual": 614
         },
         {
           "label": "transition_frame.png has bright pixels (text/art present)",
           "ok": true,
           "expected": "> 0.002",
-          "actual": 0.0336
+          "actual": 0.0337
         },
         {
           "label": "transition_frame.png is not a near-black frame (mean luma > 12)",
@@ -7955,7 +7955,7 @@
           "label": "transition_settled.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 652
+          "actual": 646
         },
         {
           "label": "transition_settled.png has bright pixels (text/art present)",
@@ -7973,7 +7973,7 @@
           "label": "the mid-transition frame visibly differs from the settled card",
           "ok": true,
           "expected": true,
-          "actual": 0.10482291666666667
+          "actual": 0.10519791666666667
         },
         {
           "label": "body[data-card]",
@@ -8011,7 +8011,7 @@
     {
       "name": "playing pages: playlists from /library/playlists, tap plays via /player/play, touch scroll, dial paging, honest unavailable state",
       "status": "pass",
-      "durationMs": 11226,
+      "durationMs": 11243,
       "assertionCount": 39,
       "assertions": [
         {
@@ -8240,7 +8240,7 @@
           "label": "playing_playlists_unavailable.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 66
+          "actual": 68
         },
         {
           "label": "playing_playlists_unavailable.png has bright pixels (text/art present)",
@@ -8260,7 +8260,7 @@
     {
       "name": "playlists auto-refresh: first focus on page 2 fetches once, staying focused does not re-fetch, rapid toggles coalesce, visibility toggles refresh",
       "status": "pass",
-      "durationMs": 9669,
+      "durationMs": 9687,
       "assertionCount": 23,
       "assertions": [
         {
@@ -8407,7 +8407,7 @@
     {
       "name": "settings: long-press Back is the only route; short press keeps old action; swipe/dial/presets never reach it",
       "status": "pass",
-      "durationMs": 5704,
+      "durationMs": 5667,
       "assertionCount": 49,
       "assertions": [
         {
@@ -8710,7 +8710,7 @@
     {
       "name": "backlight: power-button veil asks the helper to blank the panel; wake restores it; screensaver stays lit",
       "status": "pass",
-      "durationMs": 3656,
+      "durationMs": 3690,
       "assertionCount": 18,
       "assertions": [
         {
@@ -8827,7 +8827,7 @@
     {
       "name": "playing pages: vertical page transition matches the card transition (direction, 220 ms, paused under veil, mid-flight frame)",
       "status": "pass",
-      "durationMs": 3895,
+      "durationMs": 3878,
       "assertionCount": 33,
       "assertions": [
         {
@@ -8942,7 +8942,7 @@
           "label": "page_transition_frame.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 74
+          "actual": 75
         },
         {
           "label": "page_transition_frame.png has bright pixels (text/art present)",
@@ -9034,7 +9034,7 @@
     {
       "name": "heart: reads /player/saved, taps like/unlike, follows track change, home shows it only with a loaded track",
       "status": "pass",
-      "durationMs": 9126,
+      "durationMs": 9138,
       "assertionCount": 61,
       "assertions": [
         {
@@ -9119,19 +9119,19 @@
           "label": "home_heart_unliked.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 228
+          "actual": 220
         },
         {
           "label": "home_heart_unliked.png has bright pixels (text/art present)",
           "ok": true,
           "expected": "> 0.002",
-          "actual": 0.1297
+          "actual": 0.1295
         },
         {
           "label": "home_heart_unliked.png is not a near-black frame (mean luma > 12)",
           "ok": true,
           "expected": "> 12",
-          "actual": 45.4
+          "actual": 45.3
         },
         {
           "label": "body[data-card]",
@@ -9185,7 +9185,7 @@
           "label": "playing_heart_unliked.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 612
+          "actual": 609
         },
         {
           "label": "playing_heart_unliked.png has bright pixels (text/art present)",
@@ -9239,7 +9239,7 @@
           "label": "playing_heart_liked.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 630
+          "actual": 626
         },
         {
           "label": "playing_heart_liked.png has bright pixels (text/art present)",
@@ -9293,7 +9293,7 @@
           "label": "home_heart_liked.png has bright pixels (text/art present)",
           "ok": true,
           "expected": "> 0.002",
-          "actual": 0.1295
+          "actual": 0.1293
         },
         {
           "label": "home_heart_liked.png is not a near-black frame (mean luma > 12)",
@@ -9341,19 +9341,19 @@
           "label": "home_heart_paused.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 229
+          "actual": 228
         },
         {
           "label": "home_heart_paused.png has bright pixels (text/art present)",
           "ok": true,
           "expected": "> 0.002",
-          "actual": 0.1294
+          "actual": 0.1291
         },
         {
           "label": "home_heart_paused.png is not a near-black frame (mean luma > 12)",
           "ok": true,
           "expected": "> 12",
-          "actual": 45.3
+          "actual": 45.2
         },
         {
           "label": "home heart stays visible after a track change",
@@ -9395,19 +9395,19 @@
           "label": "home_heart_hidden.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 226
+          "actual": 220
         },
         {
           "label": "home_heart_hidden.png has bright pixels (text/art present)",
           "ok": true,
           "expected": "> 0.002",
-          "actual": 0.1303
+          "actual": 0.1301
         },
         {
           "label": "home_heart_hidden.png is not a near-black frame (mean luma > 12)",
           "ok": true,
           "expected": "> 12",
-          "actual": 45.7
+          "actual": 45.6
         }
       ],
       "error": null
@@ -9415,7 +9415,7 @@
     {
       "name": "heart: a slow write with lagging read-backs still lands and the heart ends filled (daemon read is the truth)",
       "status": "pass",
-      "durationMs": 4078,
+      "durationMs": 4014,
       "assertionCount": 9,
       "assertions": [
         {
@@ -9478,7 +9478,7 @@
     {
       "name": "voice: dial press on the OS3 card starts listening, second press cancels, silence-end returns to idle",
       "status": "pass",
-      "durationMs": 2974,
+      "durationMs": 2972,
       "assertionCount": 12,
       "assertions": [
         {
@@ -9559,7 +9559,7 @@
     {
       "name": "voice: \"pause\" transcript pauses Spotify AND still sends the OS3 chat message",
       "status": "pass",
-      "durationMs": 2460,
+      "durationMs": 2464,
       "assertionCount": 11,
       "assertions": [
         {
@@ -9634,7 +9634,7 @@
     {
       "name": "voice: Spotify command from wake word acts on the player without switching cards; chat still opens OS3",
       "status": "pass",
-      "durationMs": 4082,
+      "durationMs": 4048,
       "assertionCount": 20,
       "assertions": [
         {
@@ -9763,7 +9763,7 @@
     {
       "name": "voice: unclear transcript sends OS3 chat but does not touch the Spotify player",
       "status": "pass",
-      "durationMs": 2874,
+      "durationMs": 2868,
       "assertionCount": 16,
       "assertions": [
         {
@@ -9868,7 +9868,7 @@
     {
       "name": "voice: intent router maps clear commands to daemon routes; play/queue/volume/next act",
       "status": "pass",
-      "durationMs": 3770,
+      "durationMs": 3774,
       "assertionCount": 32,
       "assertions": [
         {
@@ -10069,7 +10069,7 @@
     {
       "name": "mascot: home card draws the rabbit-tech mascot rim-less (cream fill + black line, canonical face, no white keyline)",
       "status": "pass",
-      "durationMs": 2588,
+      "durationMs": 2585,
       "assertionCount": 32,
       "assertions": [
         {
@@ -10245,7 +10245,7 @@
           "label": "home_mascot.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 228
+          "actual": 222
         },
         {
           "label": "home_mascot.png has bright pixels (text/art present)",
@@ -10302,7 +10302,7 @@
     {
       "name": "mascot silhouette: canonical mark proportions (aspect 0.74, ears 40%, head 58%) and silhouette IoU vs the favicon",
       "status": "pass",
-      "durationMs": 2212,
+      "durationMs": 2224,
       "assertionCount": 7,
       "assertions": [
         {
@@ -10353,7 +10353,7 @@
     {
       "name": "mascot face: slash / X eye / arc eye match the measured reference face proportions (head-box normalised, tol 0.02)",
       "status": "pass",
-      "durationMs": 2196,
+      "durationMs": 2202,
       "assertionCount": 11,
       "assertions": [
         {
@@ -10444,7 +10444,7 @@
     {
       "name": "mascot has no head-worn accessories (no headphones, rain hat or beanie)",
       "status": "pass",
-      "durationMs": 2332,
+      "durationMs": 2334,
       "assertionCount": 12,
       "assertions": [
         {
@@ -10557,7 +10557,7 @@
     {
       "name": "mascot weather: sunny / rainy / cold / snowy / windy / default from the fetched weather, no flicker, default on failure",
       "status": "pass",
-      "durationMs": 4256,
+      "durationMs": 4222,
       "assertionCount": 70,
       "assertions": [
         {
@@ -10626,7 +10626,7 @@
           "label": "mascot_sunny.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 233
+          "actual": 229
         },
         {
           "label": "mascot_sunny.png has bright pixels (text/art present)",
@@ -10762,13 +10762,13 @@
           "label": "mascot_snowy.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 237
+          "actual": 239
         },
         {
           "label": "mascot_snowy.png has bright pixels (text/art present)",
           "ok": true,
           "expected": "> 0.002",
-          "actual": 0.1121
+          "actual": 0.1122
         },
         {
           "label": "mascot_snowy.png is not a near-black frame (mean luma > 12)",
@@ -10836,7 +10836,7 @@
           "label": "mascot_cold.png has bright pixels (text/art present)",
           "ok": true,
           "expected": "> 0.002",
-          "actual": 0.1293
+          "actual": 0.1294
         },
         {
           "label": "mascot_cold.png is not a near-black frame (mean luma > 12)",
@@ -10898,13 +10898,13 @@
           "label": "mascot_windy.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 266
+          "actual": 256
         },
         {
           "label": "mascot_windy.png has bright pixels (text/art present)",
           "ok": true,
           "expected": "> 0.002",
-          "actual": 0.1339
+          "actual": 0.1341
         },
         {
           "label": "mascot_windy.png is not a near-black frame (mean luma > 12)",
@@ -11003,7 +11003,7 @@
           "label": "mascot_default.png is not a near-black frame (mean luma > 12)",
           "ok": true,
           "expected": "> 12",
-          "actual": 45.4
+          "actual": 45.5
         },
         {
           "label": "data-mascot is default for {\"weathercode\":0,\"temperature\":12,\"is_day\":0,\"windspeed\":8}",
@@ -11080,7 +11080,7 @@
     {
       "name": "mascot music: dance + bounce only while playing (no head accessory); paused and stopped fall back",
       "status": "pass",
-      "durationMs": 4540,
+      "durationMs": 4571,
       "assertionCount": 33,
       "assertions": [
         {
@@ -11191,7 +11191,7 @@
           "label": "mascot_music_playing.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 220
+          "actual": 219
         },
         {
           "label": "mascot_music_playing.png has bright pixels (text/art present)",
@@ -11203,7 +11203,7 @@
           "label": "mascot_music_playing.png is not a near-black frame (mean luma > 12)",
           "ok": true,
           "expected": "> 12",
-          "actual": 45.1
+          "actual": 45.2
         },
         {
           "label": "loaded but paused track -> data-mascot=music-paused",
@@ -11263,7 +11263,7 @@
           "label": "mascot_music_paused.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 231
+          "actual": 228
         },
         {
           "label": "mascot_music_paused.png has bright pixels (text/art present)",
@@ -11303,7 +11303,7 @@
     {
       "name": "mascot OS3 query: AR eye display from send through drafts until the reply lands; query > music > weather",
       "status": "pass",
-      "durationMs": 3208,
+      "durationMs": 3215,
       "assertionCount": 28,
       "assertions": [
         {
@@ -11524,7 +11524,7 @@
           "label": "mascot_os3_query.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 246
+          "actual": 234
         },
         {
           "label": "mascot_os3_query.png has bright pixels (text/art present)",
@@ -11544,7 +11544,7 @@
     {
       "name": "os3 card mascot: corner box clear of chips/Talk/nav/log, AR visor on query, pulses when listening, same path data as home",
       "status": "pass",
-      "durationMs": 5290,
+      "durationMs": 5276,
       "assertionCount": 67,
       "assertions": [
         {
@@ -11625,20 +11625,20 @@
           "expected": true,
           "actual": {
             "box": {
-              "x": 349.869384765625,
+              "x": 349.6297912597656,
               "y": 601.046875,
               "w": 104,
               "h": 124.953125,
-              "r": 453.869384765625,
+              "r": 453.6297912597656,
               "b": 726
             },
             "body": {
-              "x": 357.7605285644531,
-              "y": 615.3580322265625,
-              "w": 86.18060302734375,
-              "h": 107.8233642578125,
-              "r": 443.9411315917969,
-              "b": 723.181396484375
+              "x": 357.4252014160156,
+              "y": 615.358642578125,
+              "w": 86.330078125,
+              "h": 107.885498046875,
+              "r": 443.7552795410156,
+              "b": 723.244140625
             }
           }
         },
@@ -11749,11 +11749,11 @@
           "ok": true,
           "expected": true,
           "actual": {
-            "x": 349.869384765625,
+            "x": 349.6297912597656,
             "y": 601.046875,
             "w": 104,
             "h": 124.953125,
-            "r": 453.869384765625,
+            "r": 453.6297912597656,
             "b": 726
           }
         },
@@ -11811,7 +11811,7 @@
           "label": "os3_mascot.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 112
+          "actual": 113
         },
         {
           "label": "os3_mascot.png has bright pixels (text/art present)",
@@ -11845,12 +11845,12 @@
               "h": 124.953125
             },
             "art": {
-              "l": 365.8733825683594,
-              "t": 614.5533447265625,
-              "r": 440.8233337402344,
-              "b": 719.203125,
-              "w": 74.949951171875,
-              "h": 104.6497802734375
+              "l": 365.83319091796875,
+              "t": 614.786376953125,
+              "r": 440.7678527832031,
+              "b": 719.25341796875,
+              "w": 74.93466186523438,
+              "h": 104.467041015625
             },
             "n": 14
           }
@@ -11929,13 +11929,13 @@
           "label": "os3_mascot_query.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 133
+          "actual": 138
         },
         {
           "label": "os3_mascot_query.png has bright pixels (text/art present)",
           "ok": true,
           "expected": "> 0.002",
-          "actual": 0.0311
+          "actual": 0.0312
         },
         {
           "label": "os3_mascot_query.png is not a near-black frame (mean luma > 12)",
@@ -12013,13 +12013,13 @@
           "label": "os3_mascot_listening.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 163
+          "actual": 169
         },
         {
           "label": "os3_mascot_listening.png has bright pixels (text/art present)",
           "ok": true,
           "expected": "> 0.002",
-          "actual": 0.0464
+          "actual": 0.0463
         },
         {
           "label": "os3_mascot_listening.png is not a near-black frame (mean luma > 12)",
@@ -12069,7 +12069,7 @@
           "label": "os3_mascot_long_log.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 144
+          "actual": 136
         },
         {
           "label": "os3_mascot_long_log.png has bright pixels (text/art present)",
@@ -12089,7 +12089,7 @@
     {
       "name": "console after reload: no errors from weather, OS3 or BT code paths",
       "status": "pass",
-      "durationMs": 0,
+      "durationMs": 1,
       "assertionCount": 3,
       "assertions": [
         {
@@ -12116,7 +12116,7 @@
     {
       "name": "structure: 9 plain scripts in order, no dead mascot toggles, retired CSS/markup gone",
       "status": "pass",
-      "durationMs": 2337,
+      "durationMs": 2333,
       "assertionCount": 18,
       "assertions": [
         {
@@ -12233,7 +12233,7 @@
     {
       "name": "polls: one loop keeps idle / listening HTTP request rates in bounds",
       "status": "pass",
-      "durationMs": 25411,
+      "durationMs": 25410,
       "assertionCount": 6,
       "assertions": [
         {
@@ -12270,7 +12270,7 @@
           "ok": true,
           "expected": true,
           "actual": {
-            "total": 606.2,
+            "total": 606.1,
             "observer": 40,
             "aux": 66.6,
             "helper": 499.6
@@ -12288,20 +12288,20 @@
     {
       "name": "perf: load time, DOM size and card-switch cost stay light",
       "status": "pass",
-      "durationMs": 2226,
+      "durationMs": 2227,
       "assertionCount": 5,
       "assertions": [
         {
-          "label": "DOMContentLoaded within 600 ms of navigation (28 ms)",
+          "label": "DOMContentLoaded within 600 ms of navigation (27 ms)",
           "ok": true,
           "expected": true,
-          "actual": 28
+          "actual": 27
         },
         {
-          "label": "load event within 900 ms (32 ms)",
+          "label": "load event within 900 ms (29 ms)",
           "ok": true,
           "expected": true,
-          "actual": 32
+          "actual": 29
         },
         {
           "label": "DOM node count stays light (< 640 with both mascot instances: 499)",
@@ -12327,7 +12327,7 @@
     {
       "name": "themes: WinThing default skin, Mira OS3 selectable in Settings, live switch, persists across reload, every screen follows",
       "status": "pass",
-      "durationMs": 20006,
+      "durationMs": 20067,
       "assertionCount": 126,
       "assertions": [
         {
@@ -12472,7 +12472,7 @@
           "label": "winthing_home.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 213
+          "actual": 212
         },
         {
           "label": "winthing_home.png has bright pixels (text/art present)",
@@ -12567,7 +12567,7 @@
           "label": "winthing_playing.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 605
+          "actual": 608
         },
         {
           "label": "winthing_playing.png has bright pixels (text/art present)",
@@ -13153,7 +13153,7 @@
     {
       "name": "themes: Rebirth skin (black ground, light text, Rabbit Tech orange blocks) selectable in Settings, readable on every surface, persists",
       "status": "pass",
-      "durationMs": 14809,
+      "durationMs": 14790,
       "assertionCount": 111,
       "assertions": [
         {
@@ -13436,19 +13436,19 @@
           "label": "rebirth_home.png has rich rendered content (unique colours >= 30)",
           "ok": true,
           "expected": ">= 30",
-          "actual": 159
+          "actual": 160
         },
         {
           "label": "rebirth_home.png has bright pixels (text/art present)",
           "ok": true,
           "expected": "> 0.002",
-          "actual": 0.1304
+          "actual": 0.1305
         },
         {
           "label": "rebirth_home.png is not a near-black frame (mean luma > 12)",
           "ok": true,
           "expected": "> 12",
-          "actual": 50.1
+          "actual": 50.2
         },
         {
           "label": "Rebirth home: the media strip shows the playing track",
@@ -13520,13 +13520,13 @@
           "label": "rebirth_home_media.png has rich rendered content (unique colours >= 30)",
           "ok": true,
           "expected": ">= 30",
-          "actual": 154
+          "actual": 152
         },
         {
           "label": "rebirth_home_media.png has bright pixels (text/art present)",
           "ok": true,
           "expected": "> 0.002",
-          "actual": 0.1314
+          "actual": 0.1313
         },
         {
           "label": "rebirth_home_media.png is not a near-black frame (mean luma > 12)",
@@ -13556,7 +13556,7 @@
           "label": "rebirth_home_125.png has rich rendered content (unique colours >= 30)",
           "ok": true,
           "expected": ">= 30",
-          "actual": 150
+          "actual": 159
         },
         {
           "label": "rebirth_home_125.png has bright pixels (text/art present)",
@@ -13568,7 +13568,7 @@
           "label": "rebirth_home_125.png is not a near-black frame (mean luma > 12)",
           "ok": true,
           "expected": "> 12",
-          "actual": 59.8
+          "actual": 59.6
         },
         {
           "label": "body[data-card]",
@@ -13828,7 +13828,7 @@
     {
       "name": "motion + ambient: quality off/subtle/full from Settings, one ambient canvas of particles, breathing art glow, parallax cap, reduced motion",
       "status": "pass",
-      "durationMs": 10968,
+      "durationMs": 10986,
       "assertionCount": 58,
       "assertions": [
         {
@@ -14010,8 +14010,8 @@
           "ok": true,
           "expected": true,
           "actual": {
-            "x": 3.9570145548144553,
-            "y": 0.39570145548144553,
+            "x": 3.9638922260441425,
+            "y": 0.3963892226044142,
             "max": 4
           }
         },
@@ -14020,8 +14020,8 @@
           "ok": true,
           "expected": true,
           "actual": {
-            "x": 3.9570145548144553,
-            "y": 0.39570145548144553,
+            "x": 3.9638922260441425,
+            "y": 0.3963892226044142,
             "max": 4
           }
         },
@@ -14059,7 +14059,7 @@
           "label": "fx_subtle_playing.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 686
+          "actual": 695
         },
         {
           "label": "fx_subtle_playing.png has bright pixels (text/art present)",
@@ -14127,7 +14127,7 @@
           "label": "fx_full_playing.png has rich rendered content (unique colours >= 60)",
           "ok": true,
           "expected": ">= 60",
-          "actual": 748
+          "actual": 753
         },
         {
           "label": "fx_full_playing.png has bright pixels (text/art present)",
@@ -14217,24 +14217,24 @@
       "path": "screenshots/home_clock_24h.png",
       "width": 480,
       "height": 800,
-      "bytes": 78967,
+      "bytes": 79062,
       "meanLuma": 45.5,
       "maxLuma": 236.1,
       "darkFrac": 0.2645,
       "brightFrac": 0.131,
-      "uniqueColors": 218
+      "uniqueColors": 217
     },
     {
       "name": "home_clock_12h.png",
       "path": "screenshots/home_clock_12h.png",
       "width": 480,
       "height": 800,
-      "bytes": 83154,
+      "bytes": 82416,
       "meanLuma": 44.8,
       "maxLuma": 233,
       "darkFrac": 0.2688,
-      "brightFrac": 0.1277,
-      "uniqueColors": 223
+      "brightFrac": 0.1276,
+      "uniqueColors": 221
     },
     {
       "name": "screensaver_12h.png",
@@ -14253,43 +14253,43 @@
       "path": "screenshots/playing.png",
       "width": 480,
       "height": 800,
-      "bytes": 99484,
+      "bytes": 99373,
       "meanLuma": 44.2,
       "maxLuma": 230,
       "darkFrac": 0.0566,
       "brightFrac": 0.0352,
-      "uniqueColors": 784
+      "uniqueColors": 780
     },
     {
       "name": "home.png",
       "path": "screenshots/home.png",
       "width": 480,
       "height": 800,
-      "bytes": 79211,
+      "bytes": 78793,
       "meanLuma": 44.5,
       "maxLuma": 235.1,
-      "darkFrac": 0.2697,
-      "brightFrac": 0.1261,
-      "uniqueColors": 220
+      "darkFrac": 0.2696,
+      "brightFrac": 0.126,
+      "uniqueColors": 213
     },
     {
       "name": "playing-phone-audible.png",
       "path": "screenshots/playing-phone-audible.png",
       "width": 480,
       "height": 800,
-      "bytes": 113178,
+      "bytes": 113159,
       "meanLuma": 37.3,
       "maxLuma": 239.8,
       "darkFrac": 0.077,
       "brightFrac": 0.0451,
-      "uniqueColors": 367
+      "uniqueColors": 369
     },
     {
       "name": "playing_lyrics.png",
       "path": "screenshots/playing_lyrics.png",
       "width": 480,
       "height": 800,
-      "bytes": 33776,
+      "bytes": 33771,
       "meanLuma": 31.5,
       "maxLuma": 230,
       "darkFrac": 0,
@@ -14301,7 +14301,7 @@
       "path": "screenshots/playing_lyrics_empty.png",
       "width": 480,
       "height": 800,
-      "bytes": 18750,
+      "bytes": 18773,
       "meanLuma": 25.7,
       "maxLuma": 230,
       "darkFrac": 0,
@@ -14373,11 +14373,11 @@
       "path": "screenshots/home_offline.png",
       "width": 480,
       "height": 800,
-      "bytes": 80506,
-      "meanLuma": 44.5,
+      "bytes": 80323,
+      "meanLuma": 44.6,
       "maxLuma": 232.2,
-      "darkFrac": 0.2694,
-      "brightFrac": 0.1265,
+      "darkFrac": 0.2695,
+      "brightFrac": 0.1264,
       "uniqueColors": 214
     },
     {
@@ -14385,7 +14385,7 @@
       "path": "screenshots/os3_unconfigured.png",
       "width": 480,
       "height": 800,
-      "bytes": 36536,
+      "bytes": 36577,
       "meanLuma": 18.3,
       "maxLuma": 232.2,
       "darkFrac": 0.5139,
@@ -14469,48 +14469,48 @@
       "path": "screenshots/home_weather.png",
       "width": 480,
       "height": 800,
-      "bytes": 82828,
+      "bytes": 83381,
       "meanLuma": 45.2,
       "maxLuma": 236.1,
-      "darkFrac": 0.265,
+      "darkFrac": 0.2651,
       "brightFrac": 0.1289,
-      "uniqueColors": 226
+      "uniqueColors": 227
     },
     {
       "name": "home_temp_f.png",
       "path": "screenshots/home_temp_f.png",
       "width": 480,
       "height": 800,
-      "bytes": 83194,
+      "bytes": 82505,
       "meanLuma": 45.3,
       "maxLuma": 232.2,
-      "darkFrac": 0.2652,
+      "darkFrac": 0.2651,
       "brightFrac": 0.1291,
-      "uniqueColors": 223
+      "uniqueColors": 224
     },
     {
       "name": "home_temp_c.png",
       "path": "screenshots/home_temp_c.png",
       "width": 480,
       "height": 800,
-      "bytes": 83321,
+      "bytes": 83332,
       "meanLuma": 45.3,
       "maxLuma": 233,
       "darkFrac": 0.2661,
       "brightFrac": 0.1292,
-      "uniqueColors": 220
+      "uniqueColors": 219
     },
     {
       "name": "os3_chat.png",
       "path": "screenshots/os3_chat.png",
       "width": 480,
       "height": 800,
-      "bytes": 55178,
+      "bytes": 55282,
       "meanLuma": 30.1,
       "maxLuma": 255,
       "darkFrac": 0.4235,
       "brightFrac": 0.0665,
-      "uniqueColors": 133
+      "uniqueColors": 131
     },
     {
       "name": "os3_connect.png",
@@ -14529,48 +14529,48 @@
       "path": "screenshots/os3_voice.png",
       "width": 480,
       "height": 800,
-      "bytes": 45120,
+      "bytes": 45020,
       "meanLuma": 22.2,
       "maxLuma": 255,
       "darkFrac": 0.4717,
-      "brightFrac": 0.0363,
-      "uniqueColors": 136
+      "brightFrac": 0.0364,
+      "uniqueColors": 129
     },
     {
       "name": "home_idle.png",
       "path": "screenshots/home_idle.png",
       "width": 480,
       "height": 800,
-      "bytes": 86407,
-      "meanLuma": 45.5,
-      "maxLuma": 237.1,
-      "darkFrac": 0.2647,
-      "brightFrac": 0.13,
-      "uniqueColors": 231
+      "bytes": 86575,
+      "meanLuma": 45.4,
+      "maxLuma": 236.1,
+      "darkFrac": 0.2651,
+      "brightFrac": 0.1297,
+      "uniqueColors": 224
     },
     {
       "name": "home_listening.png",
       "path": "screenshots/home_listening.png",
       "width": 480,
       "height": 800,
-      "bytes": 91655,
-      "meanLuma": 46.8,
+      "bytes": 91009,
+      "meanLuma": 46.7,
       "maxLuma": 234,
-      "darkFrac": 0.2647,
-      "brightFrac": 0.1306,
-      "uniqueColors": 254
+      "darkFrac": 0.2652,
+      "brightFrac": 0.1304,
+      "uniqueColors": 269
     },
     {
       "name": "home_voice_log.png",
       "path": "screenshots/home_voice_log.png",
       "width": 480,
       "height": 800,
-      "bytes": 39281,
+      "bytes": 39161,
       "meanLuma": 20.6,
       "maxLuma": 255,
       "darkFrac": 0.4888,
       "brightFrac": 0.0321,
-      "uniqueColors": 130
+      "uniqueColors": 127
     },
     {
       "name": "os3_scrollbar.png",
@@ -14582,31 +14582,31 @@
       "maxLuma": 232.2,
       "darkFrac": 0.4446,
       "brightFrac": 0.0884,
-      "uniqueColors": 116
+      "uniqueColors": 117
     },
     {
       "name": "transition_frame.png",
       "path": "screenshots/transition_frame.png",
       "width": 480,
       "height": 800,
-      "bytes": 86523,
+      "bytes": 86494,
       "meanLuma": 39.5,
       "maxLuma": 216,
       "darkFrac": 0.0857,
-      "brightFrac": 0.0336,
-      "uniqueColors": 612
+      "brightFrac": 0.0337,
+      "uniqueColors": 614
     },
     {
       "name": "transition_settled.png",
       "path": "screenshots/transition_settled.png",
       "width": 480,
       "height": 800,
-      "bytes": 87172,
+      "bytes": 86770,
       "meanLuma": 43.1,
       "maxLuma": 230,
-      "darkFrac": 0.0732,
+      "darkFrac": 0.074,
       "brightFrac": 0.0355,
-      "uniqueColors": 652
+      "uniqueColors": 646
     },
     {
       "name": "playing_playlists.png",
@@ -14625,12 +14625,12 @@
       "path": "screenshots/playing_playlists_unavailable.png",
       "width": 480,
       "height": 800,
-      "bytes": 17871,
+      "bytes": 17895,
       "meanLuma": 25.7,
       "maxLuma": 230,
       "darkFrac": 0,
       "brightFrac": 0.0108,
-      "uniqueColors": 66
+      "uniqueColors": 68
     },
     {
       "name": "settings.png",
@@ -14649,12 +14649,12 @@
       "path": "screenshots/page_transition_frame.png",
       "width": 480,
       "height": 800,
-      "bytes": 16892,
+      "bytes": 16888,
       "meanLuma": 22.5,
       "maxLuma": 230,
       "darkFrac": 0.1349,
       "brightFrac": 0.005,
-      "uniqueColors": 74
+      "uniqueColors": 75
     },
     {
       "name": "page_transition_settled.png",
@@ -14673,47 +14673,47 @@
       "path": "screenshots/home_heart_unliked.png",
       "width": 480,
       "height": 800,
-      "bytes": 85419,
-      "meanLuma": 45.4,
+      "bytes": 85187,
+      "meanLuma": 45.3,
       "maxLuma": 238.1,
-      "darkFrac": 0.2646,
-      "brightFrac": 0.1297,
-      "uniqueColors": 228
+      "darkFrac": 0.2649,
+      "brightFrac": 0.1295,
+      "uniqueColors": 220
     },
     {
       "name": "playing_heart_unliked.png",
       "path": "screenshots/playing_heart_unliked.png",
       "width": 480,
       "height": 800,
-      "bytes": 83602,
+      "bytes": 83356,
       "meanLuma": 42.8,
       "maxLuma": 230,
-      "darkFrac": 0.0793,
+      "darkFrac": 0.0794,
       "brightFrac": 0.0353,
-      "uniqueColors": 612
+      "uniqueColors": 609
     },
     {
       "name": "playing_heart_liked.png",
       "path": "screenshots/playing_heart_liked.png",
       "width": 480,
       "height": 800,
-      "bytes": 86097,
+      "bytes": 85536,
       "meanLuma": 43.1,
       "maxLuma": 230,
-      "darkFrac": 0.0752,
+      "darkFrac": 0.0758,
       "brightFrac": 0.0358,
-      "uniqueColors": 630
+      "uniqueColors": 626
     },
     {
       "name": "home_heart_liked.png",
       "path": "screenshots/home_heart_liked.png",
       "width": 480,
       "height": 800,
-      "bytes": 84176,
+      "bytes": 83895,
       "meanLuma": 45.3,
       "maxLuma": 236.1,
-      "darkFrac": 0.2649,
-      "brightFrac": 0.1295,
+      "darkFrac": 0.2653,
+      "brightFrac": 0.1293,
       "uniqueColors": 222
     },
     {
@@ -14721,48 +14721,48 @@
       "path": "screenshots/home_heart_paused.png",
       "width": 480,
       "height": 800,
-      "bytes": 86233,
-      "meanLuma": 45.3,
+      "bytes": 85925,
+      "meanLuma": 45.2,
       "maxLuma": 240.1,
-      "darkFrac": 0.2645,
-      "brightFrac": 0.1294,
-      "uniqueColors": 229
+      "darkFrac": 0.2648,
+      "brightFrac": 0.1291,
+      "uniqueColors": 228
     },
     {
       "name": "home_heart_hidden.png",
       "path": "screenshots/home_heart_hidden.png",
       "width": 480,
       "height": 800,
-      "bytes": 86479,
-      "meanLuma": 45.7,
-      "maxLuma": 233.1,
-      "darkFrac": 0.2635,
-      "brightFrac": 0.1303,
-      "uniqueColors": 226
+      "bytes": 85981,
+      "meanLuma": 45.6,
+      "maxLuma": 232.2,
+      "darkFrac": 0.2638,
+      "brightFrac": 0.1301,
+      "uniqueColors": 220
     },
     {
       "name": "home_mascot.png",
       "path": "screenshots/home_mascot.png",
       "width": 480,
       "height": 800,
-      "bytes": 80373,
+      "bytes": 80274,
       "meanLuma": 44.7,
       "maxLuma": 232.2,
       "darkFrac": 0.2701,
       "brightFrac": 0.1267,
-      "uniqueColors": 228
+      "uniqueColors": 222
     },
     {
       "name": "mascot_sunny.png",
       "path": "screenshots/mascot_sunny.png",
       "width": 480,
       "height": 800,
-      "bytes": 85659,
+      "bytes": 85771,
       "meanLuma": 43.1,
       "maxLuma": 240.5,
       "darkFrac": 0.2737,
       "brightFrac": 0.1192,
-      "uniqueColors": 233
+      "uniqueColors": 229
     },
     {
       "name": "mascot_rainy.png",
@@ -14781,23 +14781,23 @@
       "path": "screenshots/mascot_snowy.png",
       "width": 480,
       "height": 800,
-      "bytes": 84086,
+      "bytes": 84124,
       "meanLuma": 41.5,
       "maxLuma": 240.5,
-      "darkFrac": 0.2765,
-      "brightFrac": 0.1121,
-      "uniqueColors": 237
+      "darkFrac": 0.2764,
+      "brightFrac": 0.1122,
+      "uniqueColors": 239
     },
     {
       "name": "mascot_cold.png",
       "path": "screenshots/mascot_cold.png",
       "width": 480,
       "height": 800,
-      "bytes": 83011,
+      "bytes": 83709,
       "meanLuma": 45.4,
       "maxLuma": 234,
-      "darkFrac": 0.2657,
-      "brightFrac": 0.1293,
+      "darkFrac": 0.2658,
+      "brightFrac": 0.1294,
       "uniqueColors": 217
     },
     {
@@ -14805,22 +14805,22 @@
       "path": "screenshots/mascot_windy.png",
       "width": 480,
       "height": 800,
-      "bytes": 87613,
+      "bytes": 87353,
       "meanLuma": 45.8,
       "maxLuma": 234,
-      "darkFrac": 0.2761,
-      "brightFrac": 0.1339,
-      "uniqueColors": 266
+      "darkFrac": 0.276,
+      "brightFrac": 0.1341,
+      "uniqueColors": 256
     },
     {
       "name": "mascot_default.png",
       "path": "screenshots/mascot_default.png",
       "width": 480,
       "height": 800,
-      "bytes": 82448,
-      "meanLuma": 45.4,
+      "bytes": 82922,
+      "meanLuma": 45.5,
       "maxLuma": 234,
-      "darkFrac": 0.2657,
+      "darkFrac": 0.2656,
       "brightFrac": 0.1289,
       "uniqueColors": 218
     },
@@ -14829,24 +14829,24 @@
       "path": "screenshots/mascot_music_playing.png",
       "width": 480,
       "height": 800,
-      "bytes": 84039,
-      "meanLuma": 45.1,
-      "maxLuma": 236.1,
+      "bytes": 83395,
+      "meanLuma": 45.2,
+      "maxLuma": 235.1,
       "darkFrac": 0.2653,
       "brightFrac": 0.1287,
-      "uniqueColors": 220
+      "uniqueColors": 219
     },
     {
       "name": "mascot_music_paused.png",
       "path": "screenshots/mascot_music_paused.png",
       "width": 480,
       "height": 800,
-      "bytes": 84931,
+      "bytes": 84552,
       "meanLuma": 45.3,
       "maxLuma": 234,
-      "darkFrac": 0.2658,
+      "darkFrac": 0.2657,
       "brightFrac": 0.1293,
-      "uniqueColors": 231
+      "uniqueColors": 228
     },
     {
       "name": "mascot_priority_music_over_weather.png",
@@ -14865,84 +14865,84 @@
       "path": "screenshots/mascot_os3_query.png",
       "width": 480,
       "height": 800,
-      "bytes": 86581,
+      "bytes": 86020,
       "meanLuma": 43.1,
       "maxLuma": 235.1,
       "darkFrac": 0.2737,
       "brightFrac": 0.1201,
-      "uniqueColors": 246
+      "uniqueColors": 234
     },
     {
       "name": "os3_mascot.png",
       "path": "screenshots/os3_mascot.png",
       "width": 480,
       "height": 800,
-      "bytes": 31306,
+      "bytes": 31307,
       "meanLuma": 17.4,
       "maxLuma": 232.2,
       "darkFrac": 0.5222,
       "brightFrac": 0.0239,
-      "uniqueColors": 112
+      "uniqueColors": 113
     },
     {
       "name": "os3_mascot_query.png",
       "path": "screenshots/os3_mascot_query.png",
       "width": 480,
       "height": 800,
-      "bytes": 40995,
+      "bytes": 41130,
       "meanLuma": 21,
       "maxLuma": 255,
       "darkFrac": 0.4769,
-      "brightFrac": 0.0311,
-      "uniqueColors": 133
+      "brightFrac": 0.0312,
+      "uniqueColors": 138
     },
     {
       "name": "os3_mascot_listening.png",
       "path": "screenshots/os3_mascot_listening.png",
       "width": 480,
       "height": 800,
-      "bytes": 45026,
+      "bytes": 44886,
       "meanLuma": 23.9,
       "maxLuma": 255,
-      "darkFrac": 0.473,
-      "brightFrac": 0.0464,
-      "uniqueColors": 163
+      "darkFrac": 0.4731,
+      "brightFrac": 0.0463,
+      "uniqueColors": 169
     },
     {
       "name": "os3_mascot_long_log.png",
       "path": "screenshots/os3_mascot_long_log.png",
       "width": 480,
       "height": 800,
-      "bytes": 72897,
+      "bytes": 72970,
       "meanLuma": 38.2,
       "maxLuma": 255,
       "darkFrac": 0.2842,
       "brightFrac": 0.0743,
-      "uniqueColors": 144
+      "uniqueColors": 136
     },
     {
       "name": "winthing_home.png",
       "path": "screenshots/winthing_home.png",
       "width": 480,
       "height": 800,
-      "bytes": 79551,
+      "bytes": 78843,
       "meanLuma": 44.7,
-      "maxLuma": 236.1,
-      "darkFrac": 0.2692,
+      "maxLuma": 235.1,
+      "darkFrac": 0.2691,
       "brightFrac": 0.1268,
-      "uniqueColors": 213
+      "uniqueColors": 212
     },
     {
       "name": "winthing_playing.png",
       "path": "screenshots/winthing_playing.png",
       "width": 480,
       "height": 800,
-      "bytes": 83142,
+      "bytes": 83435,
       "meanLuma": 42.9,
       "maxLuma": 230,
-      "darkFrac": 0.0794,
+      "darkFrac": 0.0793,
       "brightFrac": 0.0356,
-      "uniqueColors": 605
+      "uniqueColors": 608
     },
     {
       "name": "winthing_settings.png",
@@ -14985,43 +14985,43 @@
       "path": "screenshots/rebirth_home.png",
       "width": 480,
       "height": 800,
-      "bytes": 46388,
-      "meanLuma": 50.1,
+      "bytes": 46639,
+      "meanLuma": 50.2,
       "maxLuma": 237.4,
       "darkFrac": 0.0904,
-      "brightFrac": 0.1304,
-      "uniqueColors": 159
+      "brightFrac": 0.1305,
+      "uniqueColors": 160
     },
     {
       "name": "rebirth_home_media.png",
       "path": "screenshots/rebirth_home_media.png",
       "width": 480,
       "height": 800,
-      "bytes": 46704,
+      "bytes": 46954,
       "meanLuma": 50.1,
       "maxLuma": 237.4,
       "darkFrac": 0.0899,
-      "brightFrac": 0.1314,
-      "uniqueColors": 154
+      "brightFrac": 0.1313,
+      "uniqueColors": 152
     },
     {
       "name": "rebirth_home_125.png",
       "path": "screenshots/rebirth_home_125.png",
       "width": 480,
       "height": 800,
-      "bytes": 46543,
-      "meanLuma": 59.8,
+      "bytes": 47089,
+      "meanLuma": 59.6,
       "maxLuma": 237.4,
-      "darkFrac": 0.0584,
+      "darkFrac": 0.0583,
       "brightFrac": 0.1878,
-      "uniqueColors": 150
+      "uniqueColors": 159
     },
     {
       "name": "rebirth_playing.png",
       "path": "screenshots/rebirth_playing.png",
       "width": 480,
       "height": 800,
-      "bytes": 63675,
+      "bytes": 63677,
       "meanLuma": 39,
       "maxLuma": 237.4,
       "darkFrac": 0,
@@ -15033,7 +15033,7 @@
       "path": "screenshots/rebirth_os3.png",
       "width": 480,
       "height": 800,
-      "bytes": 34909,
+      "bytes": 34914,
       "meanLuma": 26.4,
       "maxLuma": 237.4,
       "darkFrac": 0.0053,
@@ -15045,24 +15045,24 @@
       "path": "screenshots/fx_subtle_playing.png",
       "width": 480,
       "height": 800,
-      "bytes": 88489,
+      "bytes": 88537,
       "meanLuma": 43.2,
       "maxLuma": 230,
-      "darkFrac": 0.072,
+      "darkFrac": 0.0715,
       "brightFrac": 0.0359,
-      "uniqueColors": 686
+      "uniqueColors": 695
     },
     {
       "name": "fx_full_playing.png",
       "path": "screenshots/fx_full_playing.png",
       "width": 480,
       "height": 800,
-      "bytes": 98921,
+      "bytes": 98853,
       "meanLuma": 43.8,
       "maxLuma": 230,
-      "darkFrac": 0.0609,
+      "darkFrac": 0.0612,
       "brightFrac": 0.0345,
-      "uniqueColors": 748
+      "uniqueColors": 753
     }
   ],
   "console": {
@@ -15075,783 +15075,776 @@
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "url": "http://127.0.0.1:50600/lyrics/trk-quiet?track=Quiet%20Static&artist=The%20Test%20Tones&album=Noise%20Floor&duration=180000",
-        "at": 1798783505826
+        "url": "http://127.0.0.1:52841/lyrics/trk-quiet?track=Quiet%20Static&artist=The%20Test%20Tones&album=Noise%20Floor&duration=180000",
+        "at": 1798785999343
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "url": "http://127.0.0.1:50600/art/missing.png",
-        "at": 1798783505827
+        "url": "http://127.0.0.1:52841/art/missing.png",
+        "at": 1798785999344
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
-        "url": "http://127.0.0.1:50600/observer/status",
-        "at": 1798783524367
+        "url": "http://127.0.0.1:52841/observer/status",
+        "at": 1798786017902
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "at": 1798783527256
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "at": 1798786020762
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "at": 1798783545798
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "at": 1798786039377
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
-        "url": "http://127.0.0.1:50732/cgi-bin/hotword",
-        "at": 1798783552179
+        "url": "http://127.0.0.1:52969/cgi-bin/hotword",
+        "at": 1798786045775
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
-        "url": "http://127.0.0.1:50732/cgi-bin/hotword",
-        "at": 1798783552445
+        "url": "http://127.0.0.1:52969/cgi-bin/hotword",
+        "at": 1798786046033
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
-        "url": "http://127.0.0.1:50732/cgi-bin/hotword?set=computer",
-        "at": 1798783552698
+        "url": "http://127.0.0.1:52969/cgi-bin/hotword?set=computer",
+        "at": 1798786046284
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "at": 1798783553107
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "at": 1798786046694
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/os3key?gateway=1",
-        "at": 1798783555154
+        "at": 1798786048702
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/state",
-        "at": 1798783555154
+        "at": 1798786048717
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/os3key?addr=1",
-        "at": 1798783555387
+        "at": 1798786048717
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
-        "url": "http://127.0.0.1:50732/wx?latitude=47.3923&longitude=-122.0432&current_weather=true&daily=sunrise,sunset,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1",
-        "at": 1798783555499
+        "url": "http://127.0.0.1:52969/wx?latitude=47.3923&longitude=-122.0432&current_weather=true&daily=sunrise,sunset,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1",
+        "at": 1798786049068
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "at": 1798783555610
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "at": 1798786049177
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/state",
-        "at": 1798783556715
+        "at": 1798786050353
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/hotword",
-        "at": 1798783557181
+        "at": 1798786050757
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/os3key?gateway=1",
-        "at": 1798783557528
+        "at": 1798786051147
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/state",
-        "at": 1798783557621
+        "at": 1798786051209
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/os3key?addr=1",
-        "at": 1798783557621
+        "at": 1798786051209
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "at": 1798783557817
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "at": 1798786051374
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/state",
-        "at": 1798783558838
+        "at": 1798786052422
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/hotword",
-        "at": 1798783559585
+        "at": 1798786053201
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/os3key?gateway=1",
-        "at": 1798783559849
+        "at": 1798786053404
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/state",
-        "at": 1798783559849
+        "at": 1798786053404
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "at": 1798783560782
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "at": 1798786054317
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/state",
-        "at": 1798783561036
+        "at": 1798786054607
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/hotword",
-        "at": 1798783561894
+        "at": 1798786055445
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/os3key?gateway=1",
-        "at": 1798783562254
+        "at": 1798786055804
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/os3key?addr=1",
-        "at": 1798783562815
+        "at": 1798786056347
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/state",
-        "at": 1798783562815
+        "at": 1798786056347
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/state",
-        "at": 1798783563219
+        "at": 1798786056752
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "at": 1798783563347
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "at": 1798786056882
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "at": 1798783566366
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "at": 1798786059867
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_TIMED_OUT",
         "url": "http://172.16.42.1:8477/ping",
-        "at": 1798783568315
+        "at": 1798786061910
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "at": 1798783568759
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "at": 1798786062230
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "at": 1798783571348
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "at": 1798786064804
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "at": 1798783576277
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "at": 1798786069709
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_TIMED_OUT",
         "url": "http://172.16.42.1:8477/ping",
-        "at": 1798783578132
+        "at": 1798786071708
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "at": 1798783578654
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "at": 1798786072091
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_TIMED_OUT",
         "url": "http://172.16.42.1:8477/ping",
-        "at": 1798783580339
+        "at": 1798786073904
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "at": 1798783581020
-      },
-      {
-        "source": "network",
-        "level": "error",
-        "text": "Failed to load resource: net::ERR_CONNECTION_TIMED_OUT",
-        "url": "http://172.16.42.1:8477/ping",
-        "at": 1798783583317
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "at": 1798786074473
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "at": 1798783583384
-      },
-      {
-        "source": "network",
-        "level": "error",
-        "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "at": 1798783585733
-      },
-      {
-        "source": "network",
-        "level": "error",
-        "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "at": 1798783588120
-      },
-      {
-        "source": "network",
-        "level": "error",
-        "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "at": 1798783590805
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "at": 1798786076845
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_TIMED_OUT",
         "url": "http://10.247.242.69:8477/ping",
-        "at": 1798783592351
+        "at": 1798786077884
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "at": 1798783593415
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "at": 1798786079216
+      },
+      {
+        "source": "network",
+        "level": "error",
+        "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "at": 1798786081600
+      },
+      {
+        "source": "network",
+        "level": "error",
+        "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "at": 1798786084278
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_TIMED_OUT",
         "url": "http://10.247.242.69:8477/ping",
-        "at": 1798783595065
+        "at": 1798786085819
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "at": 1798783598961
-      },
-      {
-        "source": "network",
-        "level": "error",
-        "text": "Failed to load resource: net::ERR_CONNECTION_TIMED_OUT",
-        "url": "http://172.16.42.1:8477/ping",
-        "at": 1798783601176
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "at": 1798786086899
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_TIMED_OUT",
         "url": "http://10.247.242.69:8477/ping",
-        "at": 1798783601377
-      },
-      {
-        "source": "network",
-        "level": "error",
-        "text": "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
-        "url": "http://127.0.0.1:50732/cgi-bin/state",
-        "at": 1798783601602
+        "at": 1798786088524
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "at": 1798783601608
-      },
-      {
-        "source": "network",
-        "level": "error",
-        "text": "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
-        "url": "http://127.0.0.1:50732/cgi-bin/state",
-        "at": 1798783601993
-      },
-      {
-        "source": "network",
-        "level": "error",
-        "text": "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
-        "url": "http://127.0.0.1:50732/cgi-bin/state",
-        "at": 1798783602397
-      },
-      {
-        "source": "network",
-        "level": "error",
-        "text": "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
-        "url": "http://127.0.0.1:50732/cgi-bin/state",
-        "at": 1798783602797
-      },
-      {
-        "source": "network",
-        "level": "error",
-        "text": "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
-        "url": "http://127.0.0.1:50732/cgi-bin/state",
-        "at": 1798783603197
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "at": 1798786092472
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_TIMED_OUT",
         "url": "http://172.16.42.1:8477/ping",
-        "at": 1798783603544
-      },
-      {
-        "source": "network",
-        "level": "error",
-        "text": "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
-        "url": "http://127.0.0.1:50732/cgi-bin/state",
-        "at": 1798783603598
-      },
-      {
-        "source": "network",
-        "level": "error",
-        "text": "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
-        "url": "http://127.0.0.1:50732/cgi-bin/state",
-        "at": 1798783603998
+        "at": 1798786094617
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_TIMED_OUT",
         "url": "http://10.247.242.69:8477/ping",
-        "at": 1798783604357
+        "at": 1798786094929
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
-        "url": "http://127.0.0.1:50732/cgi-bin/state",
-        "at": 1798783604399
+        "url": "http://127.0.0.1:52969/cgi-bin/state",
+        "at": 1798786095135
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "at": 1798783604598
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "at": 1798786095139
       },
       {
         "source": "network",
         "level": "error",
-        "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "at": 1798783608494
+        "text": "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+        "url": "http://127.0.0.1:52969/cgi-bin/state",
+        "at": 1798786095523
       },
       {
         "source": "network",
         "level": "error",
-        "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "at": 1798783611569
+        "text": "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+        "url": "http://127.0.0.1:52969/cgi-bin/state",
+        "at": 1798786095923
+      },
+      {
+        "source": "network",
+        "level": "error",
+        "text": "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+        "url": "http://127.0.0.1:52969/cgi-bin/state",
+        "at": 1798786096329
+      },
+      {
+        "source": "network",
+        "level": "error",
+        "text": "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+        "url": "http://127.0.0.1:52969/cgi-bin/state",
+        "at": 1798786096730
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_TIMED_OUT",
         "url": "http://172.16.42.1:8477/ping",
-        "at": 1798783613326
+        "at": 1798786096999
+      },
+      {
+        "source": "network",
+        "level": "error",
+        "text": "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+        "url": "http://127.0.0.1:52969/cgi-bin/state",
+        "at": 1798786097130
+      },
+      {
+        "source": "network",
+        "level": "error",
+        "text": "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+        "url": "http://127.0.0.1:52969/cgi-bin/state",
+        "at": 1798786097529
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_TIMED_OUT",
         "url": "http://10.247.242.69:8477/ping",
-        "at": 1798783614428
-      },
-      {
-        "source": "network",
-        "level": "error",
-        "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "at": 1798783622161
+        "at": 1798786097854
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
-        "url": "http://127.0.0.1:50732/library/playlists?limit=500",
-        "at": 1798783628357
-      },
-      {
-        "source": "network",
-        "level": "error",
-        "text": "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
-        "url": "http://127.0.0.1:50732/library/playlists?limit=500",
-        "at": 1798783630884
+        "url": "http://127.0.0.1:52969/cgi-bin/state",
+        "at": 1798786097934
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "url": "http://127.0.0.1:50732/lyrics/trk-quiet?track=Quiet%20Static&artist=The%20Test%20Tones&album=Noise%20Floor&duration=180000",
-        "at": 1798783662268
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "at": 1798786098142
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "url": "http://127.0.0.1:50732/art/missing.png",
-        "at": 1798783662269
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "at": 1798786102064
+      },
+      {
+        "source": "network",
+        "level": "error",
+        "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "at": 1798786105170
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_TIMED_OUT",
         "url": "http://172.16.42.1:8477/ping",
-        "at": 1798783671266
+        "at": 1798786106801
+      },
+      {
+        "source": "network",
+        "level": "error",
+        "text": "Failed to load resource: net::ERR_CONNECTION_TIMED_OUT",
+        "url": "http://10.247.242.69:8477/ping",
+        "at": 1798786107894
+      },
+      {
+        "source": "network",
+        "level": "error",
+        "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "at": 1798786115751
+      },
+      {
+        "source": "network",
+        "level": "error",
+        "text": "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+        "url": "http://127.0.0.1:52969/library/playlists?limit=500",
+        "at": 1798786121958
+      },
+      {
+        "source": "network",
+        "level": "error",
+        "text": "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+        "url": "http://127.0.0.1:52969/library/playlists?limit=500",
+        "at": 1798786124481
+      },
+      {
+        "source": "network",
+        "level": "error",
+        "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "url": "http://127.0.0.1:52969/lyrics/trk-quiet?track=Quiet%20Static&artist=The%20Test%20Tones&album=Noise%20Floor&duration=180000",
+        "at": 1798786155861
+      },
+      {
+        "source": "network",
+        "level": "error",
+        "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "url": "http://127.0.0.1:52969/art/missing.png",
+        "at": 1798786155862
+      },
+      {
+        "source": "network",
+        "level": "error",
+        "text": "Failed to load resource: net::ERR_CONNECTION_TIMED_OUT",
+        "url": "http://172.16.42.1:8477/ping",
+        "at": 1798786164880
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/os3key?gateway=1",
-        "at": 1798783694686
+        "at": 1798786188235
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/state",
-        "at": 1798783694687
+        "at": 1798786188236
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/os3key?addr=1",
-        "at": 1798783694951
+        "at": 1798786188470
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_TIMED_OUT",
         "url": "http://10.247.242.69:8477/ping",
-        "at": 1798783695966
+        "at": 1798786189510
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/state",
-        "at": 1798783696295
+        "at": 1798786189852
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/hotword",
-        "at": 1798783696717
+        "at": 1798786190287
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/os3key?gateway=1",
-        "at": 1798783697026
+        "at": 1798786190568
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/state",
-        "at": 1798783697042
+        "at": 1798786190569
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/os3key?addr=1",
-        "at": 1798783697042
+        "at": 1798786190570
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_TIMED_OUT",
         "url": "http://172.16.42.1:8477/ping",
-        "at": 1798783697494
+        "at": 1798786191034
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/state",
-        "at": 1798783698630
-      },
-      {
-        "source": "network",
-        "level": "error",
-        "text": "Failed to load resource: net::ERR_CONNECTION_TIMED_OUT",
-        "url": "http://10.247.242.69:8477/ping",
-        "at": 1798783698693
+        "at": 1798786192160
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/state",
-        "at": 1798783699081
+        "at": 1798786192612
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
-        "url": "http://127.0.0.1:50732/wx?latitude=47.3923&longitude=-122.0432&current_weather=true&daily=sunrise,sunset,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1",
-        "at": 1798783699114
+        "url": "http://127.0.0.1:52969/wx?latitude=47.3923&longitude=-122.0432&current_weather=true&daily=sunrise,sunset,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1",
+        "at": 1798786192616
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/state",
-        "at": 1798783699440
+        "at": 1798786192959
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/hotword",
-        "at": 1798783701042
+        "at": 1798786194580
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/os3key?gateway=1",
-        "at": 1798783701277
+        "at": 1798786194768
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/state",
-        "at": 1798783701277
-      },
-      {
-        "source": "network",
-        "level": "error",
-        "text": "Failed to load resource: net::ERR_CONNECTION_TIMED_OUT",
-        "url": "http://172.16.42.1:8477/ping",
-        "at": 1798783701572
+        "at": 1798786194769
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/os3key?addr=1",
-        "at": 1798783701681
+        "at": 1798786194784
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_TIMED_OUT",
-        "url": "http://10.247.242.69:8477/ping",
-        "at": 1798783702768
+        "url": "http://172.16.42.1:8477/ping",
+        "at": 1798786195095
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/state",
-        "at": 1798783703296
+        "at": 1798786195191
       },
       {
         "source": "network",
         "level": "error",
         "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
         "url": "http://127.0.0.1:8979/cgi-bin/state",
-        "at": 1798783703684
+        "at": 1798786196796
+      },
+      {
+        "source": "network",
+        "level": "error",
+        "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+        "url": "http://127.0.0.1:8979/cgi-bin/state",
+        "at": 1798786197201
       }
     ],
     "loadingFailed": [
       {
-        "url": "http://127.0.0.1:50600/player/playpause",
+        "url": "http://127.0.0.1:52841/player/playpause",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50600/player/playpause",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50600/player/prev",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50600/player/next",
+        "url": "http://127.0.0.1:52841/player/next",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
         "type": "Other"
       },
       {
-        "url": "http://127.0.0.1:50600/command",
+        "url": "http://127.0.0.1:52841/player/prev",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52841/player/playpause",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52841/command",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
         "type": "Other"
       },
       {
-        "url": "http://127.0.0.1:50600/observer/status",
+        "url": "http://127.0.0.1:52841/observer/status",
         "errorText": "net::ERR_CONNECTION_REFUSED",
         "canceled": false,
         "blockedReason": "",
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50600/bluetooth/known",
+        "url": "http://127.0.0.1:52841/observer/status",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50600/observer/status",
+        "url": "http://127.0.0.1:52841/bluetooth/pairing",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50600/lyrics/trk-quiet?track=Quiet%20Static&artist=The%20Test%20Tones&album=Noise%20Floor&duration=180000",
+        "url": "http://127.0.0.1:52841/auth/status",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50600/bluetooth/devices",
+        "url": "http://127.0.0.1:52841/bluetooth/network",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50600/auth/status",
+        "url": "http://127.0.0.1:52841/bluetooth/devices",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50600/bluetooth/pairing",
+        "url": "http://127.0.0.1:52841/bluetooth/known",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50600/bluetooth/network",
+        "url": "http://127.0.0.1:52841/lyrics/trk-quiet?track=Quiet%20Static&artist=The%20Test%20Tones&album=Noise%20Floor&duration=180000",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/player/playpause",
+        "url": "http://127.0.0.1:52969/player/playpause",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
@@ -15872,28 +15865,28 @@
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "url": "http://127.0.0.1:52969/cgi-bin/hotword",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/cgi-bin/hotword",
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/cgi-bin/hotword",
+        "url": "http://127.0.0.1:52969/cgi-bin/hotword",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
@@ -15935,14 +15928,14 @@
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:8979/cgi-bin/state",
+        "url": "http://127.0.0.1:52969/wx?latitude=47.3923&longitude=-122.0432&current_weather=true&daily=sunrise,sunset,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/wx?latitude=47.3923&longitude=-122.0432&current_weather=true&daily=sunrise,sunset,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1",
+        "url": "http://127.0.0.1:8979/cgi-bin/state",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
@@ -15991,7 +15984,14 @@
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "url": "http://172.16.42.1:8477/ping",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
@@ -15999,13 +15999,6 @@
       },
       {
         "url": "http://10.247.242.69:8477/ping",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://172.16.42.1:8477/ping",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
@@ -16047,21 +16040,14 @@
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "url": "http://127.0.0.1:8979/cgi-bin/state",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
         "type": "Fetch"
       },
       {
-        "url": "http://10.247.242.69:8477/ping",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://10.247.242.69:8477/ping",
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
@@ -16075,7 +16061,14 @@
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:8979/cgi-bin/state",
+        "url": "http://10.247.242.69:8477/ping",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://10.247.242.69:8477/ping",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
@@ -16131,7 +16124,7 @@
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
@@ -16145,7 +16138,7 @@
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
@@ -16153,69 +16146,6 @@
       },
       {
         "url": "http://172.16.42.1:8477/ping",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://10.247.242.69:8477/ping",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://10.247.242.69:8477/ping",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://172.16.42.1:8477/ping",
-        "errorText": "net::ERR_CONNECTION_TIMED_OUT",
-        "canceled": false,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://10.247.242.69:8477/ping",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://172.16.42.1:8477/ping",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://172.16.42.1:8477/ping",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
@@ -16250,7 +16180,49 @@
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://172.16.42.1:8477/ping",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://172.16.42.1:8477/ping",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://10.247.242.69:8477/ping",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://10.247.242.69:8477/ping",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
@@ -16264,7 +16236,7 @@
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
@@ -16292,21 +16264,14 @@
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://172.16.42.1:8477/ping",
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
@@ -16320,63 +16285,7 @@
         "type": "Fetch"
       },
       {
-        "url": "http://10.247.242.69:8477/ping",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://172.16.42.1:8477/ping",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://10.247.242.69:8477/ping",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://10.247.242.69:8477/ping",
-        "errorText": "net::ERR_CONNECTION_TIMED_OUT",
-        "canceled": false,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://172.16.42.1:8477/ping",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
@@ -16397,6 +16306,13 @@
         "type": "Fetch"
       },
       {
+        "url": "http://172.16.42.1:8477/ping",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
         "url": "http://10.247.242.69:8477/ping",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
@@ -16404,21 +16320,98 @@
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/cgi-bin/ptt?go=cancel",
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/cgi-bin/ptt?go=start",
+        "url": "http://10.247.242.69:8477/ping",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/cgi-bin/ptt?go=start",
+        "url": "http://172.16.42.1:8477/ping",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://10.247.242.69:8477/ping",
+        "errorText": "net::ERR_CONNECTION_TIMED_OUT",
+        "canceled": false,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://172.16.42.1:8477/ping",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://10.247.242.69:8477/ping",
+        "errorText": "net::ERR_CONNECTION_TIMED_OUT",
+        "canceled": false,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://172.16.42.1:8477/ping",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://10.247.242.69:8477/ping",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52969/cgi-bin/ptt?go=start",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52969/cgi-bin/ptt?go=cancel",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52969/cgi-bin/ptt?go=start",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
@@ -16439,154 +16432,14 @@
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/cgi-bin/ptt?go=start",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://172.16.42.1:8477/ping",
-        "errorText": "net::ERR_CONNECTION_TIMED_OUT",
-        "canceled": false,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://10.247.242.69:8477/ping",
-        "errorText": "net::ERR_CONNECTION_TIMED_OUT",
-        "canceled": false,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/cgi-bin/state",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/cgi-bin/state",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/cgi-bin/state",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/cgi-bin/state",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/cgi-bin/state",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/cgi-bin/state",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/cgi-bin/state",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/cgi-bin/state",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/cgi-bin/ptt?go=start",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://172.16.42.1:8477/ping",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://10.247.242.69:8477/ping",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/cgi-bin/ptt?go=cancel",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://172.16.42.1:8477/ping",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://10.247.242.69:8477/ping",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/cgi-bin/ptt?go=start",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "url": "http://127.0.0.1:52969/cgi-bin/ptt?go=start",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
@@ -16607,49 +16460,175 @@
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "url": "http://127.0.0.1:52969/cgi-bin/state",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "url": "http://127.0.0.1:52969/cgi-bin/state",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/player/play",
+        "url": "http://127.0.0.1:52969/cgi-bin/state",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52969/cgi-bin/state",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52969/cgi-bin/state",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52969/cgi-bin/state",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52969/cgi-bin/state",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52969/cgi-bin/state",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://172.16.42.1:8477/ping",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52969/cgi-bin/ptt?go=start",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://10.247.242.69:8477/ping",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52969/cgi-bin/ptt?go=cancel",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://172.16.42.1:8477/ping",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://10.247.242.69:8477/ping",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52969/cgi-bin/ptt?go=start",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://172.16.42.1:8477/ping",
+        "errorText": "net::ERR_CONNECTION_TIMED_OUT",
+        "canceled": false,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://10.247.242.69:8477/ping",
+        "errorText": "net::ERR_CONNECTION_TIMED_OUT",
+        "canceled": false,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52969/player/play",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
         "type": "Other"
       },
       {
-        "url": "http://127.0.0.1:50732/library/playlists?limit=500",
+        "url": "http://127.0.0.1:52969/lyrics/trk-midnight?track=Midnight%20City&artist=M83&album=Hurry%20Up%2C%20We%27re%20Dreaming&duration=243000",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/library/playlists?limit=500",
+        "url": "http://127.0.0.1:52969/library/playlists?limit=500",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
         "type": "Fetch"
       },
       {
-        "url": "http://172.16.42.1:8477/ping",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://10.247.242.69:8477/ping",
+        "url": "http://127.0.0.1:52969/library/playlists?limit=500",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
@@ -16670,7 +16649,21 @@
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/lyrics/trk-quiet?track=Quiet%20Static&artist=The%20Test%20Tones&album=Noise%20Floor&duration=180000",
+        "url": "http://172.16.42.1:8477/ping",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://10.247.242.69:8477/ping",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52969/lyrics/trk-quiet?track=Quiet%20Static&artist=The%20Test%20Tones&album=Noise%20Floor&duration=180000",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
@@ -16684,21 +16677,7 @@
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/cgi-bin/ptt?go=start",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/cgi-bin/ptt?go=cancel",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/cgi-bin/ptt?go=start",
+        "url": "http://127.0.0.1:52969/cgi-bin/ptt?go=start",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
@@ -16712,28 +16691,21 @@
         "type": "Fetch"
       },
       {
-        "url": "http://172.16.42.1:8477/ping",
+        "url": "http://127.0.0.1:52969/cgi-bin/ptt?go=cancel",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/cgi-bin/ptt?go=start",
+        "url": "http://127.0.0.1:52969/cgi-bin/ptt?go=start",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/player/pause",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/player/pause",
+        "url": "http://127.0.0.1:52969/player/pause",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
@@ -16747,21 +16719,14 @@
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/player/next",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Other"
-      },
-      {
-        "url": "http://10.247.242.69:8477/ping",
+        "url": "http://127.0.0.1:52969/cgi-bin/ptt?go=start",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
         "type": "Fetch"
       },
       {
-        "url": "http://10.247.242.69:8477/ping",
+        "url": "http://127.0.0.1:52969/player/pause",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
@@ -16775,63 +16740,7 @@
         "type": "Fetch"
       },
       {
-        "url": "http://10.247.242.69:8477/ping",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/cgi-bin/ptt?go=start",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://172.16.42.1:8477/ping",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/player/resume",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/player/play",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/player/add_to_queue",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Other"
-      },
-      {
-        "url": "http://127.0.0.1:50732/cgi-bin/ptt?go=start",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/player/next",
-        "errorText": "net::ERR_ABORTED",
-        "canceled": true,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
-        "url": "http://127.0.0.1:50732/player/volume",
+        "url": "http://127.0.0.1:52969/player/next",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
@@ -16845,6 +16754,90 @@
         "type": "Fetch"
       },
       {
+        "url": "http://10.247.242.69:8477/ping",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://172.16.42.1:8477/ping",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://10.247.242.69:8477/ping",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52969/cgi-bin/ptt?go=start",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://172.16.42.1:8477/ping",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52969/cgi-bin/ptt?go=start",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52969/player/resume",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52969/player/add_to_queue",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Other"
+      },
+      {
+        "url": "http://10.247.242.69:8477/ping",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52969/player/volume",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Other"
+      },
+      {
+        "url": "http://127.0.0.1:52969/player/play",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://127.0.0.1:52969/player/next",
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
         "url": "http://127.0.0.1:8979/cgi-bin/state",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
@@ -16944,8 +16937,8 @@
       },
       {
         "url": "http://10.247.242.69:8477/ping",
-        "errorText": "net::ERR_CONNECTION_TIMED_OUT",
-        "canceled": false,
+        "errorText": "net::ERR_ABORTED",
+        "canceled": true,
         "blockedReason": "",
         "type": "Fetch"
       },
@@ -16957,7 +16950,7 @@
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/wx?latitude=47.3923&longitude=-122.0432&current_weather=true&daily=sunrise,sunset,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1",
+        "url": "http://127.0.0.1:52969/wx?latitude=47.3923&longitude=-122.0432&current_weather=true&daily=sunrise,sunset,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
@@ -16999,13 +16992,6 @@
         "type": "Fetch"
       },
       {
-        "url": "http://172.16.42.1:8477/ping",
-        "errorText": "net::ERR_CONNECTION_TIMED_OUT",
-        "canceled": false,
-        "blockedReason": "",
-        "type": "Fetch"
-      },
-      {
         "url": "http://127.0.0.1:8979/cgi-bin/os3key?addr=1",
         "errorText": "net::ERR_CONNECTION_REFUSED",
         "canceled": false,
@@ -17013,7 +16999,7 @@
         "type": "Fetch"
       },
       {
-        "url": "http://10.247.242.69:8477/ping",
+        "url": "http://172.16.42.1:8477/ping",
         "errorText": "net::ERR_CONNECTION_TIMED_OUT",
         "canceled": false,
         "blockedReason": "",
@@ -17021,6 +17007,13 @@
       },
       {
         "url": "http://127.0.0.1:8979/cgi-bin/state",
+        "errorText": "net::ERR_CONNECTION_REFUSED",
+        "canceled": false,
+        "blockedReason": "",
+        "type": "Fetch"
+      },
+      {
+        "url": "http://10.247.242.69:8477/ping",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
@@ -17069,14 +17062,14 @@
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/cgi-bin/ptt?go=start",
+        "url": "http://127.0.0.1:52969/cgi-bin/ptt?go=start",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
         "type": "Fetch"
       },
       {
-        "url": "http://127.0.0.1:50732/cgi-bin/ptt?go=cancel",
+        "url": "http://127.0.0.1:52969/cgi-bin/ptt?go=cancel",
         "errorText": "net::ERR_ABORTED",
         "canceled": true,
         "blockedReason": "",
@@ -17111,18 +17104,18 @@
         "type": "Fetch"
       }
     ],
-    "httpRequestCount": 2912
+    "httpRequestCount": 2916
   },
   "mock": {
-    "requestCount": 1606,
-    "observerPolls": 206,
+    "requestCount": 1610,
+    "observerPolls": 207,
     "sampleObserverHeaders": {
-      "host": "127.0.0.1:50732",
+      "host": "127.0.0.1:52969",
       "connection": "keep-alive",
-      "origin": "http://127.0.0.1:50599",
+      "origin": "http://127.0.0.1:52840",
       "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/69.0.3497.0 Safari/537.36",
       "accept": "*/*",
-      "referer": "http://127.0.0.1:50599/?api=http%3A%2F%2F127.0.0.1%3A50732&now=2026-12-20T13%3A37%3A00Z&offline=1",
+      "referer": "http://127.0.0.1:52840/?api=http%3A%2F%2F127.0.0.1%3A52969&now=2026-12-20T13%3A37%3A00Z&offline=1",
       "accept-encoding": "gzip, deflate"
     },
     "lyricsRequests": [
@@ -17405,7 +17398,7 @@
     ]
   },
   "cleanup": {
-    "treeKillPid": 55860,
+    "treeKillPid": 47140,
     "profileKills": [],
     "leftoverPids": [],
     "profileRemoved": true
