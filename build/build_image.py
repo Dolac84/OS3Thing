@@ -43,7 +43,7 @@ PROJECT = os.path.dirname(HERE)
 
 # --- stock Mira 1.3.0 facts (see docs/UPSTREAM.md) ---------------------------
 STOCK_VERSION = "1.3.0"
-OUT_VERSION = "1.4.4"
+OUT_VERSION = "1.4.5"
 # portrait.9 onward: the saved naming rule wants the image called OS3Thing
 OUT_NAME = "OS3Thing-%s.zip" % OUT_VERSION
 # portrait.18: the dashboard page is split into plain-script parts (no bundler,
