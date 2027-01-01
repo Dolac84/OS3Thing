@@ -2080,3 +2080,9 @@ adds the source picker on top of portrait.30's phone media strip. Output zip
 
 - Merged the weather layout branch (enlarged weather block and sunrise/sunset, AM/PM inline on the clock digits) with the branch that removes the duplicate #np-phone strip from the playing card. The playing card is the only player; transport controls still route to the phone helper while a phone session is playing.
 - Page harness 69/69 (includes phone source routing and inline AM/PM tests), Chrome 69 compat PASS, verify_image.py 39/39, two builds byte-identical.
+
+## 1.4.7 - mascot accessories removed and static boot splash
+
+- Merged the mascot and splash pass onto 1.4.6: headphones, rain hat and beanie removed from the home mascot; idle bob, ear flicks and music-playing dance kept.
+- Boot splash is now a static image (ui/splash-bg.png only, no splash-outline.png); "OS3" solid white #FFFFFF and "Thing" in Rabbit Tech Orange #FF4D06 outline. Removed the old splash preview tools and updated verify_image.py and README.
+- Page harness 69/69, Chrome 69 compat PASS, splash check 24/24, verify_image.py 39/39, two builds byte-identical.
