@@ -2075,3 +2075,8 @@ adds the source picker on top of portrait.30's phone media strip. Output zip
 - Not flashed; not verified on the real panel, the real tether
   (`172.16.42.1:8477` from the Car Thing), a real OS3 sign-in or gateway key.
   Phone side is OS3Thing Media Helper 0.2.0.
+
+## 1.4.6 - duplicate phone strip removed, weather block and inline AM/PM
+
+- Merged the weather layout branch (enlarged weather block and sunrise/sunset, AM/PM inline on the clock digits) with the branch that removes the duplicate #np-phone strip from the playing card. The playing card is the only player; transport controls still route to the phone helper while a phone session is playing.
+- Page harness 69/69 (includes phone source routing and inline AM/PM tests), Chrome 69 compat PASS, verify_image.py 39/39, two builds byte-identical.
