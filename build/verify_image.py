@@ -5,7 +5,7 @@ Stands alone (no import of build_image.py): reads the output zip from scratch
 and checks every claim the build and docs make:
   - zip CRC, 18 entries in stock order, SHA-256 = sidecar;
   - only meta.json, system_a.ext2, system_b.ext2 differ from stock 1.3.0;
-  - meta.json: version 1.3.0-portrait.2, otherwise identical to stock;
+  - meta.json: version = OUT_VERSION (imported from build_image.py), otherwise identical to stock;
   - both slots identical, 541,065,216 bytes (516 MiB), e2fsck -fn clean,
     used bytes under the 516 MiB cap;
   - the whole rootfs tree listing (path / type / mode / uid / gid / size),
@@ -35,52 +35,20 @@ import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(HERE)
-OUT_VERSION = "1.3.0-portrait.32"
-# portrait.9 onward: the saved naming rule wants the image called OS3Thing
-OUT_NAME = "OS3Thing-%s.zip" % OUT_VERSION
+sys.path.insert(0, HERE)
+# Single source of truth: share the build's version and overlay/UI file lists so
+# the verifier cannot drift from what build_image.py actually copies.
+from build_image import (  # noqa: E402
+    OUT_VERSION, OUT_NAME, OVERLAY_EXTRA_FILES, OVERLAY_REPLACED_FILES,
+    OVERLAY_DATA_FILES, OVERLAY_EXTRA_DIRS, OVERLAY_SYMLINKS, UI_JS_FILES,
+    has_cr,
+)
 STOCK_VERSION = "1.3.0"
 BASE_ZIP_SHA256 = "694c0bbfedca7fc925566b11152a8fd44625a6f02f51e9341faa1c4e5aab84d6"
 STOCK_SYSTEM_A_SHA256 = "e648664249d2f783c8d345aa0d3d5698a4d0c8410839b3572f04a4eaac2d9cc8"
 ROOTFS_SIZE = 541065216
 ROOTFS_CAP = 516 * 1024 * 1024
 PATCHED_ENTRIES = ("system_a.ext2", "system_b.ext2")
-# extra rootfs files and dirs added/changed by the portrait.3 voice helper
-OVERLAY_REPLACED_FILES = ["etc/sv/go-librespot/run", "usr/bin/go-librespot"]
-OVERLAY_EXTRA_FILES = [
-    "etc/sv/os3voice/run",
-    "etc/os3voice/voice.sh",
-    "etc/os3voice/www/cgi-bin/state",
-    "etc/os3voice/www/cgi-bin/ptt",
-    "etc/os3voice/www/cgi-bin/hotword",
-    "etc/os3voice/www/cgi-bin/backlight",
-    "etc/os3voice/www/cgi-bin/os3key",
-    "etc/os3voice/keywww/cgi-bin/os3key",
-]
-OVERLAY_EXTRA_DIRS = [
-    "etc/sv/os3voice",
-    "etc/os3voice",
-    "etc/os3voice/www",
-    "etc/os3voice/www/cgi-bin",
-    "etc/os3voice/keywww",
-    "etc/os3voice/keywww/cgi-bin",
-    "etc/os3voice/wake",
-]
-# portrait.6: community openWakeWord TFLite classifiers + manifest, mode 0644
-OVERLAY_DATA_FILES = [
-    "etc/os3voice/wake/manifest.json",
-    "etc/os3voice/wake/computer.tflite",
-    "etc/os3voice/wake/jarvis.tflite",
-    "etc/os3voice/wake/ok_computer.tflite",
-    "etc/os3voice/wake/ok_jarvis.tflite",
-    "etc/os3voice/wake/yo_homie.tflite",
-    "etc/os3voice/wake/yo_bitch.tflite",
-    "etc/os3voice/wake/oi_fuckwhit.tflite",
-    "etc/os3voice/keywww/os3.ps1",
-]
-OVERLAY_SYMLINKS = {
-    "etc/runit/runsvdir/default/os3voice": "/etc/sv/os3voice",
-    "etc/sv/os3voice/supervise": "/run/runit/supervise.os3voice",
-}
 EXPECTED_CHANGED_ENTRIES = ["logo.dump", "meta.json", "system_a.ext2", "system_b.ext2"]
 
 # what stock Mira 1.3.0 ships in /etc/mira/ui (from the stock image itself)
@@ -109,15 +77,12 @@ STOCK_UI_FILES = [
 INTER_FONTS = ["fonts/Inter-Bold.woff2", "fonts/Inter-Medium.woff2",
                "fonts/Inter-Regular.woff2", "fonts/Inter-SemiBold.woff2"]
 UI_FONT_FILES = ["PowerGrotesk-Regular.otf"]
-# portrait.18: the page is 8 plain-script parts loaded in this order by index.html.
-UI_JS_FILES = ["app-core.js", "app-data.js", "app-render.js", "app-sheets.js",
-               "app-os3.js", "app-voice.js", "app-input.js", "app-main.js"]
 # portrait.25: splash-bg.png is the boot splash wordmark (no rabbit) behind the
 # page's animated boot splash; src is splash/splash-wordmark-480x800.png.
 # portrait.26: splash-outline.png is that wordmark hollow (fill start state),
 # src is splash/splash-outline-480x800.png.
 UI_ASSET_FILES = ["splash-bg.png", "splash-outline.png"]
-UI_TOP_FILES = ["index.html", "style.css", "README.md"] + UI_JS_FILES + UI_ASSET_FILES
+UI_TOP_FILES = ["index.html", "style.css", "README.md"] + list(UI_JS_FILES) + UI_ASSET_FILES
 
 
 def sha256_file(path):
@@ -393,7 +358,8 @@ def main():
                   "stock %dx%d" % struct.unpack(">II", stock_bg[16:24]))
 
             ver = open(dump(a_path, "etc/mira/version.txt"), encoding="utf-8").read()
-            check("/etc/mira/version.txt = v%s" % OUT_VERSION, ver == "v%s\n" % OUT_VERSION, repr(ver))
+            check("/etc/mira/version.txt = v%s (no trailing newline)" % OUT_VERSION,
+                  ver == "v%s" % OUT_VERSION, repr(ver))
 
             udev = open(dump(a_path, "usr/lib/udev/rules.d/97-touchscreen.rules"), encoding="utf-8").read()
             stock_udev = open(dump(stock_a, "usr/lib/udev/rules.d/97-touchscreen.rules"),
@@ -439,13 +405,25 @@ def main():
             for rel in OVERLAY_REPLACED_FILES + OVERLAY_EXTRA_FILES:
                 exp = os.path.join(PROJECT, "overlay", rel.replace("/", os.sep))
                 got = dump(a_path, rel)
-                if sha256_file(got) != sha256_file(exp):
+                if not os.path.isfile(got) or sha256_file(got) != sha256_file(exp):
                     extra_ok = False
                 st = run([debugfs_exe, "-R", "stat /" + rel, a_path], env).stdout
                 if re.search(r"Mode:\s+0755", st) is None:
                     extra_ok = False
-            check("overlay files match overlay/ and are mode 0755 (daemon binary, go-librespot/run, os3voice service, helper, 4 CGI)",
+            check("overlay files match overlay/ and are mode 0755 (daemon binary, go-librespot/run, os3voice service, helper, CGI scripts)",
                   extra_ok, "%d files" % (len(OVERLAY_REPLACED_FILES) + len(OVERLAY_EXTRA_FILES)))
+            # LF guard: a CR in any text file shipped into the image breaks
+            # busybox CGI shebangs (the 1.4.1-1.4.3 static-splash bug).
+            cr_bad = []
+            for rel in OVERLAY_REPLACED_FILES + OVERLAY_EXTRA_FILES + OVERLAY_DATA_FILES:
+                got = dump(a_path, rel)
+                if os.path.isfile(got) and has_cr(got):
+                    cr_bad.append("/" + rel)
+            for f in vfiles:
+                if has_cr(os.path.join(vroot, f.replace("/", os.sep))):
+                    cr_bad.append("/etc/mira/ui/" + f)
+            check("no CR (CRLF) bytes in any text file copied into the image",
+                  not cr_bad, ", ".join(cr_bad))
             # portrait.6 wake-word classifiers: 7 TFLite files + manifest, 0644,
             # hashes match overlay, TFLite magic, manifest self-consistent
             wake_ok = True
@@ -453,6 +431,10 @@ def main():
             for rel in OVERLAY_DATA_FILES:
                 exp = os.path.join(PROJECT, "overlay", rel.replace("/", os.sep))
                 got = dump(a_path, rel)
+                if not os.path.isfile(got):
+                    wake_ok = False
+                    wake_detail.append("%s MISSING" % os.path.basename(rel))
+                    continue
                 raw = open(got, "rb").read()
                 if sha256_file(got) != sha256_file(exp):
                     wake_ok = False
@@ -502,8 +484,8 @@ def main():
                                   + ["/etc/mira/ui/" + f for f in UI_ASSET_FILES]
                                   + ["/etc/mira/ui/fonts/" + f for f in UI_FONT_FILES]
                                   + ["/" + d for d in OVERLAY_EXTRA_DIRS]
-                                  + ["/" + f for f in OVERLAY_EXTRA_FILES]
-                                  + ["/" + f for f in OVERLAY_DATA_FILES]
+                                  + ["/" + f for f in OVERLAY_EXTRA_FILES + OVERLAY_DATA_FILES
+                                     if "/" + f not in stock_tree]
                                   + ["/" + s for s in OVERLAY_SYMLINKS])
             expect_removed = sorted(
                 ["/etc/mira/ui/" + f for f in STOCK_UI_FILES

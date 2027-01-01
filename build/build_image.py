@@ -43,13 +43,14 @@ PROJECT = os.path.dirname(HERE)
 
 # --- stock Mira 1.3.0 facts (see docs/UPSTREAM.md) ---------------------------
 STOCK_VERSION = "1.3.0"
-OUT_VERSION = "1.4.2"
+OUT_VERSION = "1.4.4"
 # portrait.9 onward: the saved naming rule wants the image called OS3Thing
 OUT_NAME = "OS3Thing-%s.zip" % OUT_VERSION
 # portrait.18: the dashboard page is split into plain-script parts (no bundler,
 # Chromium 69 safe); index.html loads them in this order.
 UI_JS_FILES = ("app-core.js", "app-data.js", "app-render.js", "app-sheets.js",
-               "app-os3.js", "app-voice.js", "app-input.js", "app-main.js")
+               "app-os3.js", "app-os3-gateway.js", "app-voice.js", "app-input.js",
+               "app-main.js")
 BASE_ZIP_NAME = "mira_firmware_v1.3.0.zip"
 BASE_ZIP_SHA256 = "694c0bbfedca7fc925566b11152a8fd44625a6f02f51e9341faa1c4e5aab84d6"
 ROOTFS_SIZE = 541065216          # 516 MiB, the slot cap and the stock ext4 size
@@ -75,7 +76,7 @@ OVERLAY_EXTRA_FILES = [
     "etc/os3voice/www/cgi-bin/backlight", # portrait.17: backlight off/on for the veil
     "etc/os3voice/www/cgi-bin/os3key",  # portrait.11: page-side wrapper for the OS3 key CGI
     "etc/os3voice/keywww/cgi-bin/os3key", # portrait.11: OS3 session handover CGI (port 8980)
-    "etc/os3voice/keywww/cgi-bin/key",    # OS3Thing 1.4.1: browser key-entry page CGI (port 8980)
+    "etc/os3voice/keywww/cgi-bin/key",   # OS3Thing 1.4.1: browser key-entry page CGI (port 8980)
 ]
 # portrait.9/10: rebuilt Mira daemon (same binary path as stock). Re-registers the
 # BlueZ pairing agent after bluetoothd restarts (portrait.9) and starts Bluetooth
@@ -104,6 +105,7 @@ OVERLAY_DATA_FILES = [
     "etc/os3voice/wake/yo_bitch.tflite",
     "etc/os3voice/wake/oi_fuckwhit.tflite",
     "etc/os3voice/keywww/os3.ps1", # portrait.11: Windows handover script served over USB
+    "etc/os3voice/keywww/index.html", # OS3Thing: static browser key-entry page (served at /)
 ]
 # runit enables a service by a symlink in the current runlevel directory.
 # Every stock /etc/sv/<svc> also carries `supervise -> /run/runit/supervise.<svc>`
@@ -251,6 +253,48 @@ def walk_tree(base):
     return sorted(files), sorted(dirs)
 
 
+def is_text_file(path):
+    """True for a UTF-8 text file (no NUL byte); binary files are skipped."""
+    with open(path, "rb") as fh:
+        data = fh.read()
+    if b"\x00" in data:
+        return False
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
+def has_cr(path):
+    """True when a text file contains a carriage return (CRLF/CR line endings)."""
+    if not is_text_file(path):
+        return False
+    with open(path, "rb") as fh:
+        return b"\r" in fh.read()
+
+
+def check_no_cr(paths, what):
+    """Fail the build if any text file copied into the image contains a \\r."""
+    bad = [os.path.relpath(p, PROJECT) for p in paths if has_cr(p)]
+    if bad:
+        raise SystemExit("CRLF (\\r) found in %s files copied into the image "
+                         "(the device would get broken scripts):\n  %s"
+                         % (what, "\n  ".join(bad)))
+
+
+def check_overlay_completeness(overlay):
+    """Fail if any file under overlay/ is not covered by a build copy list."""
+    accounted = set(OVERLAY_EXTRA_FILES) | set(OVERLAY_REPLACED_FILES) | set(OVERLAY_DATA_FILES)
+    accounted |= {"etc/weston/weston.ini", "etc/weston/background.png",
+                  "etc/mira/version.txt"}
+    all_files, _dirs = walk_tree(overlay)
+    unlisted = [f for f in all_files if f not in accounted]
+    if unlisted:
+        raise SystemExit("overlay/ has files not accounted for in the build copy "
+                         "lists (they would be silently dropped):\n  " + "\n  ".join(unlisted))
+
+
 def debugfs(debugfs_exe, env, image, cmd=None, cmd_file=None, write=False):
     args = [debugfs_exe]
     if write:
@@ -364,6 +408,18 @@ def main():
         raise SystemExit("splash/bootup_spotify.bmp is not the 480x800 16-bit BMP")
     log("splash: background.png %dx%d, bootup_spotify.bmp %dx%d RGB565" % (
         png_size(background_overlay) + struct.unpack_from("<ii", bmp, 18)))
+
+    # guard 1: every file under overlay/ must be listed in a copy list
+    check_overlay_completeness(overlay)
+    # guard 2: nothing copied into the image may carry a CR. The build writes
+    # working-tree bytes verbatim, and a stray \r turns "#!/bin/sh" into an
+    # unrunnable shebang on busybox (the 1.4.1-1.4.3 static-splash bug).
+    ui_files_snapshot, _ = walk_tree(ui_dir)
+    cr_paths = [os.path.join(overlay, rel.replace("/", os.sep))
+                for rel in OVERLAY_EXTRA_FILES + OVERLAY_REPLACED_FILES + OVERLAY_DATA_FILES]
+    cr_paths += [weston_overlay, version_overlay]
+    cr_paths += [os.path.join(ui_dir, f.replace("/", os.sep)) for f in ui_files_snapshot]
+    check_no_cr(cr_paths, "overlay/ui")
 
     base_zip = find_base_zip(a.base_zip)
     log("base zip : %s" % base_zip)
