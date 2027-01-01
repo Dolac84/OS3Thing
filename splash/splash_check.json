@@ -23,12 +23,12 @@
     {
       "name": "BMP pixels match the PNG render after RGB565 quantisation (mean<=2.5, max<=8)",
       "ok": true,
-      "detail": "mean 1.968, max 5"
+      "detail": "mean 1.976, max 5"
     },
     {
       "name": "splash is not blank",
       "ok": true,
-      "detail": "16668 sampled non-bg px"
+      "detail": "16662 sampled non-bg px"
     },
     {
       "name": "mascot aspect ratio matches the vector mark (no horizontal squish)",
@@ -43,12 +43,12 @@
     {
       "name": "wordmark has >= 30 px side margins and is centred",
       "ok": true,
-      "detail": "x 54..425 (centre 239.5)"
+      "detail": "x 54..426 (centre 240.0)"
     },
     {
       "name": "wordmark reads white 'OS3' then orange 'Thing' left to right",
       "ok": true,
-      "detail": "white ends x=206, orange starts x=215"
+      "detail": "white ends x=206, orange starts x=214"
     },
     {
       "name": "'OS3' is white #FFFFFF",
@@ -58,47 +58,32 @@
     {
       "name": "'Thing' orange is rabbit.tech brand orange #FF4D06",
       "ok": true,
-      "detail": "avg (253, 76, 6)"
+      "detail": "avg (250, 77, 5)"
     },
     {
-      "name": "wordmark-only PNG is 480x800 and flat #121212 where the rabbit was",
-      "ok": true,
-      "detail": "(480, 800)"
-    },
-    {
-      "name": "wordmark-only PNG matches the full splash below y=500 (identical wordmark)",
+      "name": "ui/splash-bg.png == splash/splash-480x800.png (page static splash)",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "ui/splash-bg.png == splash/splash-wordmark-480x800.png",
+      "name": "obsolete animated-splash assets are gone (splash-outline.png, splash-wordmark)",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "outline PNG is 480x800 on #121212",
+      "name": "'OS3' is solid white (glyph interiors filled #FFFFFF)",
       "ok": true,
-      "detail": ""
+      "detail": "1875/1875 interior px white"
     },
     {
-      "name": "ui/splash-outline.png == splash/splash-outline-480x800.png",
+      "name": "'Thing' is outline-only orange (glyph interiors left #121212, unfilled)",
       "ok": true,
-      "detail": ""
+      "detail": "3949/4273 interior px dark/background"
     },
     {
-      "name": "outline letters are hollow (glyph interiors left at #121212)",
+      "name": "'Thing' outline stroke is orange #FF4D06",
       "ok": true,
-      "detail": "5106/9878 interior px still background, outline 16905 px"
-    },
-    {
-      "name": "outline traces the filled wordmark contour (dilated outline covers the edge)",
-      "ok": true,
-      "detail": "12968/12968 contour px covered"
-    },
-    {
-      "name": "outline keeps the colours: white 'OS3' and orange 'Thing'",
-      "ok": true,
-      "detail": "white 3417 px, orange 3361 px"
+      "detail": "orange stroke px 3361"
     },
     {
       "name": "logo.dump has the 2 stock items (bootup_spotify, burn_mode)",
@@ -108,12 +93,12 @@
     {
       "name": "both logo.dump items carry a valid CRC-32 and stock magic",
       "ok": true,
-      "detail": "bootup_spotify 8e34c640, burn_mode 9925c7c9"
+      "detail": "bootup_spotify 8d7b6a43, burn_mode 9925c7c9"
     },
     {
       "name": "bootup_spotify payload == splash/bootup_spotify.bmp",
       "ok": true,
-      "detail": "6b13052e3b85f2ab"
+      "detail": "8fad335a665cb2f7"
     },
     {
       "name": "burn_mode picture byte-identical to stock 1.3.0",
@@ -136,7 +121,7 @@
       "detail": ""
     }
   ],
-  "passed": 27,
+  "passed": 24,
   "failed": 0,
   "metrics": {
     "mascot_bbox": [
@@ -145,11 +130,11 @@
     ],
     "mascot_ratio": 0.7071,
     "vector_ratio": 0.7203,
-    "mean_px_diff": 1.968,
+    "mean_px_diff": 1.976,
     "max_px_diff": 5,
     "wordmark_x": [
       54,
-      425
+      426
     ],
     "white_avg": [
       253,
@@ -157,14 +142,14 @@
       253
     ],
     "orange_avg": [
-      253,
-      76,
-      6
+      250,
+      77,
+      5
     ],
     "hashes": {
-      "splash_png": "761017f92170116c9ef2228f76b8c25c34709feebf4634c175e89f7ec74a53c0",
-      "bootup_bmp": "6b13052e3b85f2ab7980b61843c589ccb93b4037bc335add86605ad2714dd4f5",
-      "logo_dump": "ba4b6784a2521485ab59ab44749e2df41162ceedb0c01bc791c6a5226ca909ed"
+      "splash_png": "3bb3f31a5ae5fcdf0ff0c556a18108dc3bdd65d2c625da44461f1c42b655a372",
+      "bootup_bmp": "8fad335a665cb2f73881ca65478afae69cbe04500fa7f0537eddf67d332ed19c",
+      "logo_dump": "446679e973b13447649f9f7afba9fff440c018ce19623f7c8fff43a318f22812"
     }
   }
 }

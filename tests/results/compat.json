@@ -1,13 +1,14 @@
 {
   "tool": "compat_check.mjs",
-  "generatedAt": "2026-12-30T03:07:49.604Z",
-  "uiDir": "C:\\Users\\nonmi\\OS3\\worktrees\\os3thing-portrait-30\\ui",
+  "generatedAt": "2027-01-01T02:54:33.403Z",
+  "uiDir": "C:\\Users\\nonmi\\OS3\\worktrees\\os3thing-bare-mascot\\ui",
   "target": "Chromium 69 (2018)",
   "filesScanned": [
     "app-core.js",
     "app-data.js",
     "app-input.js",
     "app-main.js",
+    "app-os3-gateway.js",
     "app-os3.js",
     "app-render.js",
     "app-sheets.js",

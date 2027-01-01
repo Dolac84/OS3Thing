@@ -12,23 +12,27 @@ This script produces both from one drawing:
   bootup_spotify.bmp         16-bit RGB565 BMP (stock header layout) -> the
                              `bootup_spotify` payload of logo.dump
 
-Design (portrait.22)
+Design (portrait.31)
   background  #121212  (matches weston background-color 0xff121212)
   mascot      the OS3Thing rabbit mascot from ui/index.html (#mascot-tpl),
               rim-less: flat cream #EBE8E2 fill + black ink line, no white
               keyline. Traced 103x139 body space (head, two blade ears), face
               sized from the reference sticker (slash/hook, X eye, heavier arc
-              eye). Same path data as the page, scaled to 226 px wide.
-  "OS3"       Power Grotesk Regular, WHITE (#FFFFFF) (portrait.22; was orange).
+              eye). Same path data as the page, scaled to 226 px wide. No
+              head-worn accessories (headphones/hats are gone from the page).
+  "OS3"       Power Grotesk Regular, SOLID WHITE (#FFFFFF).
               Power Grotesk is served by rabbit.tech via --font-power-grotesk
               (splash/fonts/PowerGrotesk-Regular.otf).
-  "Thing"     Figtree ExtraBold (variable, wght 800), rabbit.tech brand orange
-              #FF4D06 (portrait.22; was Spotify green). The hex is from
-              rabbit.tech's homepage markup (header class
-              `bg-[#FF4D06] sm:bg-[#FF5705]`). Spotify Mix is Spotify's exclusive
-              custom typeface (2024, Dinamo; "designed just for us"), not
-              offered under a redistribution licence, so Figtree ExtraBold
+  "Thing"     Figtree ExtraBold (variable, wght 800), OUTLINE (stroked,
+              unfilled) letters in rabbit.tech brand orange #FF4D06. The hex is
+              from rabbit.tech's homepage markup (header class
+              `bg-[#FF4D06] sm:bg-[#FF5705]`). Spotify Mix is Spotify's
+              exclusive custom typeface (2024, Dinamo; "designed just for us"),
+              not offered under a redistribution licence, so Figtree ExtraBold
               remains the free closest match.
+
+The still splash is the only boot image: the page's #boot-splash overlay
+shows this same picture (ui/splash-bg.png) with no animation.
 
 Everything is drawn at 3x and downsampled with LANCZOS; output is deterministic
 (same inputs -> same bytes).
@@ -256,41 +260,24 @@ def _outline_band(mask, r):
                                mask.filter(ImageFilter.MinFilter(k)))
 
 
-def render_outline():
-    """Return the 480x800 RGB splash with the wordmark drawn as outline only.
+def render():
+    """Return the 480x800 RGB still splash image (portrait.31).
 
-    portrait.26: the page's boot splash starts on this picture (hollow letters,
-    no fill) and wipes the filled wordmark (splash-bg.png) over it as boot
-    proceeds. Same layout, fonts and colours as render(); only the glyph fill is
-    replaced by its contour band, so the two layers register pixel for pixel.
-    """
-    fp, ff, x, base, w_p, gap = wordmark_layout()
-    os3 = _outline_band(_wordmark_mask("OS3", fp, x, base), OUTLINE_R)
-    thing = _outline_band(_wordmark_mask("Thing", ff, x + w_p + gap, base), OUTLINE_R)
-    img = Image.new("RGB", (W * SS, H * SS), BG)
-    img.paste(Image.new("RGB", (W * SS, H * SS), WHITE), (0, 0), os3)
-    img.paste(Image.new("RGB", (W * SS, H * SS), ORANGE), (0, 0), thing)
-    return img.resize((W, H), Image.LANCZOS)
-
-
-def render(with_mascot=True):
-    """Return the 480x800 RGB splash image.
-
-    portrait.25: with_mascot=False renders the background + wordmark only
-    (splash-wordmark-480x800.png -> ui/splash-bg.png). The page's animated boot
-    splash puts the same wordmark behind its SVG rabbit, so the hand-off from
-    this still bitmap to the page loses nothing but the rabbit.
+    Background #121212, the bare rim-less mascot, "OS3" solid white #FFFFFF
+    and "Thing" as orange #FF4D06 outline (stroked, unfilled) letters. This is
+    the one still used by U-Boot, weston and the page's static #boot-splash.
     """
     img = Image.new("RGB", (W * SS, H * SS), BG)
     dr = ImageDraw.Draw(img)
 
-    if with_mascot:
-        draw_mascot(img, W * SS / 2.0, MASCOT_TOP * SS, MASCOT_W * SS)
+    draw_mascot(img, W * SS / 2.0, MASCOT_TOP * SS, MASCOT_W * SS)
 
     fp, ff, x, base, w_p, gap = wordmark_layout()
-    # portrait.22: "OS3" is white, "Thing" is rabbit.tech orange #FF4D06
+    # "OS3" solid white; "Thing" orange outline (contour band, no fill)
     dr.text((x, base), "OS3", font=fp, fill=WHITE, anchor="ls")
-    dr.text((x + w_p + gap, base), "Thing", font=ff, fill=ORANGE, anchor="ls")
+    thing_mask = _wordmark_mask("Thing", ff, x + w_p + gap, base)
+    thing_band = _outline_band(thing_mask, OUTLINE_R)
+    img.paste(Image.new("RGB", (W * SS, H * SS), ORANGE), (0, 0), thing_band)
 
     return img.resize((W, H), Image.LANCZOS)
 
@@ -357,18 +344,8 @@ def main():
     png_path = os.path.join(a.out_dir, "splash-480x800.png")
     rgb.save(png_path, optimize=True)
 
-    # portrait.25: background + wordmark only; copied to ui/splash-bg.png for
-    # the page's animated boot splash (the rabbit is drawn as SVG in the page).
-    wm = render(with_mascot=False)
-    wm_path = os.path.join(a.out_dir, "splash-wordmark-480x800.png")
-    wm.save(wm_path, optimize=True)
-
-    # portrait.26: the same picture with hollow (outline-only) wordmark; copied
-    # to ui/splash-outline.png. The page starts on this, then wipes splash-bg.png
-    # over it as the fill.
-    ol = render_outline()
-    ol_path = os.path.join(a.out_dir, "splash-outline-480x800.png")
-    ol.save(ol_path, optimize=True)
+    # portrait.31: the same still is the page's static boot splash
+    # (copied to ui/splash-bg.png); there is no separate wordmark/fill layer.
 
     # stock BMP header (first 138 bytes) from Mira 1.3.0's logo.dump
     stock_dump = None

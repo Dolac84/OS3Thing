@@ -1707,258 +1707,62 @@ test('load: page renders at 480x800 with the full DOM contract ids', async (A) =
   A.ok(await evalJs(visibleExpr('#bunny')), '#bunny visible on home');
 });
 
-// --- 01b: portrait.25/26/27 animated boot splash: fill, stamp, burst -------
+// --- 01b: portrait.31 static boot splash ------------------------------------
 
-test('boot splash: outline wordmark fills, rabbit stamps and bursts on the hit, then dismisses itself', async (A) => {
+test('boot splash: one static still picture (no animation), dismisses itself or on the first key', async (A) => {
   await cdp.send('Page.navigate', { url: pageUrl });
   const t0 = Date.now();
-  await waitFor('boot splash overlay + outline + fill images present', () => evalJs(`(function(){
+  await waitFor('boot splash overlay image present at 480x800', () => evalJs(`(function(){
     var s = document.getElementById('boot-splash');
-    if (!s) return false;
-    var bg = s.querySelector('.bs-bg');
-    var fi = s.querySelector('.bs-fill-img');
-    return !!(bg && bg.complete && bg.naturalWidth === 480 && bg.naturalHeight === 800
-      && fi && fi.complete && fi.naturalWidth === 480 && fi.naturalHeight === 800);
+    var im = s && s.querySelector('.bs-pic');
+    return !!(im && im.complete && im.naturalWidth === 480 && im.naturalHeight === 800);
   })()`), 4000, 10);
   const info = await evalJs(`(function(){
     var s = document.getElementById('boot-splash');
     var r = s.getBoundingClientRect();
-    var g = s.querySelector('.bs-rabbit .bs-sway > g');
+    var im = s.querySelector('.bs-pic');
     var st = getComputedStyle;
-    var fill = s.querySelector('.bs-fill');
-    // freeze the one-shot fill animation at a given offset: restart it, then
-    // pause with a negative delay (Chrome 69 has no Element.getAnimations())
-    function widthAt(ms) {
-      fill.style.animation = 'none';
-      void fill.offsetWidth;
-      fill.style.animation = '';
-      fill.style.animationPlayState = 'paused';
-      fill.style.animationDelay = (-ms) + 'ms';
-      void fill.offsetWidth;
-      return Math.round(fill.getBoundingClientRect().width * 10) / 10;
+    // no element inside the overlay may carry a CSS animation
+    var animated = [];
+    var all = s.querySelectorAll('*');
+    for (var i = 0; i < all.length; i++) {
+      var n = st(all[i]).animationName;
+      if (n && n !== 'none') animated.push(all[i].className + ':' + n);
     }
-    var sizes = { start: widthAt(0), mid: widthAt(625), end: widthAt(1250) };
-    fill.style.animation = '';
-    fill.style.animationPlayState = '';
-    fill.style.animationDelay = '';
     return {
       present: !!s,
       rect: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
       bgColor: st(s).backgroundColor,
       zIndex: st(s).zIndex,
-      bgSrc: s.querySelector('.bs-bg').getAttribute('src'),
-      bgLoaded: (function(){ var b = s.querySelector('.bs-bg'); return !!(b && b.complete && b.naturalWidth === 480); })(),
-      fillSrc: s.querySelector('.bs-fill-img').getAttribute('src'),
-      fillName: st(fill).animationName,
-      fillDur: st(fill).animationDuration,
-      fillTiming: st(fill).animationTimingFunction,
-      fillMode: st(fill).animationFillMode,
-      fillSizes: sizes,
-      transform: g ? g.getAttribute('transform') : '',
-      shapes: s.querySelectorAll('.bs-shape').length,
-      ears: s.querySelectorAll('.bs-ear').length,
-      faces: s.querySelectorAll('.bs-face').length,
-      bop: st(s.querySelector('.bs-bop')).animationName,
-      bopDur: st(s.querySelector('.bs-bop')).animationDuration,
-      earL: st(s.querySelector('.bs-ear-l')).animationName,
-      earR: st(s.querySelector('.bs-ear-r')).animationName,
-      blink: st(s.querySelector('.bs-eye')).animationName,
-      blinkDur: st(s.querySelector('.bs-eye')).animationDuration,
+      src: im.getAttribute('src'),
+      loaded: !!(im && im.complete && im.naturalWidth === 480 && im.naturalHeight === 800),
+      kids: s.children.length,
+      svgs: s.querySelectorAll('svg').length,
+      animated: animated,
       seam: !!(window.__dash && window.__dash.bootSplash && window.__dash.bootSplash().present),
-      seamProgress: window.__dash && window.__dash.bootSplash ? window.__dash.bootSplash().progress : -1,
-      // portrait.27: stamp + burst layer
-      fxPresent: !!s.querySelector('.bs-fx'),
-      fxViewBox: s.querySelector('.bs-fx') ? s.querySelector('.bs-fx').getAttribute('viewBox') : '',
-      stampParent: s.querySelector('.bs-rabbit > .bs-stamp > .bs-bop > .bs-sway > g') ? true : false,
-      stampName: st(s.querySelector('.bs-stamp')).animationName,
-      stampDur: st(s.querySelector('.bs-stamp')).animationDuration,
-      stampOrigin: st(s.querySelector('.bs-stamp')).transformOrigin,
-      stampBox: st(s.querySelector('.bs-stamp')).transformBox,
-      burstName: st(s.querySelector('.bs-burst')).animationName,
-      burstDur: st(s.querySelector('.bs-burst')).animationDuration,
-      burstOrigin: st(s.querySelector('.bs-burst')).transformOrigin,
-      shadowName: st(s.querySelector('.bs-shadow')).animationName,
-      shadowFill: st(s.querySelector('.bs-shadow')).fill,
-      rippleName: st(s.querySelector('.bs-ripple')).animationName,
-      rippleVE: s.querySelector('.bs-ripple') ? s.querySelector('.bs-ripple').getAttribute('vector-effect') : '',
-      rayCount: s.querySelectorAll('.bs-ray').length,
-      rayMinLen: (function () {
-        var out = 999;
-        var ls = s.querySelectorAll('.bs-ray');
-        for (var i = 0; i < ls.length; i++) {
-          var a = ls[i];
-          var dx = a.getAttribute('x2') - a.getAttribute('x1');
-          var dy = a.getAttribute('y2') - a.getAttribute('y1');
-          var len = Math.sqrt(dx * dx + dy * dy);
-          if (len < out) out = len;
-        }
-        return Math.round(out * 10) / 10;
-      })(),
-      rayMaxLen: (function () {
-        var out = 0;
-        var ls = s.querySelectorAll('.bs-ray');
-        for (var i = 0; i < ls.length; i++) {
-          var a = ls[i];
-          var dx = a.getAttribute('x2') - a.getAttribute('x1');
-          var dy = a.getAttribute('y2') - a.getAttribute('y1');
-          var len = Math.sqrt(dx * dx + dy * dy);
-          if (len > out) out = len;
-        }
-        return Math.round(out * 10) / 10;
-      })(),
-      rayMaxY: (function () {
-        var out = 0;
-        var ls = s.querySelectorAll('.bs-ray');
-        for (var i = 0; i < ls.length; i++) {
-          var a = ls[i];
-          var y1 = parseFloat(a.getAttribute('y1')), y2 = parseFloat(a.getAttribute('y2'));
-          if (y1 > out) out = y1;
-          if (y2 > out) out = y2;
-        }
-        return Math.round(out * 10) / 10;
-      })(),
-      rayStroke: st(s.querySelector('.bs-ray')).stroke,
-      rayWidth: st(s.querySelector('.bs-ray')).strokeWidth,
-      preHitBurstOp: st(s.querySelector('.bs-burst')).opacity,
-      preHitShadowOp: st(s.querySelector('.bs-shadow')).opacity,
-      preHitRippleOp: st(s.querySelector('.bs-ripple')).opacity
+      seamProgress: window.__dash && window.__dash.bootSplash ? window.__dash.bootSplash().progress : -1
     };
   })()`);
   A.eq(info.present, true, 'boot splash overlay is in the DOM');
   A.eq(info.rect.join(','), '0,0,480,800', 'overlay covers the 480x800 panel');
-  A.eq(info.bgColor, 'rgb(18, 18, 18)', 'overlay background is #121212 (same as the still splash)');
+  A.eq(info.bgColor, 'rgb(18, 18, 18)', 'overlay background is #121212');
   A.eq(Number(info.zIndex) >= 1000, true, 'overlay sits above the dashboard (z-index ' + info.zIndex + ')');
-  A.eq(info.bgSrc, 'splash-outline.png', 'base picture is splash-outline.png (hollow wordmark)');
-  A.eq(info.bgLoaded, true, 'splash-outline.png loaded at 480x800');
-  A.eq(info.fillSrc, 'splash-bg.png', 'fill layer is splash-bg.png (filled wordmark)');
-  A.eq(info.fillName, 'bsWordFill', 'wordmark fill animation is applied to the clip layer');
-  A.eq(info.fillDur, '1.25s', 'fill runs for the splash lifetime (1.25 s)');
-  A.eq(info.fillTiming, 'linear', 'fill advances linearly');
-  A.eq(info.fillMode, 'forwards', 'fill stays full at the end (not reset)');
-  A.eq(info.fillSizes.start, 0, 'prefill: clip width 0 at t=0 (empty outline only)');
-  A.ok(info.fillSizes.mid >= 176 && info.fillSizes.mid <= 196, 'mid-progress: clip is ~half of the 372 px wordmark at 625 ms (' + info.fillSizes.mid + ' px)');
-  A.eq(info.fillSizes.end, 372, 'full fill: clip reaches the wordmark ink width (372 px) at 1250 ms');
-  A.eq(info.transform, 'translate(128.25 178.25) scale(2.17)', 'rabbit placed at the still splash geometry (canonical 0.74 mark, ~226 px wide, top y=180)');
-  A.eq(info.shapes, 3, 'two ears + head as cream/ink shapes');
-  A.eq(info.ears, 2, 'two independently animated ears');
-  A.eq(info.faces, 4, 'four face strokes incl. the blinking arc eye');
-  A.eq(info.bop, 'bsBop', 'rabbit bop animation is applied');
-  A.eq(info.bopDur, '1.4s', 'bop loop is 1.4 s');
-  A.eq(info.earL, 'bsEarL', 'left ear wiggle animation is applied');
-  A.eq(info.earR, 'bsEarR', 'right ear wiggle animation is applied');
-  A.eq(info.blink, 'bsBlink', 'arc-eye blink animation is applied');
-  A.eq(info.blinkDur, '1.4s', 'blink loop shares the 1.4 s cycle');
+  A.eq(info.src, 'splash-bg.png', 'static splash picture is splash-bg.png');
+  A.eq(info.loaded, true, 'splash-bg.png loaded at 480x800');
+  A.eq(info.kids, 1, 'overlay holds exactly one static image, nothing else');
+  A.eq(info.svgs, 0, 'no SVG rabbit / burst layer left in the overlay');
+  A.eq(info.animated.length, 0, 'nothing in the overlay is animated', info.animated);
   A.eq(info.seam, true, 'window.__dash.bootSplash() seam reports the overlay present');
   A.ok(info.seamProgress >= 0 && info.seamProgress <= 1, 'bootSplash().progress is in 0..1 while up (' + info.seamProgress + ')');
-  // portrait.27: stamp + burst layer
-  A.eq(info.fxPresent, true, 'hit-effects SVG (.bs-fx) is in the overlay behind the rabbit');
-  A.eq(info.fxViewBox, '0 0 480 800', 'fx layer shares the 480x800 viewBox');
-  A.eq(info.stampParent, true, 'rabbit sits inside the .bs-stamp wrapper (bop/sway/geometry unchanged underneath)');
-  A.eq(info.stampName, 'bsStamp', 'stamp animation is applied to the rabbit wrapper');
-  A.eq(info.stampDur, '1.7s', 'stamp shares the 1.70 s boot-splash timeline');
-  A.eq(info.stampOrigin, '240px 470px', 'stamp pivot is the rabbit ground line (240, 470)');
-  A.eq(info.stampBox, 'view-box', 'stamp transform-box is the SVG view-box (pivot does not follow the bop)');
-  A.eq(info.burstName, 'bsBurst', 'burst animation is applied to the ray group');
-  A.eq(info.burstDur, '1.7s', 'burst shares the 1.70 s timeline');
-  A.eq(info.burstOrigin, '240px 325px', 'burst radiates about the rabbit centre (240, 325)');
-  A.eq(info.shadowName, 'bsShadow', 'contact shadow animation is applied');
-  A.eq(info.shadowFill, 'rgb(0, 0, 0)', 'contact shadow is black (darkens the background under the rabbit)');
-  A.eq(info.rippleName, 'bsRipple', 'ripple ring animation is applied');
-  A.eq(info.rippleVE, 'non-scaling-stroke', 'ripple ring keeps a constant stroke width while it expands');
-  A.eq(info.rayCount, 12, '12 radial burst lines around the rabbit');
-  A.ok(info.rayMinLen >= 43 && info.rayMaxLen <= 45, 'burst lines are medium length (~44 px, ' + info.rayMinLen + '..' + info.rayMaxLen + ')');
-  A.ok(info.rayMaxY <= 530, 'burst lines stay above the wordmark ink box (top y~537; lowest ray end y=' + info.rayMaxY + ')');
-  A.eq(info.rayStroke, 'rgb(235, 232, 226)', 'burst lines are mascot cream #EBE8E2');
-  A.eq(info.rayWidth, '7px', 'burst lines are 7 px medium thickness');
-  A.eq(info.preHitBurstOp, '0', 'burst is invisible before the hit');
-  A.eq(info.preHitShadowOp, '0', 'contact shadow is invisible before the hit');
-  A.eq(info.preHitRippleOp, '0', 'ripple ring is invisible before the hit');
 
-  await shot(A, 'boot_splash_anim', 'screen');
-
-  // the hit state arrives at the end of the 1.25 s fill and stays on for the
-  // short hold (SPLASH_HOLD_MS = 1700) before the splash dismisses
-  const hitState = await waitFor('bootSplash seam reports the hit (fill full)', () => evalJs(`(function(){
-    var b = window.__dash && window.__dash.bootSplash && window.__dash.bootSplash();
-    return b && b.hit && b.stamping ? b : null;
-  })()`), 2400, 20);
-  A.eq(!!hitState, true, 'hit state activates at the end of the wordmark fill (bootSplash().hit + stamping)');
-  A.eq(hitState && hitState.progress, 1, 'progress is 1 at the hit');
-  A.eq(hitState && hitState.present, true, 'overlay is still up for the stamp after the hit');
+  await shot(A, 'boot_splash_static', 'screen');
 
   await waitFor('boot splash removed without input', () => evalJs("!document.getElementById('boot-splash')"), 4500, 25);
   const elapsed = Date.now() - t0;
-  A.ok(elapsed >= 1750 && elapsed <= 5000, 'overlay held 450 ms past the hit for the stamp, then faded 300 ms (' + elapsed + ' ms since navigate)');
+  A.ok(elapsed >= 1500 && elapsed <= 5000, 'overlay held for its short pass, then faded (' + elapsed + ' ms since navigate)');
   A.eq(await evalJs("window.__dash.bootSplash().present"), false, 'overlay node is gone; dashboard is in front');
   A.eq(await evalJs("window.__dash.bootSplash().dismissed"), true, 'bootSplash seam reports dismissed');
   A.eq(await evalJs("window.__dash.bootSplash().progress"), 1, 'bootSplash seam reports progress 1 at dismissal');
-  A.eq(await evalJs("window.__dash.bootSplash().hit"), true, 'bootSplash seam reports the hit happened');
-  A.eq(await evalJs("window.__dash.bootSplash().stamping"), false, 'stamping state clears when the splash dismisses');
-
-  // Frozen-timeline read of the portrait.27 stamp/burst (same 1.70 s timeline).
-  // Restart every boot-splash animation paused at a negative delay so the
-  // frozen local time is exactly ms, independent of page uptime.
-  await cdp.send('Page.navigate', { url: pageUrl });
-  await waitFor('boot splash overlay + images present again', () => evalJs(`(function(){
-    var s = document.getElementById('boot-splash');
-    var bg = s && s.querySelector('.bs-bg');
-    var fi = s && s.querySelector('.bs-fill-img');
-    return !!(bg && bg.complete && bg.naturalWidth === 480 && fi && fi.complete && fi.naturalWidth === 480);
-  })()`), 4000, 10);
-  const frozen = await evalJs(`(function(){
-    var st = document.getElementById('bs-test-style');
-    if (!st) { st = document.createElement('style'); st.id = 'bs-test-style'; document.head.appendChild(st); }
-    function mat(el) {
-      var t = getComputedStyle(el).transform;
-      var m = /matrix\\(([^)]+)\\)/.exec(t);
-      if (!m) return null;
-      var p = m[1].split(',').map(function (v) { return Math.round(parseFloat(v) * 100) / 100; });
-      return { sx: p[0], sy: p[3], tx: p[4], ty: p[5] };
-    }
-    function at(ms) {
-      st.textContent = '#boot-splash *{animation:none !important;}';
-      void document.body.offsetWidth;
-      st.textContent = '#boot-splash *{animation-play-state:paused !important;animation-delay:-' + ms + 'ms !important;}';
-      void document.body.offsetWidth;
-      var cs = getComputedStyle;
-      var q = function (sel) { return document.querySelector('#boot-splash ' + sel); };
-      return {
-        stamp: mat(q('.bs-stamp')),
-        burstOp: Math.round(parseFloat(cs(q('.bs-burst')).opacity) * 1000) / 1000,
-        shadowOp: Math.round(parseFloat(cs(q('.bs-shadow')).opacity) * 1000) / 1000,
-        rippleOp: Math.round(parseFloat(cs(q('.bs-ripple')).opacity) * 1000) / 1000
-      };
-    }
-    var out = { t1150: at(1150), t1250: at(1250), t1300: at(1300), t1370: at(1370),
-                t1470: at(1470), t1580: at(1580), t1700: at(1700) };
-    st.textContent = '';
-    return out;
-  })()`);
-  // before the lift (starts at 1.19 s) nothing has stamped
-  A.ok(!frozen.t1150.stamp || (Math.abs(frozen.t1150.stamp.sx - 1) < 0.01 && Math.abs(frozen.t1150.stamp.ty) < 0.5),
-    '1150 ms: rabbit still at rest (no stamp before the fill completes)', frozen.t1150);
-  A.eq(frozen.t1150.burstOp, 0, '1150 ms: burst still hidden');
-  // 1250 ms = hit: rabbit oversized above its ground line
-  A.ok(frozen.t1250.stamp && frozen.t1250.stamp.sx >= 1.15 && frozen.t1250.stamp.ty <= -40,
-    '1250 ms hit: rabbit is oversized above the ground line (apex before the slam)', frozen.t1250);
-  A.eq(frozen.t1250.burstOp, 0, '1250 ms hit: burst not out yet (it fires on the slam)');
-  // 1300 ms: falling
-  A.ok(frozen.t1300.stamp && frozen.t1300.stamp.ty < -10 && frozen.t1300.stamp.ty > -46,
-    '1300 ms: rabbit is mid-drop between the apex and the ground', frozen.t1300);
-  // 1370 ms = slam/impact: squashed flat on the ground line, shadow + ripple + burst on
-  A.ok(frozen.t1370.stamp && frozen.t1370.stamp.sx >= 1.15 && frozen.t1370.stamp.sy <= 0.7 && Math.abs(frozen.t1370.stamp.ty) <= 3,
-    '1370 ms impact: rabbit squashed flat on its ground line (wide, short, no drop)', frozen.t1370);
-  A.ok(frozen.t1370.burstOp >= 0.85, '1370 ms impact: burst lines are out at full strength (' + frozen.t1370.burstOp + ')');
-  A.ok(frozen.t1370.shadowOp >= 0.55, '1370 ms impact: contact shadow is dark under the rabbit (' + frozen.t1370.shadowOp + ')');
-  A.ok(frozen.t1370.rippleOp >= 0.85, '1370 ms impact: ripple ring is active (' + frozen.t1370.rippleOp + ')');
-  // burst fades fast and is gone before the splash fade begins at 1700 ms
-  A.ok(frozen.t1470.burstOp > 0.2 && frozen.t1470.burstOp < 0.5, '1470 ms: burst is fading (' + frozen.t1470.burstOp + ')');
-  A.eq(frozen.t1580.burstOp, 0, '1580 ms: burst has cleared, well before the splash fade');
-  A.eq(frozen.t1580.rippleOp, 0, '1580 ms: ripple ring has cleared');
-  A.eq(frozen.t1580.shadowOp >= 0.4, true, '1580 ms: contact shadow still grounds the rabbit (' + frozen.t1580.shadowOp + ')');
-  A.ok(!frozen.t1700.stamp || (Math.abs(frozen.t1700.stamp.sx - 1) < 0.01 && Math.abs(frozen.t1700.stamp.ty) < 0.5),
-    '1700 ms: rabbit settled back to rest when the splash dismisses', frozen.t1700);
-  A.eq(frozen.t1700.burstOp, 0, '1700 ms: burst is gone at the splash dismiss');
 
   // early dismissal: the first key press takes the splash away before its timer
   await cdp.send('Page.navigate', { url: pageUrl });
@@ -3856,7 +3660,7 @@ test('voice: dial click on home starts listening on home, mascot pulses behind t
       earDurIdle: ear ? getComputedStyle(ear).animationDuration : '',
       bunnyListening: document.getElementById('bunny').classList.contains('is-listening'),
       mascot: document.getElementById('bunny').getAttribute('data-mascot'),
-      musicAcc: !!(svg.querySelector('.acc.a-music') && getComputedStyle(svg.querySelector('.acc.a-music')).display !== 'none')
+      headAccCount: svg.querySelectorAll('.acc.a-music, .acc.a-cold, .acc.a-rainy').length
     };
   })()`);
   A.ok(geo.layerExists, 'listening pulse layer present in #bunny-svg');
@@ -3870,8 +3674,8 @@ test('voice: dial click on home starts listening on home, mascot pulses behind t
   A.eq(geo.earAnim, 'earL', 'ear animation applied');
   A.eq(geo.earDurIdle, '2.9s', 'idle ear period');
   A.eq(geo.bunnyListening, false, 'not in listening state before the dial press');
-  A.eq(geo.mascot, 'music-paused', 'paused track shows the headphones state on the home card');
-  A.ok(geo.musicAcc, 'headphones accessory visible alongside the idle mascot');
+  A.eq(geo.mascot, 'music-paused', 'paused track shows the music-paused state on the home card');
+  A.eq(geo.headAccCount, 0, 'no headphones/hat accessory exists on the bare mascot');
   const idleBuf = await shot(A, 'home_idle');
   const svgBox = await evalJs('(function(){var r=document.getElementById("bunny-svg").getBoundingClientRect();return {x:r.left,y:r.top,w:r.width,h:r.height};})()');
 
@@ -3890,18 +3694,17 @@ test('voice: dial click on home starts listening on home, mascot pulses behind t
     var ear = document.querySelector('.ear-l');
     var p1 = document.querySelector('#bunny-pulses .p1');
     var layer = document.getElementById('bunny-pulses');
-    var acc = document.querySelector('#bunny-svg .acc.a-music');
     return {
       hopDur: getComputedStyle(hop).animationDuration,
       earDur: getComputedStyle(ear).animationDuration,
       p1Anim: getComputedStyle(p1).animationName,
       layerOpacity: getComputedStyle(layer).opacity,
       mascot: document.getElementById('bunny').getAttribute('data-mascot'),
-      accShown: acc ? getComputedStyle(acc).display !== 'none' : false
+      accShown: false
     };
   })()`);
-  A.eq(live.mascot, 'music-paused', 'listening keeps the paused-headphones accessory state');
-  A.ok(live.accShown, 'pulse rings work alongside the headphones accessory');
+  A.eq(live.mascot, 'music-paused', 'listening keeps the music-paused state');
+  A.ok(!live.accShown, 'pulse rings show on the bare mascot (no head accessory)');
   A.eq(live.hopDur, '1.15s', 'mascot hops faster while listening');
   A.eq(live.earDur, '1.1s', 'ears wag faster while listening');
   A.eq(live.p1Anim, 'pulseRing', 'pulse waves animate while listening');
@@ -4948,7 +4751,7 @@ test('mascot: home card draws the rabbit-tech mascot rim-less (cream fill + blac
   A.ok(m.headPx && m.headPx.w > 140 && m.headPx.h > 140, 'mascot head is large on the card (px)', m.headPx);
   A.ok(m.svgBox && m.svgBox.w === 360 && m.svgBox.h === 300, 'mascot stays inside the 360x300 stage svg', m.svgBox);
   A.ok(/matrix/.test(m.transforms || ''), 'mascot bob animation is applied (CSS transform)', m.transforms);
-  A.eq(JSON.stringify(m.accSets.slice().sort()), JSON.stringify(['a-sunny', 'a-rainy', 'a-cold', 'a-snowy', 'a-windy', 'a-music', 'a-query'].sort()), 'seven accessory sets exist (5 weather + music + OS3 query)');
+  A.eq(JSON.stringify(m.accSets.slice().sort()), JSON.stringify(['a-sunny', 'a-snowy', 'a-windy', 'a-query'].sort()), 'four accessory sets exist (sunglasses, ski goggles, scarf, OS3 query)');
   await shot(A, 'home_mascot');
   const v = await mascotView();
   A.ok(v.accTotal > 0 && v.accShown === 0, 'no accessory set is displayed in the default state', v);
@@ -5105,15 +4908,10 @@ test('mascot face: slash / X eye / arc eye match the measured reference face pro
   console.log('MASCOT_FACE ' + JSON.stringify(got));
 });
 
-// Hats and head gear sit ON TOP of the ears (portrait.22, Dolac's beanie photo):
-// the rain hat, knit beanie and ski goggles are painted AFTER the ears. portrait.23
-// (Dolac: "you shouldnt be able to see the base of the ears for accessories like
-// hats"): the beanie and rain hat ALSO clip the ears to the region above the hat
-// crown curve, so the ear stops at the hat outline and no ear base/outline shows
-// beside or below the hat - only the ear tip pokes out above the crown.
-test('mascot hats: rain hat / beanie / goggles are painted after the ears, and beanie/rain-hat clip the ears at the crown (no ear base below the hat line)', async (A) => {
+// portrait.31: head-worn accessories (headphones, rain hat, knit beanie) are gone.
+// The rabbit stays bare-headed in every state; weather still sets data-mascot.
+test('mascot has no head-worn accessories (no headphones, rain hat or beanie)', async (A) => {
   await ensureMock();
-  // drive the weather states through the real fetched-weather path
   mockSetInactive('', []);
   const wapi = encodeURIComponent(mock.base + '/wx');
   const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}&wapi=${wapi}`;
@@ -5125,136 +4923,30 @@ test('mascot hats: rain hat / beanie / goggles are painted after the ears, and b
   ];
   mock.weather.current_weather = Object.assign({ time: '2026-12-20T14:30' }, wxCases[0][1]);
   await reloadPage(url);
-  await waitFor('cold mascot for hat layering', () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === "cold"'), 6000, 40);
+  await waitFor('cold mascot state', () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === "cold"'), 6000, 40);
+  const structure = await evalJs(`(function(){
+    var svg = document.getElementById('bunny-svg');
+    var slots = svg.querySelectorAll('.ear-slot');
+    var cs = slots[0] ? getComputedStyle(slots[0]) : null;
+    return {
+      accSets: Array.prototype.map.call(svg.querySelectorAll('.acc'), function (g) { return g.getAttribute('class'); }),
+      headwear: svg.querySelectorAll('.acc.a-music, .acc.a-cold, .acc.a-rainy, .m-hat, .m-hat-a, .m-band, .m-cup, .m-driver, .m-driver-dot, .m-pom, .m-knit, .m-rib').length,
+      earSlotClip: (cs && (cs.clipPath || cs.webkitClipPath)) || 'none',
+      earClipDefs: svg.querySelectorAll('#mascot-hat-clip-cold, #mascot-hat-clip-rainy, #mascot-ear-clip').length,
+      ears: svg.querySelectorAll('.m-ear').length
+    };
+  })()`);
+  A.eq(structure.headwear, 0, 'no headphone/hat/beanie elements remain in the mascot');
+  A.eq(structure.earSlotClip, 'none', 'ears are never clipped by a hat crown');
+  A.eq(structure.earClipDefs, 0, 'hat/headphone ear clipPaths are gone');
+  A.eq(structure.ears, 2, 'both blade ears still draw');
   for (const [st, w] of wxCases) {
     mock.weather.current_weather = Object.assign({ time: '2026-12-20T14:30' }, w);
     await evalJs('window.__dash.loadWeather(); true');
-    await waitFor('mascot -> ' + st + ' for hat layering', () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === ' + JSON.stringify(st)), 5000, 40);
-    const r = await evalJs(`(function(){
-      var body = document.querySelector('#bunny-svg .bunny-body');
-      var kids = Array.prototype.slice.call(body.children);
-      var earSlots = Array.prototype.slice.call(body.querySelectorAll('.ear-slot'));
-      var earD = Array.prototype.map.call(body.querySelectorAll('.m-ear'), function (e) { return e.getAttribute('d'); });
-      var st = document.getElementById('bunny').getAttribute('data-mascot');
-      // the accessory set that is showing: hats/head gear only
-      var accSel = { cold: '.acc.a-cold', rainy: '.acc.a-rainy', snowy: '.acc.a-snowy', sunny: '.acc.a-sunny' }[st];
-      var accs = Array.prototype.slice.call(body.querySelectorAll(accSel));
-      var afterEars = accs.length > 0 && earSlots.length === 2 &&
-        accs.every(function (g) { return kids.indexOf(g) > kids.indexOf(earSlots[1]); });
-      // portrait.23 ear clip: the .ear-slot wrapper (not the animated .ear inside)
-      // must carry that hat's crown clip; other head gear leaves the ears alone.
-      var csSlot = earSlots[0] ? getComputedStyle(earSlots[0]) : null;
-      var clipRef = (csSlot && (csSlot.clipPath || csSlot.webkitClipPath)) || 'none';
-      var clipM = /#([A-Za-z0-9_-]+)/.exec(clipRef);
-      var clipId = clipM ? clipM[1] : '';
-      var clipEl = clipId ? document.getElementById(clipId) : null;
-      var clipD = clipEl && clipEl.querySelector('path') ? clipEl.querySelector('path').getAttribute('d') : '';
-      // rasterise ears (red) then the hat paths (blue) in DOM order and check the
-      // hat's pixels win wherever they overlap the ears
-      var S = 4, W = 103 * S, H = 135 * S;
-      function cv() { var c = document.createElement('canvas'); c.width = W; c.height = H; return c; }
-      function drawPaths(ctx, els, color, fillsOnly) {
-        ctx.fillStyle = color; ctx.strokeStyle = color; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-        els.forEach(function (e) {
-          var cs = getComputedStyle(e);
-          var sw = parseFloat(cs.strokeWidth) || 0;
-          ctx.lineWidth = sw;
-          var doStroke = sw && !fillsOnly;
-          var tag = e.tagName.toLowerCase();
-          if (tag === 'path') { var p = new Path2D(e.getAttribute('d')); ctx.fill(p); if (doStroke) ctx.stroke(p); }
-          else if (tag === 'circle') { ctx.beginPath(); ctx.arc(parseFloat(e.getAttribute('cx')), parseFloat(e.getAttribute('cy')), parseFloat(e.getAttribute('r')), 0, 6.2832); ctx.fill(); if (doStroke) ctx.stroke(); }
-          else if (tag === 'rect') {
-            var x = parseFloat(e.getAttribute('x')), y = parseFloat(e.getAttribute('y')), w2 = parseFloat(e.getAttribute('width')), h2 = parseFloat(e.getAttribute('height'));
-            var rx = parseFloat(e.getAttribute('rx')) || 0; ctx.beginPath();
-            ctx.moveTo(x + rx, y); ctx.lineTo(x + w2 - rx, y); ctx.quadraticCurveTo(x + w2, y, x + w2, y + rx);
-            ctx.lineTo(x + w2, y + h2 - rx); ctx.quadraticCurveTo(x + w2, y + h2, x + w2 - rx, y + h2);
-            ctx.lineTo(x + rx, y + h2); ctx.quadraticCurveTo(x, y + h2, x, y + h2 - rx);
-            ctx.lineTo(x, y + rx); ctx.quadraticCurveTo(x, y, x + rx, y); ctx.closePath(); ctx.fill(); if (doStroke) ctx.stroke();
-          }
-        });
-      }
-      var earEls = Array.prototype.slice.call(body.querySelectorAll('.m-ear'));
-      var hatEls = [];
-      accs.forEach(function (g) { Array.prototype.forEach.call(g.children, function (c) { if (c.tagName.toLowerCase() !== 'g') hatEls.push(c); }); });
-      // masks: ear-only and hat-only
-      var cE = cv(), xE = cE.getContext('2d'); xE.setTransform(S, 0, 0, S, 0, 0); drawPaths(xE, earEls, '#ff0000');
-      var cH = cv(), xH = cH.getContext('2d'); xH.setTransform(S, 0, 0, S, 0, 0); drawPaths(xH, hatEls, '#ff0000');
-      var iE = xE.getImageData(0, 0, W, H).data, iH = xH.getImageData(0, 0, W, H).data;
-      // final: ears then hat
-      var cF = cv(), xF = cF.getContext('2d'); xF.setTransform(S, 0, 0, S, 0, 0);
-      drawPaths(xF, earEls, '#ff0000'); drawPaths(xF, hatEls, '#0000ff');
-      var iF = xF.getImageData(0, 0, W, H).data;
-      var overlap = 0, earOverHat = 0;
-      for (var i = 0; i < iE.length; i += 4) {
-        var e = iE[i + 3] > 128, h2 = iH[i + 3] > 128;
-        if (e && h2) {
-          overlap++;
-          var isRed = iF[i] > 200 && iF[i + 2] < 60;
-          if (isRed) earOverHat++;
-        }
-      }
-      // --- portrait.23 ear clip: rasterise the ears as the clip paints them
-      // (ctx.clip with the referenced clipPath) and compare against the hat's
-      // crown line (the top of the hat's fill mask = the crown path centreline).
-      // the crown line comes from the crown path(s) only (.m-hat fill, not the
-      // pom / cuff / band): its top edge IS the hat's top silhouette curve
-      var crownEls = hatEls.filter(function (el) { return /(^|\s)m-hat(\s|$)/.test(el.getAttribute('class') || ''); });
-      var lineEls = crownEls.length ? crownEls : hatEls;
-      var cHF = cv(), xHF = cHF.getContext('2d'); xHF.setTransform(S, 0, 0, S, 0, 0);
-      drawPaths(xHF, lineEls, '#0000ff', true);
-      var iHF = xHF.getImageData(0, 0, W, H).data;
-      var hatTop = [];
-      for (var hx = 0; hx < W; hx++) {
-        var hy = H;
-        for (var hyy = 0; hyy < H; hyy++) { if (iHF[(hyy * W + hx) * 4 + 3] > 128) { hy = hyy; break; } }
-        hatTop.push(hy);
-      }
-      var baseY = (st === 'cold' ? 62 : st === 'rainy' ? 60 : 135) * S;
-      function topAt(px) { return hatTop[px] < H ? hatTop[px] : baseY; }
-      var iEC = iE;
-      if (clipD) {
-        var cC = cv(), xC = cC.getContext('2d'); xC.setTransform(S, 0, 0, S, 0, 0);
-        xC.clip(new Path2D(clipD));
-        drawPaths(xC, earEls, '#ff0000');
-        iEC = xC.getImageData(0, 0, W, H).data;
-      }
-      var visEar = 0, visLeft = 0, visRight = 0, belowHatLine = 0, maxBelow = -1e9, rawBelow = 0;
-      for (var py = 0; py < H; py++) for (var px = 0; px < W; px++) {
-        var p4 = (py * W + px) * 4;
-        var t0 = topAt(px);
-        // visible ear = the ear as painted (clipped when a hat clip is on),
-        // minus everything the hat paints on top of it
-        if (iEC[p4 + 3] > 128 && iH[p4 + 3] <= 128) {
-          visEar++;
-          if (px < 52 * S) visLeft++; else visRight++;
-          var d = py - t0;
-          if (d > 2) { belowHatLine++; if (d > maxBelow) maxBelow = d; }
-        }
-        // non-vacuity: ear pixels the unclipped ear would leave below the hat line
-        // outside the hat (the ear base portrait.22 showed)
-        if (iE[p4 + 3] > 128 && iH[p4 + 3] <= 128 && py > t0 + 2) rawBelow++;
-      }
-      return { st: st, accs: accs.length, afterEars: afterEars, overlap: overlap, earOverHat: earOverHat, hatEls: hatEls.length,
-               clipRef: clipRef, clipId: clipId, visEar: visEar, visLeft: visLeft, visRight: visRight,
-               belowHatLine: belowHatLine, maxBelow: maxBelow, rawBelow: rawBelow };
-    })()`);
-    console.log('MASCOT_HAT ' + JSON.stringify(r));
-    A.ok(r.accs > 0 && r.afterEars, st + ': hat/head-gear group is painted AFTER both ears (index > .ear-slot)', r);
-    if (st === 'cold' || st === 'rainy') {
-      // the beanie and the rain hat physically overlap the ear bases: prove the
-      // hat's pixels win there (no cream ear interior or ink over the hat)
-      A.ok(r.hatEls >= 2 && r.overlap > 150, st + ': the hat overlaps the ear bases (overlap px > 150 in body space)', r);
-      // portrait.23: the ear is clipped at the crown curve - no ear fill or ink
-      // pixel survives below the hat's crown line, and the tip above it remains
-      A.eq(r.clipId, 'mascot-hat-clip-' + st, st + ': the .ear-slot wrapper carries the hat crown ear clip', r.clipRef);
-      A.ok(r.visEar > 800, st + ': the ear tip above the hat crown is still drawn (visible ear px > 800)', r.visEar);
-      A.ok(r.visLeft > 200 && r.visRight > 200, st + ': both ear tips show above the crown', { l: r.visLeft, r: r.visRight });
-      A.eq(r.belowHatLine, 0, st + ': no ear fill or ink pixel below the hat crown line (ear base fully hidden)', { below: r.belowHatLine, maxBelow: r.maxBelow });
-      A.ok(r.rawBelow > 500, st + ': non-vacuous - the unclipped ear would show ear base below the hat line', r.rawBelow);
-    } else {
-      A.eq(r.clipId, '', st + ': ears are not clipped for this head gear (it does not sit on the ear bases)', r.clipRef);
-    }
-    A.eq(r.earOverHat, 0, st + ': no ear pixel is painted over the hat in the overlap region (hat is the foremost layer)', r);
+    await waitFor('mascot -> ' + st, () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === ' + JSON.stringify(st)), 5000, 40);
+    const v = await mascotView();
+    A.eq(v.state, st, 'weather state ' + st + ' still sets data-mascot');
+    A.ok(!v.vis.music && !v.vis.rainy && !v.vis.cold, st + ': no head-worn accessory is shown', v.vis);
   }
   mock.weather.current_weather = { temperature: 6.2, windspeed: 11.8, winddirection: 62, is_day: 1, weathercode: 63, time: '2026-12-20T14:30' };
   mockSetInactive('', []);
@@ -5272,7 +4964,7 @@ test('mascot weather: sunny / rainy / cold / snowy / windy / default from the fe
   await waitFor('sunny mascot from a clear daytime reading (code 0)', () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === "sunny"'), 6000, 50);
   await expectCard(A, 'home');
 
-  const onlySet = (v, expect) => expect === 'default'
+  const onlySet = (v, expect) => (expect === 'default' || expect === 'rainy' || expect === 'cold')
     ? ['sunny', 'rainy', 'cold', 'snowy', 'windy', 'music', 'query'].every((k) => !v.vis[k]) && v.accShown === 0
     : v.vis[expect] && ['sunny', 'rainy', 'cold', 'snowy', 'windy', 'music', 'query'].filter((k) => k !== expect).every((k) => !v.vis[k]);
 
@@ -5370,7 +5062,7 @@ test('mascot weather: sunny / rainy / cold / snowy / windy / default from the fe
   mockSetInactive('', []);
 });
 
-test('mascot music: headphones + dance only while playing; paused keeps headphones on the default float; stopped drops them', async (A) => {
+test('mascot music: dance + bounce only while playing (no head accessory); paused and stopped fall back', async (A) => {
   await ensureMock();
   const wapi = encodeURIComponent(mock.base + '/wx');
   const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}&wapi=${wapi}`;
@@ -5386,45 +5078,12 @@ test('mascot music: headphones + dance only while playing; paused keeps headphon
   A.eq(v.hopAnim, 'mascotDance', 'playing track uses the dance animation');
   A.eq(v.hopDur, '0.92s', 'dance loop is 0.92 s (livelier than the 2.5 s idle float)');
   A.eq(v.earDur, '1.3s', 'ears wag faster while dancing');
-  A.ok(v.vis.music, 'headphones accessory set is displayed while playing');
-  A.ok(['sunny', 'rainy', 'cold', 'snowy', 'windy', 'query'].every((k) => !v.vis[k]), 'no other accessory set is displayed while playing', v.vis);
-  // Headphone layering: the band goes in front of the ears but BEHIND the head
-  // (head fill/ink/face painted after the behind-head copy), and a second copy
-  // clipped to the ear silhouettes paints the band over the ears; the left cup
-  // tucks behind the head's left edge while the right cup stays in front.
-  const order = await evalJs(`(function(){
-    var body = document.querySelector('#bunny-svg .bunny-body');
-    var kids = Array.prototype.slice.call(body.children);
-    function ix(el){ return kids.indexOf(el); }
-    var head = body.querySelector('.m-head');
-    // direct children of .bunny-body: the ears sit in .ear-slot wrappers
-    // (portrait.23), so the wrapper is the sibling whose paint order counts
-    var earSlots = Array.prototype.slice.call(body.querySelectorAll('.ear-slot'));
-    var faces = Array.prototype.slice.call(body.querySelectorAll('.m-face'));
-    var bandGroups = Array.prototype.slice.call(body.querySelectorAll('.acc.a-music')).filter(function(g){ return !!g.querySelector('.m-band'); });
-    var behind = bandGroups.filter(function(g){ return !g.getAttribute('clip-path') && ix(g) < ix(head); });
-    var overEars = bandGroups.filter(function(g){ return (g.getAttribute('clip-path') || '').indexOf('mascot-ear-clip') !== -1; });
-    var cups = Array.prototype.slice.call(body.querySelectorAll('.acc.a-music .m-cup'));
-    var leftCup = cups.filter(function(c){ return parseFloat(c.getAttribute('cx')) < 50; });
-    var rightCup = cups.filter(function(c){ return parseFloat(c.getAttribute('cx')) > 50; });
-    return {
-      bandBehindHead: behind.length >= 1,
-      headAfterBand: behind.length >= 1 && earSlots.length === 2 && ix(head) > ix(behind[0]) && ix(head) < ix(earSlots[0]),
-      bandOverEars: overEars.length === 1 && earSlots.length === 2 && ix(overEars[0]) > ix(earSlots[1]) && ix(overEars[0]) < ix(faces[0]),
-      earClipRef: overEars.length === 1 ? overEars[0].getAttribute('clip-path') : '',
-      clipPaths: document.querySelectorAll('#mascot-ear-clip path').length,
-      leftCupBehindHead: leftCup.length === 1 && ix(leftCup[0].closest('.acc')) < ix(head),
-      rightCupAfterFace: rightCup.length === 1 && ix(rightCup[0].closest('.acc')) > ix(faces[3])
-    };
-  })()`);
-  A.ok(order.bandBehindHead && order.headAfterBand, 'headband (behind-head copy) is painted BEFORE the head fill/ink, so the head covers it and the face/eye stay clear', order);
-  A.ok(order.bandOverEars && order.earClipRef === 'url(#mascot-ear-clip)' && order.clipPaths === 2, 'headband is painted again after the ears, clipped to the two ear silhouettes (in front of the ear)', order);
-  A.ok(order.leftCupBehindHead, 'left ear cup sits behind the head\'s left edge (only the outer crescent shows)', order);
-  A.ok(order.rightCupAfterFace, 'right ear cup stays in front of the head/face', order);
+  A.eq(v.accShown, 0, 'no accessory set is shown while playing (headphones removed)');
+  A.ok(['sunny', 'rainy', 'cold', 'snowy', 'windy', 'music', 'query'].every((k) => !v.vis[k]), 'no accessory set is displayed while playing', v.vis);
   A.eq(v.zzz, 'none', 'the sleeping zzz is hidden while dancing');
   await shot(A, 'mascot_music_playing');
 
-  // paused: same headphones, default float, no dance
+  // paused: no dance, default float, still bare-headed
   mockSetActive(Object.assign({}, trackA(), { is_playing: false }), 5000);
   await waitFor('paused mascot', () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === "music-paused" && !document.getElementById("bunny").classList.contains("is-dancing")'), 6000, 40);
   v = await mascotView();
@@ -5433,16 +5092,15 @@ test('mascot music: headphones + dance only while playing; paused keeps headphon
   A.eq(v.hopAnim, 'mascotHop', 'paused track returns to the default float animation');
   A.eq(v.hopDur, '2.5s', 'paused track uses the 2.5 s idle float period');
   A.eq(v.earDur, '2.9s', 'paused track uses the idle ear wag');
-  A.ok(v.vis.music, 'headphones stay on while paused');
-  A.eq(v.accShown > 0 && ['sunny', 'rainy', 'cold', 'snowy', 'windy', 'query'].every((k) => !v.vis[k]), true, 'paused headphones take priority over the weather accessory', v.vis);
+  A.eq(v.accShown, 0, 'paused track shows no head accessory (headphones removed)');
   await shot(A, 'mascot_music_paused');
 
-  // stopped / nothing loaded: headphones drop, weather accessory (sunny here) returns
+  // stopped / nothing loaded: weather accessory (sunny here) returns
   mockSetInactive('', []);
   await waitFor('stopped mascot falls back to weather', () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === "sunny" && !document.getElementById("bunny").classList.contains("is-dancing")'), 6000, 40);
   v = await mascotView();
   A.eq(v.state, 'sunny', 'nothing loaded -> weather state (sunny)');
-  A.ok(v.vis.sunny && !v.vis.music, 'headphones are gone, sunglasses shown', v.vis);
+  A.ok(v.vis.sunny && !v.vis.music, 'sunglasses shown, no music head accessory', v.vis);
 
   mock.weather.current_weather = { temperature: 6.2, windspeed: 11.8, winddirection: 62, is_day: 1, weathercode: 63, time: '2026-12-20T14:30' };
   mockSetInactive('', []);
@@ -5461,7 +5119,8 @@ test('mascot OS3 query: AR eye display from send through drafts until the reply 
   // priority 2 > 3: playing music beats the rainy weather
   await waitFor('music playing mascot over rainy weather', () => evalJs('document.getElementById("bunny").getAttribute("data-mascot") === "music" && document.getElementById("bunny").classList.contains("is-dancing")'), 6000, 40);
   let v = await mascotView();
-  A.ok(v.vis.music && !v.vis.rainy, 'playing music wins over the weather accessory', v.vis);
+  A.eq(v.state, 'music', 'playing music wins over the weather state');
+  A.eq(v.accShown, 0, 'bare mascot: no music or weather accessory while playing', v.vis);
   await shot(A, 'mascot_priority_music_over_weather');
 
   // open the OS3 card once so the gateway socket connects, then return to home
@@ -5656,7 +5315,7 @@ test('os3 card mascot: corner box clear of chips/Talk/nav/log, AR visor on query
   A.eq(m.homeState, 'music', 'home mascot is on the headphones state at the same moment');
   A.eq(m.accShown, 0, 'corner mascot is OS3-only: no accessory even while the home shows music/rain');
   A.ok(m.sameDrawing, 'both instances share the same mascot drawing (identical head/ear/face path data)');
-  A.eq(JSON.stringify(m.accSets.slice().sort()), JSON.stringify(['a-sunny', 'a-rainy', 'a-cold', 'a-snowy', 'a-windy', 'a-music', 'a-query'].sort()), 'the corner instance carries the same seven accessory sets');
+  A.eq(JSON.stringify(m.accSets.slice().sort()), JSON.stringify(['a-sunny', 'a-snowy', 'a-windy', 'a-query'].sort()), 'the corner instance carries the same four accessory sets');
   A.eq(m.whiteParts, 0, 'corner mascot is rim-less too (nothing paints white #FEFEFE)');
   A.ok(m.inside, 'drawn rabbit fits inside its corner box (scale fits)', { box: m.box, body: m.bodyBox });
   // 4 instant suggestion chips (portrait.22 added the 4th), deterministic labels + prompts

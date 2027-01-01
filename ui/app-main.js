@@ -31,18 +31,13 @@
 
 
   // ---------------------------------------------------------------------------
-  // Boot splash (portrait.25)
+  // Boot splash (portrait.31: static)
   // ---------------------------------------------------------------------------
 
-  // index.html paints #boot-splash over the dashboard; the still picture it
-  // matches is what U-Boot and weston show before Chromium starts. The overlay
-  // loops its rabbit animation and wipes the wordmark fill across it (1.25 s),
-  // then the rabbit stamps into the background and the burst fires on that hit
-  // (portrait.27: CSS `bsStamp`/`bsBurst` share the same 1.70 s timeline), and
-  // the overlay dismisses after one short pass (SPLASH_HOLD_MS: 450 ms past
-  // the hit, so boot time never waits on it) or on the first tap, key or wheel.
-  // Fade is 300 ms, then the node is removed. The wordmark fill and hit are
-  // timed: the page has no real boot-progress signal (see ui/README.md).
+  // index.html paints #boot-splash over the dashboard; it is one still picture
+  // matching what U-Boot and weston show before Chromium starts (no animation).
+  // The overlay dismisses after a short hold (SPLASH_HOLD_MS) or on the first
+  // tap, key or wheel. Fade is 300 ms, then the node is removed.
   var SPLASH_HIT_MS = 1250;
   var SPLASH_HOLD_MS = 1700;
   var SPLASH_FADE_MS = 300;
@@ -293,11 +288,8 @@
         };
       },
       bootSplash: function () {
-        var elapsed = splashElapsed();
         return { present: !!document.getElementById('boot-splash'), dismissed: splashOff,
-                 progress: Math.round(splashProgress() * 1000) / 1000,
-                 hit: elapsed >= SPLASH_HIT_MS,
-                 stamping: elapsed >= SPLASH_HIT_MS && !splashOff };
+                 progress: Math.round(splashProgress() * 1000) / 1000 };
       }
     };
 
