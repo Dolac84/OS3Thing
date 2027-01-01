@@ -2086,3 +2086,12 @@ adds the source picker on top of portrait.30's phone media strip. Output zip
 - Merged the mascot and splash pass onto 1.4.6: headphones, rain hat and beanie removed from the home mascot; idle bob, ear flicks and music-playing dance kept.
 - Boot splash is now a static image (ui/splash-bg.png only, no splash-outline.png); "OS3" solid white #FFFFFF and "Thing" in Rabbit Tech Orange #FF4D06 outline. Removed the old splash preview tools and updated verify_image.py and README.
 - Page harness 69/69, Chrome 69 compat PASS, splash check 24/24, verify_image.py 39/39, two builds byte-identical.
+
+## 1.4.9 - Bluetooth tether only (no headset/audio profiles)
+
+- The phone now sees the OS3Thing only as a PAN (Bluetooth internet) peer. Phones no longer connect it for call audio / Bluetooth telephony (HFP).
+- Stock Mira's `/etc/sv/bluetoothd/conf` ran `bluetoothd -P bap,bass,csip,mcp,ccp,vcp,micp`. In the image's BlueZ 5.86 `-P` is **noplugin** (modules NOT to load), so those seven LE-audio modules were already off; the module still advertising telephony/headset was `hfp` (HFP AG/HF in profiles/audio/telephony.c + hfp-hf.c), together with classic `a2dp`/`avrcp` and the remaining audio modules (`tmap`, `gmap`, `asha`).
+- New overlay `etc/sv/bluetoothd/conf` (0644) keeps the `-P` noplugin list and adds every audio/call module: `OPTS="-P hfp,a2dp,avrcp,bap,bass,csip,mcp,ccp,vcp,micp,tmap,gmap,asha"`. The `network` module (PAN/BNEP) and the pairing agent are untouched, so the tether and pairing flow keep working.
+- `build_image.py` gained `OVERLAY_CONFIG_FILES` (0644 files that replace stock configs, same debugfs path as data files); `verify_image.py` checks the conf matches the overlay, is 0644, and disables all 13 audio/call modules while leaving `network` enabled.
+- Also included from 1.4.8: the OS3 card is labelled as a gateway chat, separate from OS3 chats (ui/app-os3.js).
+- Not verified on hardware: the phone-side headset behaviour is only visible when pairing a real phone with a flashed device. Expect the phone's "calls/headset" entry for Mira to disappear; if it is already paired, the phone may need to forget and re-pair Mira for the updated services to be read.
