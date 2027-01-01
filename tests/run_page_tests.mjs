@@ -508,7 +508,11 @@ function attachMockWs(server, st) {
 }
 
 // Texts the page POSTed to the device gateway (/api/v1/messages).
-function os3Sent() { return (mock.os3ApiCalls || []).map((c) => c.text || ''); }
+function os3Sent() {
+  const http = (mock.os3ApiCalls || []).map((c) => c.text || '');
+  const sock = (mock.os3Frames || []).filter((f) => f.type === 'chat.message').map((f) => f.text || '');
+  return http.concat(sock);
+}
 
 // Push one assistant reply onto the open OS3 gateway socket.
 function os3BridgePush(text) {
@@ -573,6 +577,8 @@ function startMock() {
     os3KeyDown: false,         // 503 on /cgi-bin/os3key
     os3KeyFailures: [],        // queue per helper request: 'error' | 'empty' | 'truncated'
     os3ApiCalls: [],           // POST /api/v1/messages calls (auth, idempotency, body)
+    os3ApiHang: false,         // true = never answer POST /api/v1/messages (stalled tether)
+    os3ApiNoCors: false,       // true = answer like os3.rabbit.tech: no CORS headers, 404 preflight
     hotwords: {
       ok: true, current: 'hey_mira',
       models: [
@@ -633,6 +639,12 @@ function startMock() {
         headers: Object.assign({}, req.headers),
         at: Date.now()
       });
+      if (req.method === 'OPTIONS' && mock.os3ApiNoCors && u.pathname.indexOf('/api/v1/') === 0) {
+        // The real OS3 API answers a preflight with 404 and no CORS headers.
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end('{"error":"Not Found"}');
+        return;
+      }
       if (req.method === 'OPTIONS') {
         res.writeHead(204, corsHeaders({
           'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
@@ -835,6 +847,7 @@ function startMock() {
           contentType: req.headers['content-type'] || '',
           text: msg && msg.text
         });
+        if (st.os3ApiHang) return;   // simulate a POST that never answers
         const messageId = 'msg_http_' + st.os3ApiCalls.length;
         send(202, { messageId: messageId, duplicate: false, delivered: true });
         if (st.os3AutoReply !== false && st.os3Push) {
@@ -1488,6 +1501,7 @@ async function ensureMock() {
 }
 
 async function reloadPage(url) {
+  mock.os3Frames = [];
   await cdp.send('Page.navigate', { url });
   await waitFor('page reloaded', () => evalJs('!!(window.__dash && window.__dash.state && document.readyState === "complete" && document.body && document.body.getAttribute("data-card") === "home")'), 15000, 100);
   // portrait.25: the boot splash overlay sits over the dashboard for one short
@@ -2115,9 +2129,9 @@ test('home clock: AM/PM stays inline at 12:39 and nothing below the clock moves'
     return { numsBase: baseOf(t), ampBase: baseOf(a), ampBoxBottom: a.getBoundingClientRect().bottom,
              ampBoxTop: a.getBoundingClientRect().top };
   })()`);
-  A.ok(Math.abs(base12.ampBoxBottom - base12.numsBase) <= 2, 'home 12h: AM/PM box bottom sits on the numerals baseline (within 2 px)', base12);
   A.ok(Math.abs(base12.ampBase - base12.numsBase) <= 2, 'home 12h: AM/PM glyphs are flush with the numerals baseline (within 2 px)', base12);
-  A.ok(base12.ampBoxBottom < amp.tBottom - 4, 'home 12h: AM/PM no longer hangs at the clock box bottom', { boxBottom: base12.ampBoxBottom, clockBottom: amp.tBottom });
+  A.ok(amp.top >= amp.tTop - 0.5 && base12.ampBoxBottom <= amp.tBottom + 0.5, 'home 12h: AM/PM inline box stays inside the clock line (never below its bottom edge)', { boxTop: amp.top, boxBottom: base12.ampBoxBottom, clockTop: amp.tTop, clockBottom: amp.tBottom });
+  A.eq(await evalJs("getComputedStyle(document.querySelector('#clock-time .clock-ampm')).position"), 'static', 'home 12h: AM/PM is in normal inline flow beside the digits');
 
   for (const sel of Object.keys(geo24)) {
     A.ok(!!geo12[sel], `${sel} present in 12-hour mode`);
@@ -2165,9 +2179,8 @@ test('home clock: AM/PM stays inline at 12:39 and nothing below the clock moves'
     var a = s.querySelector('.clock-ampm');
     return { numsBase: baseOf(s), ampBase: baseOf(a), ampBoxBottom: a.getBoundingClientRect().bottom, clockBottom: s.getBoundingClientRect().bottom };
   })()`);
-  A.ok(Math.abs(ssBase.ampBoxBottom - ssBase.numsBase) <= 2, 'screensaver 12h: AM/PM box bottom sits on the numerals baseline (within 2 px)', ssBase);
   A.ok(Math.abs(ssBase.ampBase - ssBase.numsBase) <= 2, 'screensaver 12h: AM/PM glyphs are flush with the numerals baseline (within 2 px)', ssBase);
-  A.ok(ssBase.ampBoxBottom < ssBase.clockBottom - 4, 'screensaver 12h: AM/PM no longer hangs at the clock box bottom', ssBase);
+  A.ok(ss.a && ss.a.t >= ss.t - 0.5 && ssBase.ampBoxBottom <= ssBase.clockBottom + 0.5, 'screensaver 12h: AM/PM inline box stays inside the clock line (never below its bottom edge)', ssBase);
   A.ok(Math.abs(ss.h - 132) <= 1, 'screensaver clock stays one 132 px line in 12-hour mode', ss);
   A.ok(Math.abs(ss.t - 334) <= 1 && Math.abs(ss.b - 466) <= 1, 'screensaver clock stays vertically centred (334..466)', ss);
   await shot(A, 'screensaver_12h', 'screensaver');
@@ -3423,7 +3436,7 @@ test('home temperature: default °F, tap flips to °C and back, survives reload,
 
 // --- 22: OS3 card on the device gateway key (/api/v1/messages + /ws) ---
 
-test('os3: card uses the device gateway key, sends a prompt to /api/v1/messages, shows the reply', async (A) => {
+test('os3: card uses the device gateway key, sends a prompt on the gateway socket, shows the reply', async (A) => {
   mock.os3Gateway = { present: true, key: 'os3g_gw_e4b1580dab737085_testsecret' }; mock.os3ApiCalls = []; mock.os3AutoReply = true;
   const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}&wapi=${encodeURIComponent(mock.base + '/wx')}` +
     `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}&os3base=${encodeURIComponent(mock.base)}`;
@@ -3442,11 +3455,12 @@ test('os3: card uses the device gateway key, sends a prompt to /api/v1/messages,
   const geo = await evalJs(`(function(){ var i=document.getElementById('os3-mic').getBoundingClientRect(); var n=document.getElementById('nav').getBoundingClientRect(); return { ib: Math.round(i.bottom), nt: Math.round(n.top), it: Math.round(i.top) }; })()`);
   A.ok(geo.ib <= geo.nt, 'OS3 voice row sits above the nav dots (no overlap)', geo);
 
-  // Quick-prompt chip POSTs /api/v1/messages and the reply is rendered.
+  // Quick-prompt chip sends a chat.message frame on the gateway socket and the reply is rendered.
   await clickSelector('.os3-chip'); await sleep(150);
-  await waitFor('prompt sent through /api/v1/messages', () => os3Sent().some((t) => t.indexOf("What's on my plate") === 0), 2500, 40);
-  const sendReq = mock.os3ApiCalls.slice(-1)[0];
-  A.ok(sendReq && (sendReq.text || '').indexOf("What's on my plate") === 0, 'POST /api/v1/messages carries {"text"}');
+  await waitFor('prompt sent as a chat.message frame', () => os3Sent().some((t) => t.indexOf("What's on my plate") === 0), 2500, 40);
+  const sendReq = mock.os3Frames.filter((f) => f.type === 'chat.message').slice(-1)[0];
+  A.ok(sendReq && (sendReq.text || '').indexOf("What's on my plate") === 0, 'chat.message frame carries the prompt text');
+  A.eq(mock.os3ApiCalls.length, 0, 'no HTTP POST to the OS3 API (the server sends no CORS headers)');
   await waitFor('agent reply rendered', async () => (await evalJs('document.querySelectorAll("#os3-log .os3-msg.agent").length')) >= 1, 3000, 50);
   A.includes(await textOf('#os3-log .os3-msg.agent'), 'OS3 got:', 'agent reply text is shown');
   A.includes(await textOf('#os3-log .os3-msg.user'), "What's on my plate", 'the sent prompt is shown');
@@ -3520,7 +3534,7 @@ test('os3: with no device key the card says no key is stored and never calls the
   A.eq(mock.os3WsOpen, opensBefore, 'no OS3 socket opened from the page');
 });
 
-test('os3 gateway: device key opens /ws, POSTs /api/v1/messages with Bearer + Idempotency-Key, replies on socket', async (A) => {
+test('os3 gateway: device key opens /ws, sends chat.message frames with clientMessageId, replies on socket', async (A) => {
   const key = ['os3g', 'gw', 'testgw', 'NOTAREALKEY'].join('_');
   mock.os3Gateway = { present: true, key: key };
   mock.os3ApiCalls = [];
@@ -3546,12 +3560,11 @@ test('os3 gateway: device key opens /ws, POSTs /api/v1/messages with Bearer + Id
   A.includes(await textOf('#os3-conn-state'), 'Gateway key on device', 'card names the device transport');
   A.eq((await evalJs('document.body.innerHTML')).indexOf(key), -1, 'key never appears in the page DOM');
   await clickSelector('.os3-chip'); await sleep(150);
-  await waitFor('message POSTed to OS3', () => mock.os3ApiCalls.length >= 1, 3000, 40);
-  const call = mock.os3ApiCalls.slice(-1)[0];
-  A.eq(call.auth, 'Bearer ' + key, 'POST /api/v1/messages sends the Bearer key');
-  A.ok(call.idempotency && call.idempotency.length >= 1, 'POST sends an Idempotency-Key', call.idempotency);
-  A.eq(call.contentType, 'application/json', 'POST is JSON');
-  A.includes(call.text, "What's on my plate", 'POST body carries the prompt');
+  await waitFor('chat.message frame sent', () => mock.os3Frames.some((f) => f.type === 'chat.message'), 3000, 40);
+  const call = mock.os3Frames.filter((f) => f.type === 'chat.message').slice(-1)[0];
+  A.ok(call.clientMessageId && /^[A-Za-z0-9_-]{1,128}$/.test(call.clientMessageId), 'frame carries a valid clientMessageId', call.clientMessageId);
+  A.includes(call.text, "What's on my plate", 'frame carries the prompt text');
+  A.eq(mock.os3ApiCalls.length, 0, 'no HTTP POST is attempted (the OS3 API has no CORS)');
   await waitFor('socket reply rendered', async () => (await evalJs('document.querySelectorAll("#os3-log .os3-msg.agent").length')) >= 1, 3000, 50);
   A.includes(await textOf('#os3-log .os3-msg.agent'), 'OS3 got:', 'reply from the socket is rendered');
   A.eq(mock.requests.some((r) => r.path === '/os3/send'), false, 'phone bridge send path is not used');
@@ -3659,6 +3672,27 @@ test('os3: agent replies arrive on the gateway socket without any phone reply po
   await waitForText('#os3-log .os3-msg.agent:last-child', 'fresh reply', 4000);
   A.eq(mock.requests.some((r) => r.path === '/os3/replies'), false, 'no phone reply poll is made');
   A.eq(await evalJs('document.querySelectorAll("#os3-log .os3-msg.agent").length'), before + 1, 'the new reply is appended once');
+});
+// The real os3.rabbit.tech answers a browser preflight with 404 and sends no
+// CORS headers, so the device page cannot POST /api/v1/messages from
+// http://127.0.0.1. The card sends over its open gateway socket instead.
+test('os3: send goes over the gateway socket (the browser cannot POST the API without CORS)', async (A) => {
+  mock.os3Gateway = { present: true, key: 'os3g_gw_e4b1580dab737085_testsecret' }; mock.os3ApiCalls = []; mock.os3AutoReply = true;
+  mock.os3ApiNoCors = true;
+  const url = `${staticSrv.base}/?api=${encodeURIComponent(mock.base)}&now=${encodeURIComponent(NOW_ISO)}` +
+    `&voicectl=${encodeURIComponent(mock.base + '/cgi-bin')}&os3base=${encodeURIComponent(mock.base)}`;
+  await reloadPage(url);
+  await clickSelector('.nav-dot[data-card="os3"]'); await sleep(120);
+  await waitForText('#os3-status', 'Connected', 6000);
+  await clickSelector('.os3-chip'); await sleep(200);
+  await waitFor('the user line is shown', async () => (await evalJs('document.querySelectorAll("#os3-log .os3-msg.user").length')) >= 1, 2500, 40);
+  await waitFor('chat.message frame sent on the socket', () => mock.os3Frames.some((f) => f.type === 'chat.message'), 2500, 40);
+  const frame = mock.os3Frames.filter((f) => f.type === 'chat.message').slice(-1)[0];
+  A.ok(frame && frame.clientMessageId && /^[A-Za-z0-9_-]{1,128}$/.test(frame.clientMessageId), 'chat.message carries a valid clientMessageId', frame && frame.clientMessageId);
+  A.ok(frame && frame.text && frame.text.indexOf("What's on my plate") === 0, 'chat.message carries the prompt text');
+  await waitFor('agent reply rendered', async () => (await evalJs('document.querySelectorAll("#os3-log .os3-msg.agent").length')) >= 1, 4000, 40);
+  await waitFor('no failure line', async () => (await textOf('#os3-log')).indexOf('OS3 did not answer') === -1 && (await textOf('#os3-log')).indexOf('OS3 send failed') === -1, 500, 40);
+  mock.os3ApiNoCors = false;
 });
 function mockVoiceSay(text, source) {
   mock.voiceState = {
