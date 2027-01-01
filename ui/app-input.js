@@ -595,11 +595,6 @@
     if (el.npPlay) el.npPlay.addEventListener('click', function () { cardTransport('playpause'); });
     if (el.npPrev) el.npPrev.addEventListener('click', function () { cardTransport('prev'); });
     if (el.npNext) el.npNext.addEventListener('click', function () { cardTransport('next'); });
-    // Phone source strip (demo): transport goes to the phone helper, not the Mira daemon.
-    if (el.npPhonePlay) el.npPhonePlay.addEventListener('click', function () { phoneCommand('playpause'); });
-    if (el.npPhonePrev) el.npPhonePrev.addEventListener('click', function () { phoneCommand('prev'); });
-    if (el.npPhoneNext) el.npPhoneNext.addEventListener('click', function () { phoneCommand('next'); });
-    if (el.npPhoneFwd) el.npPhoneFwd.addEventListener('click', function () { phoneCommand('forward'); });
     if (el.clockToggle) el.clockToggle.addEventListener('click', function () { toggleClockFormat(); });
     if (el.weatherUnit) el.weatherUnit.addEventListener('click', function () { toggleTempUnit(); });
     if (el.homeHeart) el.homeHeart.addEventListener('click', function () { toggleSaved(); });

@@ -2487,8 +2487,8 @@ test('phone source: a playing phone session is the card source; the daemon wins 
   A.eq(await textOf('#np-artist'), 'M.R. Forbes', 'card artist comes from the phone session');
   A.includes(await textOf('#np-device'), 'Audible', 'card names Phone - Audible');
   A.eq(await textOf('#home-nowplaying'), "Hell's Rejects, Book 3 - M.R. Forbes", 'home strip follows the phone track');
-  A.eq(await isVisible('#np-phone'), true, 'phone strip stays visible');
-  A.eq(await isVisible('#np-phone-play'), true, 'phone strip controls stay visible');
+  A.eq(await evalJs("!!document.getElementById('np-phone')"), false, 'duplicate phone source strip is gone');
+  A.eq(await evalJs("!!document.querySelector('.np-phone, .np-phone-btn')"), false, 'no phone strip elements or styles remain');
 
   // phonePick: the most recently started playing session, not the first.
   const picks = await evalJs(`(function(){
